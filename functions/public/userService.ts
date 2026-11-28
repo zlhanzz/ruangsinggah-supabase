@@ -975,11 +975,12 @@ export async function createBookingRequest(bookingData: {
 
     const data = rentTrx;
     
-    // Notify Mitra (Owner) via WhatsApp & App
+    // Notify Mitra (Owner) via WhatsApp & App ONLY for regular self-managed properties (KostManager handled by Admin KM)
+    let isManagedProperty = isKm;
     try {
         const { data: prop } = await supabase
             .from('properties')
-            .select('owner_uid, title')
+            .select('owner_uid, title, is_managed')
             .eq('id', bookingData.productId)
             .single();
 
@@ -990,29 +991,34 @@ export async function createBookingRequest(bookingData: {
             .maybeSingle();
 
         if (prop) {
-            await notifyMitra({
-                ownerId: prop.owner_uid,
-                propertyId: bookingData.productId,
-                type: 'booking',
-                details: {
-                    propertyTitle: prop.title,
-                    senderName: sender?.name || 'Calon Penghuni',
-                    period: bookingData.metadata?.periodLabel || 'Per Bulan',
-                    bookingId: data.id,
-                    roomType: bookingData.metadata?.roomType || '-',
-                    occupants: bookingData.metadata?.occupantCount || 1,
-                    startDate: bookingData.metadata?.startDate || '-',
-                    amount: "Rp " + (bookingData.amount || 0).toLocaleString('id-ID')
-                }
-            });
+            isManagedProperty = Boolean(prop.is_managed || isKm);
+            if (!isManagedProperty && prop.owner_uid) {
+                await notifyMitra({
+                    ownerId: prop.owner_uid,
+                    propertyId: bookingData.productId,
+                    type: 'booking',
+                    details: {
+                        propertyTitle: prop.title,
+                        senderName: sender?.name || 'Calon Penghuni',
+                        period: bookingData.metadata?.periodLabel || 'Per Bulan',
+                        bookingId: data.id,
+                        roomType: bookingData.metadata?.roomType || '-',
+                        occupants: bookingData.metadata?.occupantCount || 1,
+                        startDate: bookingData.metadata?.startDate || '-',
+                        amount: "Rp " + (bookingData.amount || 0).toLocaleString('id-ID')
+                    }
+                });
+            }
         }
     } catch (err: any) {
         console.error('Failed to notify mitra of new booking:', err);
     }
 
     // Notify admin (Email)
-    notifyAdminTransaction("Pemesanan Kost (Booking)", {
+    notifyAdminTransaction(isManagedProperty ? "Pemesanan Kost [KOSTMANAGER - Perlu ACC Admin]" : "Pemesanan Kost (Booking)", {
       "User ID": bookingData.userId,
+      "Properti": bookingData.metadata?.kostName || bookingData.productId,
+      "Tipe Kelola": isManagedProperty ? "KOSTMANAGER (Auto-Pilot)" : "Kost Reguler (Mitra)",
       "Tipe Produk": bookingData.productType,
       "Total Bayar": `Rp ${bookingData.amount.toLocaleString('id-ID')}`,
     });

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../supabase';
-import { ArrowLeft, Clock, MapPin, Receipt, Upload, Plus, MessageSquare, AlertCircle, FileText, X, Star, CheckCircle, CheckCircle2, Smartphone, Phone, Calendar, Search, Heart, ChevronRight, XCircle, Zap, Check, Activity, DoorClosed, ChevronDown, ChevronUp, Camera, ShieldCheck, Building, Bed, Bath, Wifi, Maximize2, Share2, PhoneCall, HelpCircle, Layers, Wrench, RotateCcw, ZoomIn, Eye, Users, Wind, Droplets, BedDouble, AlertTriangle, Sparkles } from 'lucide-react';
+import { ArrowLeft, Clock, MapPin, Receipt, Upload, Plus, MessageSquare, AlertCircle, FileText, X, Star, CheckCircle, CheckCircle2, Smartphone, Phone, Calendar, Search, Heart, ChevronRight, XCircle, Zap, Check, Activity, DoorClosed, ChevronDown, ChevronUp, Camera, ShieldCheck, Building, Bed, Bath, Wifi, Maximize2, Share2, PhoneCall, HelpCircle, Layers, Wrench, RotateCcw, ZoomIn, Eye, Users, Wind, Droplets, BedDouble, AlertTriangle, Sparkles, LogOut } from 'lucide-react';
 import { Page } from '../types';
 import { addPropertyReview, getExtraBills, settlePendingBills, cancelBookingRequest, expireBookingTransaction, BOOKING_EXPIRY_HOURS, confirmCheckIn, requestEarlyCheckIn, syncOverdueTenanciesAutoActivate } from '../userService';
 import { resolveTenancyLifecycle } from '../utils/tenancyLifecycle';
@@ -11,7 +11,7 @@ import { notifyAdminTransaction } from '../emailService';
 import { FORMAT_CURRENCY } from '../constants';
 import { getCurrentDate, setMockDate, getMockDateStr, parseDateSafely, calculateDaysRemaining } from '../utils/timeUtils';
 import TimeSimulator from '../components/TimeSimulator';
-import { getResidentStatus, syncResidentStatus, autoSyncAllSurveys } from '../adminService';
+import { getResidentStatus, syncResidentStatus, autoSyncAllSurveys, markTenantNoExtension } from '../adminService';
 import DigitalReceiptModal, { ReceiptData } from '../components/DigitalReceiptModal';
 import { sendRentReceiptWhatsApp } from '../rentBillingService';
 import { getOrCreateChatSession, SYSTEM_ADMIN_ID } from '../chatService';
@@ -1652,12 +1652,35 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
         setShowExtraBillModal(false);
     };
 
-    const handleOpenExtension = (kost: any) => {
+    const handleOpenExtension = (kost: any, initialTab: 'form' | 'history' = 'form') => {
         setSelectedKost(kost);
         setExtensionPeriod(1);
-        setExtensionTab('form');
+        setExtensionTab(initialTab);
         setShowExtensionModal(true);
         setShowExtraBillModal(false);
+    };
+
+    const handleToggleNoExtension = async (kost: any, nextFlag: boolean) => {
+        const resId = kost.residentStatusId || kost.id;
+        if (!resId) return;
+        const msg = nextFlag
+            ? `Konfirmasi bahwa Anda TIDAK berencana memperpanjang sewa di ${kost.kostName} setelah jatuh tempo (${FORMAT_DATE(kost.endDate)})? Pemilik/Admin akan menerima pemberitahuan rencana check-out Anda.`
+            : `Batalkan konfirmasi Tidak Perpanjang untuk ${kost.kostName}? Anda dapat melakukan perpanjangan sewa kembali kapan saja sebelum jatuh tempo.`;
+        if (!window.confirm(msg)) return;
+
+        const result = await markTenantNoExtension({
+            residentId: resId,
+            noExtension: nextFlag,
+            plannedCheckoutDate: kost.endDate,
+            reason: nextFlag ? 'Dikonfirmasi oleh penyewa via halaman Kost Saya' : undefined,
+            actor: 'tenant'
+        });
+
+        if (result.success) {
+            await fetchMyKosts();
+        } else {
+            alert('Gagal memperbarui status perpanjangan: ' + (result.error || 'Terjadi kesalahan'));
+        }
     };
 
     const handleOpenBill = (kost: any) => {
@@ -3173,20 +3196,57 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                                                 </>
                                             )}
 
-                                            {/* Perpanjang Sewa (For Paid) */}
+                                            {/* Perpanjang Sewa & Riwayat Pembayaran (For Paid) */}
                                             {isPaid && !kost.is_checked_out && (
-                                                <div className="flex flex-col gap-1 w-full">
+                                                <div className="flex flex-col gap-1.5 w-full">
+                                                    {activeTab !== 'riwayat' && (
+                                                        <>
+                                                            <button
+                                                                disabled={(kost.daysRemaining || 0) > 7}
+                                                                onClick={() => handleOpenExtension(kost, 'form')}
+                                                                className={`w-full ${(kost.daysRemaining || 0) > 7 ? 'bg-gray-50 text-gray-400 border border-gray-100 cursor-not-allowed' : 'bg-orange-500 hover:bg-orange-600 text-white shadow-lg shadow-orange-100 cursor-pointer'} px-4 sm:px-5 py-3 sm:py-3.5 rounded-xl sm:rounded-2xl font-black flex items-center justify-center gap-2 sm:gap-2.5 transition-all text-[9.5px] sm:text-[10px] uppercase tracking-widest active:scale-[0.98] group/btn`}
+                                                            >
+                                                                <Plus className={`w-4 h-4 ${(kost.daysRemaining || 0) > 7 ? 'text-gray-300' : 'text-white'} group-hover:rotate-90 transition-transform`} /> Perpanjang Sewa
+                                                            </button>
+                                                            {(kost.daysRemaining || 0) > 7 && (
+                                                                <p className="text-[8px] font-bold text-gray-400 text-center uppercase tracking-[0.15em]">
+                                                                    Tersedia dlm {(kost.daysRemaining || 0) - 7} hari
+                                                                </p>
+                                                            )}
+                                                        </>
+                                                    )}
+
+                                                    {/* Tombol Riwayat Pembayaran & Kwitansi — Selalu bisa diakses kapan saja */}
                                                     <button
-                                                        disabled={(kost.daysRemaining || 0) > 7}
-                                                        onClick={() => handleOpenExtension(kost)}
-                                                        className={`w-full ${(kost.daysRemaining || 0) > 7 ? 'bg-gray-50 text-gray-400 border border-gray-100 cursor-not-allowed' : 'bg-orange-500 hover:bg-orange-600 text-white shadow-lg shadow-orange-100 cursor-pointer'} px-4 sm:px-5 py-3 sm:py-3.5 rounded-xl sm:rounded-2xl font-black flex items-center justify-center gap-2 sm:gap-2.5 transition-all text-[9.5px] sm:text-[10px] uppercase tracking-widest active:scale-[0.98] group/btn`}
+                                                        type="button"
+                                                        onClick={() => handleOpenExtension(kost, 'history')}
+                                                        className="w-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl font-black flex items-center justify-center gap-2 transition-all text-[9px] uppercase tracking-widest active:scale-[0.98] cursor-pointer shadow-2xs"
                                                     >
-                                                        <Plus className={`w-4 h-4 ${(kost.daysRemaining || 0) > 7 ? 'text-gray-300' : 'text-white'} group-hover:rotate-90 transition-transform`} /> Perpanjang Sewa
+                                                        <Receipt className="w-3.5 h-3.5 text-orange-500" /> Riwayat Bayar & Kwitansi
                                                     </button>
-                                                    {(kost.daysRemaining || 0) > 7 && (
-                                                        <p className="text-[8px] font-bold text-gray-400 text-center uppercase tracking-[0.15em]">
-                                                            Tersedia dlm {(kost.daysRemaining || 0) - 7} hari
-                                                        </p>
+
+                                                    {/* Konfirmasi Tidak Perpanjang / Rencana Keluar */}
+                                                    {activeTab !== 'riwayat' && (kost.status || '').toUpperCase() !== 'CHECKED_OUT' && (
+                                                        kMeta.noExtension ? (
+                                                            <div className="bg-rose-50 border border-rose-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                                                                <span className="text-[9px] font-black text-rose-700 uppercase tracking-wider">Rencana Keluar (Tdk Perpanjang)</span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleToggleNoExtension(kost, false)}
+                                                                    className="text-[9px] font-black text-rose-600 underline hover:text-rose-800 cursor-pointer shrink-0"
+                                                                >
+                                                                    Batalkan
+                                                                </button>
+                                                            </div>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleToggleNoExtension(kost, true)}
+                                                                className="w-full bg-white hover:bg-rose-50 text-gray-500 hover:text-rose-600 border border-gray-200 hover:border-rose-200 px-4 py-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 transition-all text-[9px] uppercase tracking-widest cursor-pointer"
+                                                            >
+                                                                <LogOut className="w-3.5 h-3.5" /> Tidak Perpanjang Sewa
+                                                            </button>
+                                                        )
                                                     )}
                                                 </div>
                                             )}
@@ -3462,15 +3522,17 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
 
                                 {/* Tab Switcher: Form vs Riwayat */}
                                 <div className="flex bg-black/15 p-1 rounded-2xl mt-4 backdrop-blur-md border border-white/10">
-                                    <button
-                                        type="button"
-                                        onClick={() => setExtensionTab('form')}
-                                        className={`flex-1 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                                            extensionTab === 'form' ? 'bg-white text-orange-600 shadow-md' : 'text-white/80 hover:text-white'
-                                        }`}
-                                    >
-                                        <Plus className="w-3.5 h-3.5" /> Form Perpanjangan
-                                    </button>
+                                    {(selectedKost.daysRemaining || 0) <= 7 && !selectedKost.is_checked_out && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setExtensionTab('form')}
+                                            className={`flex-1 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                                                extensionTab === 'form' ? 'bg-white text-orange-600 shadow-md' : 'text-white/80 hover:text-white'
+                                            }`}
+                                        >
+                                            <Plus className="w-3.5 h-3.5" /> Form Perpanjangan
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={() => setExtensionTab('history')}
@@ -4004,7 +4066,8 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                                                         propertyTitle: selectedKost.kostName,
                                                         roomCategory: selectedKost.roomType,
                                                         leaseStart: selectedKost.endDate,
-                                                        leaseEnd: '-',
+                                                        leaseEnd: newEnd.toISOString().split('T')[0],
+                                                        endDate: newEnd.toISOString().split('T')[0],
                                                         isManualExtension: true,
                                                         simulated_date: getCurrentDate().toISOString()
                                                     });

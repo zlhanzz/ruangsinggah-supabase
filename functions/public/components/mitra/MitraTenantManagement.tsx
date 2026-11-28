@@ -3,7 +3,7 @@ import {
     Users, Search, Filter, Calendar, Clock, ArrowRight, User, 
     MessageCircle, MoreHorizontal, ChevronRight, ChevronDown, ChevronUp, MapPin, Briefcase, 
     GraduationCap, ClipboardList, TrendingUp, AlertCircle, Plus, DollarSign, ExternalLink, X, Home, Zap, RefreshCw,
-    Share2, ShieldAlert, File, History, ShieldCheck, Sparkles, Key
+    Share2, ShieldAlert, File, History, ShieldCheck, Sparkles, Key, LogOut
 } from 'lucide-react';
 import PaymentHistoryModal from '../PaymentHistoryModal';
 import { FORMAT_CURRENCY } from '../../constants';
@@ -11,6 +11,8 @@ import { getCurrentDate, parseDateSafely } from '../../utils/timeUtils';
 import { Kost } from '../../types';
 import AddBillModal from './AddBillModal';
 import { confirmCheckIn, approveEarlyCheckIn } from '../../userService';
+import { createManualExtension, processTenantCheckout } from '../../adminService';
+import { notificationService } from '../../notificationService';
 import { resolveTenancyLifecycle } from '../../utils/tenancyLifecycle';
 
 interface MitraTenantManagementProps {
@@ -69,23 +71,118 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
     };
 
     const handleTriggerInvoice = async (resident: any) => {
-        if (!confirm(`Kirim ulang notifikasi tagihan ke ${resident.profile.name}?`)) return;
+        if (!window.confirm(`Kirim notifikasi pengingat tagihan & perpanjangan sewa ke ${resident.profile.name}?`)) return;
         setIsUpdating(true);
         try {
-            console.log('Triggering invoice for:', resident.uid);
-            alert('Sistem sedang memproses pengiriman invoice terbaru ke WhatsApp penghuni.');
+            const unpaidBills = (resident.relatedBills || []).filter((b: any) => b.status !== 'PAID');
+            const totalExtra = unpaidBills.reduce((acc: number, b: any) => acc + Number(b.amount || 0), 0);
+            const rentEst = Number(resident.billingBreakdown?.base || 0) + Number(resident.billingBreakdown?.extraOccupant || 0);
+            const msgText = unpaidBills.length > 0
+                ? `Anda memiliki tagihan tambahan aktif sebesar ${FORMAT_CURRENCY(totalExtra)} di ${resident.kostName}. Mohon segera selesaikan pembayaran di menu Kost Saya.`
+                : `Masa sewa kamar ${resident.roomType} Anda di ${resident.kostName} berakhir pada ${safeFormatDate(resident.endDate)}. Silakan lakukan perpanjangan sewa melalui menu Kost Saya.`;
+
+            if (resident.uid) {
+                await notificationService.createNotification(
+                    resident.uid,
+                    unpaidBills.length > 0 ? 'Pengingat Tagihan Fasilitas Kost' : 'Pengingat Jatuh Tempo Sewa Kost',
+                    msgText,
+                    'payment',
+                    { kostId: resident.kostId },
+                    '/my-kost'
+                );
+            }
+
+            if (resident.profile?.phone && resident.profile.phone !== '-') {
+                const cleanPhone = resident.profile.phone.replace(/[^0-9]/g, '');
+                const waPhone = cleanPhone.startsWith('0') ? '62' + cleanPhone.slice(1) : cleanPhone;
+                const waBody = encodeURIComponent(`Halo Kak ${resident.profile.name}, ini pengingat tagihan ${resident.kostName} (${resident.roomType}, tarif ${FORMAT_CURRENCY(rentEst)}/bln). ${msgText}`);
+                window.open(`https://wa.me/${waPhone}?text=${waBody}`, '_blank');
+            }
+            alert(`Notifikasi tagihan resmi telah dikirim ke aplikasi ${resident.profile.name}.`);
+        } catch (err: any) {
+            alert('Gagal mengirim notifikasi tagihan: ' + (err.message || 'Terjadi kesalahan'));
         } finally {
             setIsUpdating(false);
         }
     };
 
     const handleManualPayment = async (resident: any) => {
-        if (!confirm(`Konfirmasi pembayaran CASH untuk ${resident.profile.name}? Status tagihan akan langsung berubah menjadi LUNAS.`)) return;
+        const monthsRaw = window.prompt(
+            `Konfirmasi pembayaran perpanjangan TUNAI / TRANSFER LANGSUNG untuk ${resident.profile.name}?\n\nMasukkan jumlah bulan perpanjangan (contoh: 1):`,
+            '1'
+        );
+        if (monthsRaw === null) return;
+        const durationMonths = Math.max(1, parseInt(monthsRaw, 10) || 1);
+        const monthlyTotal = Number(resident.billingBreakdown?.base || 0) + Number(resident.billingBreakdown?.extraOccupant || 0);
+        const totalAmount = monthlyTotal * durationMonths;
+
+        if (!window.confirm(`Catat perpanjangan manual ${durationMonths} Bulan (${FORMAT_CURRENCY(totalAmount)}) berstatus LUNAS untuk ${resident.profile.name}? Masa sewa akan otomatis bertambah.`)) {
+            return;
+        }
+
         setIsUpdating(true);
         try {
-            console.log('Updating payment status for:', resident.uid);
-            alert('Status pembayaran berhasil diperbarui secara manual.');
-            refreshData();
+            await createManualExtension({
+                userId: resident.uid,
+                kostId: resident.kostId,
+                residentId: resident.id,
+                roomType: resident.roomType,
+                amount: totalAmount,
+                durationMonths,
+                paymentMethod: 'Manual/Cash (Mitra)',
+                metadata: {
+                    kostName: resident.kostName,
+                    tenantName: resident.profile.name,
+                    basePrice: resident.billingBreakdown?.base || 0,
+                    extraPersonFee: resident.billingBreakdown?.extraOccupant || 0,
+                    occupants: resident.occupantCount || 1,
+                    roomType: resident.roomType
+                }
+            });
+
+            if (resident.uid) {
+                await notificationService.createNotification(
+                    resident.uid,
+                    'Perpanjangan Sewa Dicatat Lunas',
+                    `Pemilik kost telah mencatat pembayaran perpanjangan sewa ${durationMonths} bulan (${FORMAT_CURRENCY(totalAmount)}) di ${resident.kostName}.`,
+                    'payment',
+                    { kostId: resident.kostId },
+                    '/my-kost'
+                ).catch(() => {});
+            }
+
+            alert(`Perpanjangan manual ${durationMonths} Bulan berhasil dicatat sebagai LUNAS!`);
+            await refreshData();
+        } catch (err: any) {
+            alert('Gagal mencatat perpanjangan manual: ' + (err.message || 'Terjadi kesalahan'));
+        } finally {
+            setIsUpdating(false);
+        }
+    };
+
+    const handleCheckoutResident = async (resident: any) => {
+        if (!window.confirm(`Konfirmasi CHECK-OUT / AKHIRI SEWA untuk ${resident.profile.name} (${resident.roomType}) di ${resident.kostName}?\n\nStatus penghuni akan dipindahkan ke Selesai (CHECKED_OUT) dan 1 kuota kamar akan otomatis dikembalikan ke daftar kamar tersedia.`)) {
+            return;
+        }
+        setIsUpdating(true);
+        try {
+            const res = await processTenantCheckout({
+                residentId: resident.id,
+                kostId: resident.kostId,
+                userId: resident.uid,
+                roomType: resident.roomType,
+                actor: 'mitra',
+                tenantName: resident.profile.name,
+                notes: 'Check-out & pelepasan kamar dikonfirmasi oleh pemilik kost.'
+            });
+            if (res.success) {
+                alert(`Check-out ${resident.profile.name} berhasil! Kuota kamar ${resident.roomType} telah dikembalikan.`);
+                await refreshData();
+            } else {
+                alert('Gagal memproses check-out: ' + (res.error || 'Terjadi kesalahan'));
+            }
+        } catch (err: any) {
+            alert('Terjadi kesalahan saat check-out: ' + (err.message || 'Error'));
         } finally {
             setIsUpdating(false);
         }
@@ -241,7 +338,8 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                 isExpired: !isUpcoming && daysLeft !== null && daysLeft < 0,
                 isExpiring: !isUpcoming && daysLeft !== null && daysLeft <= 7 && daysLeft >= 0,
                 isActive: !isUpcoming && daysLeft !== null && daysLeft > 7,
-                isNoExtension: !isUpcoming && meta.noExtension === true,
+                isNoExtension: !isUpcoming && rMeta.noExtension === true && (r.status || '').toUpperCase() !== 'CHECKED_OUT',
+                isCheckedOut: (r.status || '').toUpperCase() === 'CHECKED_OUT',
                 isSurveyOccupant,
                 billingStatus: (t.status || 'PAID').toLowerCase(),
                 relatedBills: bookings.filter(bt => 
@@ -265,12 +363,13 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
             const matchesProperty = filterProperty === 'all' || res.kostId === filterProperty;
             
             let matchesStatus = true;
-            if (filterStatus === 'upcoming') matchesStatus = res.isUpcoming;
-            else if (filterStatus === 'expiring') matchesStatus = res.isExpiring;
-            else if (filterStatus === 'active') matchesStatus = res.isActive;
+            if (filterStatus === 'upcoming') matchesStatus = !res.isCheckedOut && res.isUpcoming;
+            else if (filterStatus === 'expiring') matchesStatus = !res.isCheckedOut && (res.isExpiring || res.isExpired);
+            else if (filterStatus === 'active') matchesStatus = !res.isCheckedOut && res.isActive;
             else if (filterStatus === 'no_extension') matchesStatus = res.isNoExtension;
+            else if (filterStatus === 'checked_out') matchesStatus = res.isCheckedOut;
             else if (filterStatus === 'all') {
-                matchesStatus = true; 
+                matchesStatus = !res.isCheckedOut;
             }
 
             return matchesSearch && matchesProperty && matchesStatus;
@@ -278,17 +377,20 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
     }, [processedResidents, searchQuery, filterProperty, filterStatus]);
 
     const stats = useMemo(() => {
-        const upcomingArrivals = processedResidents.filter(r => r.isUpcoming).length;
-        const expiringSoon = processedResidents.filter(r => r.isExpiring).length;
-        const activeRentals = processedResidents.filter(r => r.isActive).length;
-        const noExtensions = processedResidents.filter(r => r.isNoExtension).length;
+        const activePool = processedResidents.filter(r => !r.isCheckedOut);
+        const upcomingArrivals = activePool.filter(r => r.isUpcoming).length;
+        const expiringSoon = activePool.filter(r => r.isExpiring || r.isExpired).length;
+        const activeRentals = activePool.filter(r => r.isActive).length;
+        const noExtensions = activePool.filter(r => r.isNoExtension).length;
+        const checkedOutCount = processedResidents.filter(r => r.isCheckedOut).length;
 
         return {
-            total: processedResidents.length,
+            total: activePool.length,
             upcomingArrivals,
             expiringSoon,
             activeRentals,
-            noExtensions
+            noExtensions,
+            checkedOutCount
         };
     }, [processedResidents]);
 
@@ -406,6 +508,16 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                     }`}
                 >
                     <ShieldAlert size={12} /> Tidak Perpanjang <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${filterStatus === 'no_extension' ? 'bg-rose-700 text-white' : 'bg-rose-100 text-rose-700'}`}>{stats.noExtensions}</span>
+                </button>
+                <button
+                    onClick={() => setFilterStatus('checked_out')}
+                    className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
+                        filterStatus === 'checked_out'
+                            ? 'bg-slate-800 text-white shadow-md'
+                            : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                    }`}
+                >
+                    <LogOut size={12} /> Selesai / Check-Out <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${filterStatus === 'checked_out' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}>{stats.checkedOutCount}</span>
                 </button>
             </div>
 
@@ -573,19 +685,27 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                                                             <MessageCircle size={11} /> Hubungi Tim KM
                                                         </button>
                                                     </>
+                                                ) : resident.isCheckedOut ? (
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="px-3 py-1.5 bg-slate-100 text-slate-600 rounded-xl text-[9px] font-black uppercase tracking-wider border border-slate-200">
+                                                            Selesai (Check-Out)
+                                                        </span>
+                                                        <button
+                                                            onClick={() => setViewingHistory(resident)}
+                                                            className="px-2.5 py-1.5 bg-white text-slate-600 rounded-xl border border-slate-200 text-[9px] font-black uppercase tracking-wider hover:bg-slate-50 transition-all flex items-center gap-1 cursor-pointer"
+                                                        >
+                                                            <History size={11} /> Riwayat
+                                                        </button>
+                                                    </div>
                                                 ) : (
                                                     <>
                                                         <button 
                                                             onClick={() => handleManualPayment(resident)}
-                                                            disabled={daysLeft !== null && daysLeft > 7 || isUpdating}
-                                                            title={daysLeft !== null && daysLeft > 7 ? 'Tombol aktif 7 hari sebelum masa sewa berakhir' : ''}
-                                                            className={`px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all flex items-center gap-1 shadow-sm border ${
-                                                                daysLeft !== null && daysLeft > 7
-                                                                    ? 'bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed opacity-60' 
-                                                                    : 'bg-emerald-50 text-emerald-600 border-emerald-100 hover:bg-emerald-100 cursor-pointer'
-                                                            }`}
+                                                            disabled={isUpdating}
+                                                            title="Catat pembayaran perpanjangan sewa tunai/manual & tambah masa sewa"
+                                                            className="px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all flex items-center gap-1 shadow-sm border bg-emerald-50 text-emerald-600 border-emerald-100 hover:bg-emerald-100 cursor-pointer"
                                                         >
-                                                            <DollarSign size={11} /> Selesai
+                                                            <DollarSign size={11} /> Perpanjang Cash
                                                         </button>
                                                         <button 
                                                             onClick={() => setViewingInvoice(resident)}
@@ -606,6 +726,14 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                                                             className="px-2.5 py-1.5 bg-blue-50 text-blue-600 rounded-xl border border-blue-100 text-[9px] font-black uppercase tracking-wider hover:bg-blue-100 transition-all flex items-center gap-1 cursor-pointer"
                                                         >
                                                             <MessageCircle size={11} /> Chat
+                                                        </button>
+                                                        <button 
+                                                            onClick={() => handleCheckoutResident(resident)}
+                                                            disabled={isUpdating}
+                                                            title="Akhiri sewa penghuni & kembalikan kuota kamar tersedia"
+                                                            className="px-2.5 py-1.5 bg-rose-50 text-rose-600 rounded-xl border border-rose-100 text-[9px] font-black uppercase tracking-wider hover:bg-rose-100 transition-all flex items-center gap-1 cursor-pointer"
+                                                        >
+                                                            <LogOut size={11} /> Check-Out
                                                         </button>
                                                     </>
                                                 )}

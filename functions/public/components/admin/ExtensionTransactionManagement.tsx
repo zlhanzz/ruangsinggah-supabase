@@ -70,30 +70,42 @@ const ExtensionTransactionManagement: React.FC<ExtensionTransactionManagementPro
     };
 
     const processedItems = useMemo(() => {
-        // 1. All extension transactions (type: perpanjangan_sewa)
+        // 1. All extension transactions (product_type: perpanjangan_sewa)
         const extensionTrxs = rentTransactions.filter(t => {
             const meta = t.metadata || {};
-            const isExtension = t.type === 'perpanjangan_sewa' || meta.extensionPeriod !== undefined;
-            const isPaid = ['PAID', 'SUCCESS', 'BERHASIL'].includes((t.status || '').toUpperCase());
-            const isPending = ['PENDING', 'PENDING_APPROVAL'].includes((t.status || '').toUpperCase());
+            const pType = (t.product_type || t.type || '').toLowerCase();
+            const isExtension = pType === 'perpanjangan_sewa' || meta.extensionPeriod !== undefined;
+            const statusUp = (t.status || '').toUpperCase();
+            const isPaid = ['PAID', 'SUCCESS', 'BERHASIL', 'SETTLEMENT'].includes(statusUp);
+            const isPending = ['PENDING', 'PENDING_APPROVAL'].includes(statusUp);
             return isExtension && (isPaid || isPending);
         });
 
-        // 2. Residents approaching grace period (≤7 days) or already expired — from residentStatus
+        // 2. Residents approaching grace period (<=7 days), already overdue, or marked noExtension — exclude CHECKED_OUT / REJECTED
         const gracePeriodResidents = residentStatus.filter(r => {
+            const st = (r.status || '').toUpperCase();
+            if (['CHECKED_OUT', 'REJECTED', 'CANCELLED', 'EXPIRED', 'PENDING'].includes(st)) return false;
             const daysLeft = calculateDaysRemaining(r.end_date);
-            return daysLeft <= 7; // 7 days or less remaining (including expired)
+            return daysLeft <= 7 || Boolean(r.metadata?.noExtension);
         });
 
         // Build grace period summaries from resident_status data
         const graceSummaries = gracePeriodResidents.map(r => {
             const meta = r.metadata || {};
-            const matchingTrx = rentTransactions.find(t => t.user_id === r.user_id && (t.kost_id === r.kost_id || t.product_id === r.kost_id));
+            const matchingTrx = rentTransactions.find(t =>
+                t.user_id === r.user_id &&
+                (t.product_id === r.kost_id || t.kost_id === r.kost_id || t.metadata?.kostId === r.kost_id)
+            );
             const trxMeta = matchingTrx?.metadata || {};
             const daysRemaining = calculateDaysRemaining(r.end_date);
 
-            const historyTrxs = rentTransactions.filter(rt => rt.user_id === r.user_id && ['PAID', 'SUCCESS', 'BERHASIL'].includes((rt.status || '').toUpperCase()));
-            const totalMonths = historyTrxs.reduce((acc, rt) => acc + (Number(rt.metadata?.extensionPeriod) || 1), 0);
+            const historyTrxs = rentTransactions.filter(rt =>
+                rt.user_id === r.user_id &&
+                (rt.product_id === r.kost_id || rt.kost_id === r.kost_id || rt.metadata?.kostId === r.kost_id) &&
+                ['PAID', 'SUCCESS', 'BERHASIL', 'SETTLEMENT'].includes((rt.status || '').toUpperCase())
+            );
+            const computedMonths = historyTrxs.reduce((acc, rt) => acc + (Number(rt.metadata?.extensionPeriod) || 1), 0);
+            const totalMonths = Number(r.total_months || computedMonths || 1);
 
             return {
                 id: r.id || matchingTrx?.id || r.user_id,
@@ -120,6 +132,7 @@ const ExtensionTransactionManagement: React.FC<ExtensionTransactionManagementPro
                 occupantsCount: Number(trxMeta.occupants || 1),
                 firstBooking: r.start_date,
                 daysRemaining,
+                isNoExtension: Boolean(meta.noExtension),
                 history: { totalMonths },
                 displayType: 'RESIDENT_STATUS'
             };
@@ -127,15 +140,16 @@ const ExtensionTransactionManagement: React.FC<ExtensionTransactionManagementPro
 
         // 3. Individual successful extension transaction records (for Success tab)
         const successHistory = extensionTrxs
-            .filter(t => ['PAID', 'SUCCESS', 'BERHASIL'].includes((t.status || '').toUpperCase()))
+            .filter(t => ['PAID', 'SUCCESS', 'BERHASIL', 'SETTLEMENT'].includes((t.status || '').toUpperCase()))
             .map(t => {
                 const trx = formatRentTrx(t);
                 const meta = t.metadata || {};
+                const resolvedEndDate = meta.computedEndDate || meta.endDate || trx.endDate || t.end_date;
                 return {
                     ...trx,
-                    startDate: meta.startDate || t.created_at,
-                    endDate: meta.endDate || t.end_date,
-                    daysRemaining: calculateDaysRemaining(meta.endDate || t.end_date),
+                    startDate: meta.computedStartDate || meta.startDate || trx.startDate || t.created_at,
+                    endDate: resolvedEndDate,
+                    daysRemaining: calculateDaysRemaining(resolvedEndDate),
                     history: { totalMonths: Number(meta.extensionPeriod || 1) },
                     displayType: 'TRANSACTION_RECORD'
                 };
@@ -146,7 +160,7 @@ const ExtensionTransactionManagement: React.FC<ExtensionTransactionManagementPro
             .filter(t => ['PENDING', 'PENDING_APPROVAL'].includes((t.status || '').toUpperCase()))
             .map(t => {
                 const trx = formatRentTrx(t);
-                return { ...trx, daysRemaining: calculateDaysRemaining(trx.endDate), history: { totalMonths: 1 }, displayType: 'RESIDENT_STATUS' };
+                return { ...trx, daysRemaining: calculateDaysRemaining(trx.endDate), isNoExtension: false, history: { totalMonths: 1 }, displayType: 'RESIDENT_STATUS' };
             });
 
         // statusSummaries = grace period residents + pending extensions (deduplicated by userId)
@@ -168,8 +182,8 @@ const ExtensionTransactionManagement: React.FC<ExtensionTransactionManagementPro
 
         const list = processedItems.statusSummaries;
         if (rentFilter === 'all') return list.sort((a, b) => a.daysRemaining - b.daysRemaining);
-        if (rentFilter === 'grace_period') return list.filter(t => t.daysRemaining >= 0 && t.daysRemaining <= 7).sort((a, b) => a.daysRemaining - b.daysRemaining);
-        if (rentFilter === 'no_extension') return list.filter(t => t.daysRemaining < 0).sort((a, b) => a.daysRemaining - b.daysRemaining);
+        if (rentFilter === 'grace_period') return list.filter(t => !t.isNoExtension && t.daysRemaining >= 0 && t.daysRemaining <= 7).sort((a, b) => a.daysRemaining - b.daysRemaining);
+        if (rentFilter === 'no_extension') return list.filter(t => t.daysRemaining < 0 || t.isNoExtension).sort((a, b) => a.daysRemaining - b.daysRemaining);
         
         return list;
     }, [processedItems, rentFilter]);

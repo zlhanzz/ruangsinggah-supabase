@@ -107,8 +107,10 @@ import {
     unfreezeProperty,
     deleteProperty,
     updatePropertyStatus,
-    deactivateKostManagerAndRestoreSelfListing
+    deactivateKostManagerAndRestoreSelfListing,
+    createManualExtension
 } from '../../adminService';
+import PaymentHistoryModal from '../PaymentHistoryModal';
 import { 
     getKostManagerChatSessions, 
     getChatMessages, 
@@ -1250,6 +1252,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
     const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
 
     const [selectedTenantForDetail, setSelectedTenantForDetail] = useState<TenantRecord | null>(null);
+    const [viewingHistoryTenant, setViewingHistoryTenant] = useState<{ userId: string; kostId: string; name: string } | null>(null);
 
     // Digital Receipt Modal States
     const [selectedReceipt, setSelectedReceipt] = useState<ReceiptData | null>(null);
@@ -1626,7 +1629,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
             const allResidents = await getResidentStatus();
             const managedPropIds = props?.map(p => p.id) || [];
             const managedResidents: TenantRecord[] = (allResidents || [])
-                .filter((r: any) => managedPropIds.includes(r.kost_id) && (r.status || 'ACTIVE').toUpperCase() === 'ACTIVE')
+                .filter((r: any) => managedPropIds.includes(r.kost_id) && ['ACTIVE', 'UPCOMING'].includes((r.status || 'ACTIVE').toUpperCase()))
                 .map((r: any) => {
                 const prop = props.find(p => p.id === r.kost_id);
                 const rentPrice = Number(r.metadata?.basePrice) || Number(r.metadata?.price) || Number(r.last_transaction?.amount) || Number(prop?.price) || 0;
@@ -2054,15 +2057,74 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                 };
             }
 
-            const { error: pErr } = await supabase
-                .from('properties')
-                .update({ 
-                    room_types: newRooms,
-                    updated_at: new Date().toISOString()
-                })
-                .eq('id', prop.id);
+            const nowIso = new Date().toISOString();
+            const isOnlineResident = Boolean(tenant.id && !tenant.id.startsWith('prop-resident-') && !tenant.id.startsWith('survey-resident-'));
+            const monthlyRent = Number(tenant.totalRent || tenant.rent_price || prop.price || 0);
+            const totalRenewAmount = monthlyRent * Math.max(1, Number(renewMonths));
 
-            if (pErr) throw pErr;
+            if (isOnlineResident && tenant.user_id) {
+                // Sinkronkan transaksi PAID + resident_status (end_date, total_months) + properties.room_types + mitra_kostmanager
+                await createManualExtension({
+                    userId: tenant.user_id,
+                    kostId: prop.id,
+                    residentId: tenant.id,
+                    roomType: tenant.room_type || tenant.room_number,
+                    amount: totalRenewAmount,
+                    durationMonths: Number(renewMonths),
+                    paymentMethod: 'Manual/KostManager Portal',
+                    metadata: {
+                        kostName: prop.title,
+                        tenantName: tenant.user?.name || 'Penghuni',
+                        roomType: tenant.room_type,
+                        roomNumber: tenant.metadata?.roomNumber || tenant.room_number,
+                        startDate: newStartDateStr,
+                        endDate: newEndDateStr
+                    }
+                });
+            } else {
+                const { error: pErr } = await supabase
+                    .from('properties')
+                    .update({ 
+                        room_types: newRooms,
+                        updated_at: nowIso
+                    })
+                    .eq('id', prop.id);
+
+                if (pErr) throw pErr;
+
+                await supabase
+                    .from('mitra_kostmanager')
+                    .update({ room_types: newRooms, updated_at: nowIso })
+                    .eq('property_id', prop.id);
+
+                // Catat transaksi riwayat perpanjangan penghuni survei ke ledger transactions
+                const ledgerUserId = tenant.user_id || prop.owner_uid;
+                if (ledgerUserId) {
+                    await supabase.from('transactions').insert([{
+                        user_id: ledgerUserId,
+                        product_id: prop.id,
+                        product_type: 'perpanjangan_sewa',
+                        bill_name: `Perpanjangan ${tenant.room_type || 'Kamar'} (${renewMonths} Bulan)`,
+                        amount: totalRenewAmount,
+                        status: 'PAID',
+                        payment_method: 'Manual/KostManager Portal',
+                        metadata: {
+                            kostId: prop.id,
+                            kostName: prop.title,
+                            tenantName: tenant.user?.name || 'Penghuni Survey',
+                            roomType: tenant.room_type,
+                            roomNumber: tenant.metadata?.roomNumber || tenant.room_number,
+                            extensionPeriod: Number(renewMonths),
+                            startDate: newStartDateStr,
+                            endDate: newEndDateStr,
+                            isSurveyOccupant: true,
+                            isManualEntry: true
+                        },
+                        created_at: nowIso,
+                        updated_at: nowIso
+                    }]);
+                }
+            }
 
             alert(`✅ Masa sewa untuk ${tenant.user?.name} (${tenant.room_type}) berhasil diperpanjang ${renewMonths} bulan hingga ${newEndDateStr}!`);
             setSelectedTenantForRenew(null);
@@ -2126,7 +2188,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
             // 3. Simpan perubahan ke properties table
             const { error: pErr } = await supabase
                 .from('properties')
-                .update({ 
+                .update({
                     room_types: newRooms,
                     updated_at: new Date().toISOString()
                 })
@@ -2169,7 +2231,9 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                             checkout_notes: checkoutNotes || 'Check-out selesai via Portal KostManager'
                         }
                     })
-                    .match({ kost_id: tenant.kost_id, user_id: tenant.user_id, status: 'ACTIVE' });
+                    .eq('kost_id', tenant.kost_id)
+                    .eq('user_id', tenant.user_id)
+                    .in('status', ['ACTIVE', 'UPCOMING']);
             }
 
             // 5b. Update transaksi sewa terkait agar ditandai CHECKED_OUT
@@ -5417,7 +5481,23 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                                                             <LogOut size={13} />
                                                                         </button>
 
-                                                                        {/* Tombol 5: Detail & KTP */}
+                                                                        {/* Tombol 5: Riwayat Pembayaran */}
+                                                                        {t.user_id && !t.metadata?.isSurveyOccupant && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => setViewingHistoryTenant({
+                                                                                    userId: t.user_id,
+                                                                                    kostId: t.kost_id,
+                                                                                    name: t.user?.name || 'Penghuni'
+                                                                                })}
+                                                                                className="p-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 transition-all cursor-pointer shadow-2xs"
+                                                                                title="Lihat Riwayat Pembayaran & Perpanjangan"
+                                                                            >
+                                                                                <History size={13} />
+                                                                            </button>
+                                                                        )}
+
+                                                                        {/* Tombol 6: Detail & KTP */}
                                                                         <button
                                                                             type="button"
                                                                             onClick={() => setSelectedTenantForDetail(t)}
@@ -5631,16 +5711,42 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                                     </div>
                                                 )}
 
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setSelectedTenantForDetail(null)}
-                                                    className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
-                                                >
-                                                    Tutup
-                                                </button>
+                                                <div className="flex gap-2">
+                                                    {selectedTenantForDetail.user_id && !selectedTenantForDetail.metadata?.isSurveyOccupant && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setViewingHistoryTenant({
+                                                                    userId: selectedTenantForDetail.user_id,
+                                                                    kostId: selectedTenantForDetail.kost_id,
+                                                                    name: selectedTenantForDetail.user?.name || 'Penghuni'
+                                                                });
+                                                            }}
+                                                            className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                                                        >
+                                                            <History size={14} /> Riwayat Bayar
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelectedTenantForDetail(null)}
+                                                        className="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
+                                                    >
+                                                        Tutup
+                                                    </button>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
+                                )}
+
+                                {viewingHistoryTenant && (
+                                    <PaymentHistoryModal
+                                        userId={viewingHistoryTenant.userId}
+                                        kostId={viewingHistoryTenant.kostId}
+                                        residentName={viewingHistoryTenant.name}
+                                        onClose={() => setViewingHistoryTenant(null)}
+                                    />
                                 )}
                             </div>
                         );

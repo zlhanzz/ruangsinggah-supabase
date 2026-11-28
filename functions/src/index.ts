@@ -2253,8 +2253,18 @@ export async function syncResidentStatus(trxId: string, options: { overrideMasaS
     const periodLower = String(metadata.period || residentMeta.period || '').toLowerCase();
     const isDailyPeriod = periodLower.includes('harian') || periodLower === 'day';
 
-    let initialStatus: 'UPCOMING' | 'ACTIVE' = 'ACTIVE';
-    const finalResidentMeta: Record<string, any> = { ...residentMeta };
+    let initialStatus: 'UPCOMING' | 'ACTIVE' = (resident?.status === 'UPCOMING' && !isExtension && bName.includes('fasilitas')) ? 'UPCOMING' : 'ACTIVE';
+    const finalResidentMeta: Record<string, any> = {
+      ...residentMeta,
+      ...(isExtension ? {
+        noExtension: false,
+        no_extension_at: null,
+        no_extension_reason: null,
+        planned_checkout_date: null,
+        is_overdue: false,
+        overdue_since: null
+      } : {})
+    };
 
     if (!isExtension && !finalResidentMeta.handover_confirmed && !finalResidentMeta.actual_checkin_at) {
       const shouldAutoActivate =
@@ -2377,11 +2387,12 @@ export async function syncResidentStatus(trxId: string, options: { overrideMasaS
     }
 
     // 3.5 [ROOM SYNC] Mark booked room as occupied in properties.room_types & sync to mitra_kostmanager
-    const targetRoomName = (metadata.roomNumber || metadata.variantName || metadata.roomName || '').trim();
+    const targetRoomName = (metadata.roomNumber || metadata.variantName || metadata.roomName || resident?.room_type || '').trim();
     const tenantDisplayName = (metadata.tenantName || metadata.userName || metadata.name || '').trim();
     const tenantPhoneNum = (metadata.userPhone || metadata.phone || '').trim();
+    const isFacilityOnlyBackend = trx.product_type === 'tagihan_ekstra' || metadata.isFacilityOnly === true;
 
-    if (trx.product_id && targetRoomName) {
+    if (!isFacilityOnlyBackend && trx.product_id && targetRoomName && targetRoomName !== '-') {
       try {
         const { data: propRow } = await supabase
           .from('properties')
@@ -2403,8 +2414,8 @@ export async function syncResidentStatus(trxId: string, options: { overrideMasaS
             );
 
             if (isMatch) {
-              roomMatched = true;
               if (isManaged) {
+                roomMatched = true;
                 return {
                   ...rm,
                   status: 'Terisi',
@@ -2414,9 +2425,10 @@ export async function syncResidentStatus(trxId: string, options: { overrideMasaS
                   startDate: startDate || rm.startDate || '',
                   endDate: newEnd.toISOString().split('T')[0] || rm.endDate || ''
                 };
-              } else {
+              } else if (!isExtension) {
                 // KOST BIASA (REGULER):
-                // Kurangi kuota availableRoomCount. Hanya set Penuh jika sisa kuota <= 0.
+                // Kurangi kuota availableRoomCount HANYA saat booking awal (bukan perpanjangan).
+                roomMatched = true;
                 const currentAvail = Number(rm.availableRoomCount ?? rm.availableRooms ?? 1);
                 const currentTotal = Number(rm.totalRooms ?? (currentAvail + 1));
                 const newAvail = Math.max(0, currentAvail - 1);
@@ -3744,6 +3756,204 @@ export const triggerAutoActivateTenancies = functions.https.onRequest({ cors: tr
     });
   } catch (err: any) {
     console.error('triggerAutoActivateTenancies error:', err);
+    res.status(500).send({
+      success: false,
+      error: err.message
+    });
+  }
+});
+
+/**
+ * autoExpireTenanciesCore: Memeriksa kontrak sewa yang telah melewati end_date.
+ * - Jika tenant bertanda `noExtension = true` & melewati `end_date`, atau Kost Biasa melewati H+7 grace period:
+ *   otomatis mengubah status ke `CHECKED_OUT` dan melepas kamar kembali ke inventori tersedia.
+ * - Jika baru lewat jatuh tempo (overdue) tanpa `noExtension`, menandai `is_overdue = true` dan kirim notifikasi pengingat.
+ */
+export async function autoExpireTenanciesCore() {
+  const supabase = getSupabase();
+  if (!supabase) {
+    throw new Error('Supabase client is not initialized.');
+  }
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const nowWib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  const todayWibStr = nowWib.toISOString().split('T')[0];
+  const graceDeadlineWib = new Date(nowWib.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const graceDeadlineStr = graceDeadlineWib.toISOString().split('T')[0];
+
+  const { data: candidates, error } = await supabase
+    .from('resident_status')
+    .select('id, user_id, kost_id, room_type, start_date, end_date, status, metadata')
+    .in('status', ['ACTIVE', 'UPCOMING'])
+    .lt('end_date', todayWibStr);
+
+  if (error) {
+    console.error('AUTO_EXPIRE_ERROR:', error);
+    throw error;
+  }
+
+  const checkedOutIds: string[] = [];
+  const overdueFlaggedIds: string[] = [];
+
+  for (const r of (candidates || [])) {
+    const endStr = String(r.end_date || '').split('T')[0];
+    if (!endStr || !/^\d{4}-\d{2}-\d{2}$/.test(endStr)) continue;
+    if (endStr >= todayWibStr) continue;
+
+    const meta = (r.metadata && typeof r.metadata === 'object') ? r.metadata : {};
+    const { data: propRow } = await supabase
+      .from('properties')
+      .select('id, title, is_managed, room_types')
+      .eq('id', r.kost_id)
+      .maybeSingle();
+
+    const isManaged = Boolean(propRow?.is_managed || meta.is_managed || meta.isManaged);
+    const isNoExt = Boolean(meta.noExtension);
+    const shouldAutoCheckout = isNoExt || (!isManaged && endStr <= graceDeadlineStr);
+
+    if (shouldAutoCheckout) {
+      const nextMeta = {
+        ...meta,
+        resident_status: 'CHECKED_OUT',
+        checkout_at: nowIso,
+        auto_checked_out: true,
+        checkout_actor: 'system',
+        checkout_notes: isNoExt
+          ? 'Sewa berakhir otomatis sesuai konfirmasi Tidak Perpanjang penyewa.'
+          : 'Sewa berakhir otomatis melewati batas masa tenggang H+7 tanpa perpanjangan.'
+      };
+
+      const { error: updErr } = await supabase
+        .from('resident_status')
+        .update({ status: 'CHECKED_OUT', metadata: nextMeta, updated_at: nowIso })
+        .eq('id', r.id);
+
+      if (!updErr) {
+        checkedOutIds.push(r.id);
+
+        // Lepas kamar di properties.room_types & mitra_kostmanager
+        const targetRoom = (meta.roomNumber || meta.variantName || meta.roomName || r.room_type || '').trim();
+        if (propRow && Array.isArray(propRow.room_types) && targetRoom && targetRoom !== '-') {
+          let roomMatched = false;
+          const updatedRooms = propRow.room_types.map((rm: any) => {
+            const curNum = (rm.name || rm.roomNumber || '').trim();
+            const curNorm = curNum.replace(/^kamar\s*/i, '').toLowerCase();
+            const tgtNorm = targetRoom.replace(/^kamar\s*/i, '').toLowerCase();
+            const matched = curNum.toLowerCase() === targetRoom.toLowerCase() || (curNorm && tgtNorm && curNorm === tgtNorm);
+            if (!matched) return rm;
+
+            roomMatched = true;
+            if (isManaged) {
+              return {
+                ...rm,
+                status: 'Kosong',
+                isAvailable: true,
+                residentName: '',
+                residentPhone: '',
+                startDate: '',
+                endDate: ''
+              };
+            } else {
+              const total = Number(rm.totalRooms ?? 1);
+              const curAvail = Number(rm.availableRoomCount ?? rm.availableRooms ?? 0);
+              const nextAvail = Math.min(total, Math.max(1, curAvail + 1));
+              return {
+                ...rm,
+                totalRooms: total,
+                availableRoomCount: nextAvail,
+                isAvailable: nextAvail > 0,
+                status: nextAvail > 0 ? 'Kosong' : 'Penuh'
+              };
+            }
+          });
+
+          if (roomMatched) {
+            await supabase
+              .from('properties')
+              .update({ room_types: updatedRooms, updated_at: nowIso })
+              .eq('id', r.kost_id);
+            await supabase
+              .from('mitra_kostmanager')
+              .update({ room_types: updatedRooms })
+              .eq('property_id', r.kost_id);
+          }
+        }
+
+        if (r.user_id) {
+          await supabase.from('notifications').insert([{
+            user_id: r.user_id,
+            title: 'Masa Sewa Berakhir (Check-Out)',
+            message: `Masa sewa Anda di ${propRow?.title || 'Kost'} telah resmi berakhir dan berstatus Selesai.`,
+            type: 'system',
+            action_url: '/my-kost',
+            is_read: false,
+            created_at: nowIso
+          }]);
+        }
+      }
+    } else if (!meta.is_overdue || meta.overdue_notified_date !== todayWibStr) {
+      const nextMeta = {
+        ...meta,
+        is_overdue: true,
+        overdue_since: meta.overdue_since || endStr,
+        overdue_notified_date: todayWibStr
+      };
+      await supabase
+        .from('resident_status')
+        .update({ metadata: nextMeta, updated_at: nowIso })
+        .eq('id', r.id);
+
+      overdueFlaggedIds.push(r.id);
+
+      if (r.user_id) {
+        await supabase.from('notifications').insert([{
+          user_id: r.user_id,
+          title: 'Masa Sewa Jatuh Tempo — Segera Perpanjang',
+          message: `Masa sewa Anda di ${propRow?.title || 'Kost'} berakhir pada ${endStr}. Silakan lakukan perpanjangan atau konfirmasi keluar di menu Kost Saya.`,
+          type: 'payment',
+          action_url: '/my-kost',
+          is_read: false,
+          created_at: nowIso
+        }]);
+      }
+    }
+  }
+
+  return {
+    scannedCount: candidates?.length || 0,
+    checkedOutCount: checkedOutIds.length,
+    overdueFlaggedCount: overdueFlaggedIds.length,
+    checkedOutIds,
+    overdueFlaggedIds
+  };
+}
+
+/**
+ * scheduledAutoExpireTenancies: Berjalan setiap 60 menit untuk menandai masa sewa habis & melepas kamar check-out otomatis.
+ */
+export const scheduledAutoExpireTenancies = onSchedule('every 60 minutes', async () => {
+  try {
+    const result = await autoExpireTenanciesCore();
+    console.log('CF_LOG: scheduledAutoExpireTenancies finished:', result);
+  } catch (err) {
+    console.error('CF_LOG: scheduledAutoExpireTenancies failed:', err);
+  }
+});
+
+/**
+ * triggerAutoExpireTenancies: HTTP trigger untuk audit / eksekusi manual admin.
+ */
+export const triggerAutoExpireTenancies = functions.https.onRequest({ cors: true }, async (_req, res) => {
+  try {
+    const result = await autoExpireTenanciesCore();
+    res.status(200).send({
+      success: true,
+      message: 'Auto-expire tenancies executed successfully.',
+      result
+    });
+  } catch (err: any) {
+    console.error('triggerAutoExpireTenancies error:', err);
     res.status(500).send({
       success: false,
       error: err.message

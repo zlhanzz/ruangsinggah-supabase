@@ -2,6 +2,34 @@
 
 ## Fitur Selesai (Completed Features)
 
+### 500. Audit & Penyempurnaan End-to-End Siklus Sewa Kost Biasa & KostManager (Booking, Perpanjangan, Riwayat Lintas 4 Aktor, Non-Perpanjangan & Auto-Expire Check-Out) (`PaymentHistoryModal.tsx`, `adminService.ts`, `userService.ts`, `functions/src/index.ts`, `MyKost.tsx`, `MitraTenantManagement.tsx`, `MitraDashboard.tsx`, `KostManagerPortal.tsx`, `ExtensionTransactionManagement.tsx`) (November 2026)
+- **Permintaan & Tujuan**:
+  - Melakukan audit teknis dan simulasi *end-to-end* terhadap seluruh siklus booking hingga berakhirnya masa sewa pada **Kost Biasa** (dikelola Mitra) dan **KostManager** (dikelola Admin RuangSinggah), memastikan perpanjangan sewa, visibilitas riwayat di 4 aktor (Penyewa, Mitra, KostManager Dashboard, Super Admin), serta transisi non-perpanjangan & berakhirnya masa sewa bekerja dengan standar industri.
+- **Temuan Kritis & Perbaikan yang Diimplementasikan**:
+  1. **Perbaikan Query SQL Riwayat Pembayaran (`PaymentHistoryModal.tsx`, `ExtensionTransactionManagement.tsx`)**:
+     - Memperbaiki query `PaymentHistoryModal.tsx` dari `kost_id` (error `column transactions.kost_id does not exist` di production) menjadi `product_id` + `metadata->>kostId` dengan multi-status lunas (`PAID`, `paid`, `SUCCESS`, `SETTLEMENT`, `BERHASIL`, `COMPLETED`).
+     - Memperbaiki `ExtensionTransactionManagement.tsx` agar membaca `product_type`, mengecualikan status `CHECKED_OUT`/`REJECTED`/`CANCELLED`/`EXPIRED`/`PENDING` dari tab tenggang, memfilter `totalMonths` spesifik per `kost_id`, dan mendukung filter flag `metadata.noExtension`.
+  2. **Integritas Kuota Kamar & Perpanjangan Terpadu (`adminService.ts`, `functions/src/index.ts`)**:
+     - Menambahkan penjaga `!isExtension` pada pengurangan `availableRoomCount` di `syncResidentStatus` (`adminService.ts`) dan `SYNC_RESIDENT` (`functions/src/index.ts`) lewat helper terpusat `adjustPropertyRoomInventory`, sehingga perpanjangan sewa tidak lagi mengurangi kuota kamar kosong.
+     - Memperbaiki `createManualExtension` (`adminService.ts`) agar menggunakan kolom valid Postgres (`properties.title`, `transactions.product_id`, `transactions.product_type`, `resident_status_id`, `bill_name`) sekaligus membersihkan flag `noExtension` / `is_overdue` saat perpanjangan berhasil.
+  3. **Pengalaman Penyewa 24/7 (`MyKost.tsx`)**:
+     - Membuka tombol mandiri **`Riwayat Bayar & Kwitansi`** agar selalu dapat diakses kapan saja (bahkan saat `daysRemaining > 7` atau pada tab Riwayat), tanpa bergantung pada tombol `Perpanjang Sewa`.
+     - Menambahkan fitur **`Tidak Perpanjang Sewa`** (`markTenantNoExtension`) + konfirmasi pembatalannya, serta melengkapi pengiriman `endDate` baru pada metadata pembayaran `perpanjangan_sewa`.
+  4. **Operasional Nyata Mitra Kost Biasa & Isolasi KM (`MitraTenantManagement.tsx`, `MitraDashboard.tsx`, `userService.ts`)**:
+     - Mengimplementasikan **`Perpanjang Cash`** (`createManualExtension`), **`Tagih`** (`notificationService.createNotification` + WA prefilled), serta **`Check-Out`** (`processTenantCheckout`) yang mengubah status ke `CHECKED_OUT` dan mengembalikan stok kamar `+1` pada Kost Biasa.
+     - Menambahkan tab **`Selesai / Check-Out`** pada `MitraTenantManagement.tsx`.
+     - Mengarahkan notifikasi booking baru properti KostManager di `userService.ts` ke Admin (`notifyAdminTransaction`) tanpa membebani `owner_uid` pasif, dan menampilkan badge *Read-Only Auto-Pilot KostManager* pada tab `completed` di `MitraDashboard.tsx`.
+  5. **Portal KostManager & Otomatisasi Akhir Sewa (`KostManagerPortal.tsx`, `functions/src/index.ts`)**:
+     - Menyertakan status `'UPCOMING'` alongside `'ACTIVE'` di `KostManagerPortal.tsx` dan `handleCheckoutTenant` agar penyewa KM pra-masuk tidak tersembunyi.
+     - Melengkapi `handleRenewLease` agar menyinkronkan `resident_status`, `transactions`, `properties.room_types`, dan `mitra_kostmanager`.
+     - Memasang tombol & modal **`PaymentHistoryModal`** (`Riwayat Bayar`) per penghuni di tabel dan detail profil `KostManagerPortal.tsx`.
+     - Menambahkan `autoExpireTenanciesCore`, `scheduledAutoExpireTenancies` (cron tiap 60 menit), dan `triggerAutoExpireTenancies` pada `functions/src/index.ts` untuk otomatis mengubah status sewa lewat jatuh tempo dengan `noExtension = true` atau lewat masa tenggang H+7 (Kost Biasa) menjadi `CHECKED_OUT` beserta pelepasan kamar ke inventori tersedia.
+- **Verifikasi**:
+  - Frontend Vite Production Build (`npm.cmd --prefix functions/public run build`): Lulus (`✓ 2513 modules transformed.`, `✓ built in 1m 10s`, 0 error).
+  - Backend Cloud Functions TypeScript Build (`npm.cmd --prefix functions run build`): Lulus (`tsc` 0 error).
+  - Pengecekan TypeScript (`tsc --noEmit`) pada seluruh baris kode baru/terubah di 8 file: 0 error.
+  - Uji Verifikasi Live Postgres & Simulasi Unit (`verify_lifecycle_fixes.mjs`): **6/6 skenario lulus 100%**.
+
 ### 499. Arsitektur Hybrid Tenancy Lifecycle (Manual Check-In + Auto-Activate) & Pemisahan Status UPCOMING vs ACTIVE (`tenancyLifecycle.ts`, `adminService.ts`, `userService.ts`, `MyKost.tsx`, `MitraDashboard.tsx`, `MitraTenantManagement.tsx`, `KostManagerPortal.tsx`, `functions/src/index.ts`) (November 2026)
 - **Permintaan & Masukan Pengguna**:
   - Pengguna mendapati ketidaksinkronan antara sisi Penyewa (`MyKost.tsx`) yang tetap tertahan di status **"SIAP CHECK-IN / MASUK HARI INI"** meski jadwal masuk (08 Nov 2026) sudah lewat 20 hari (28 Nov 2026), sementara di sisi Mitra (`MitraTenantManagement.tsx`) penghuni yang sama sudah tampil **"AKTIF"**.

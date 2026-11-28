@@ -3,6 +3,7 @@ import { Kost, DatabaseProduct, ImageUrlObject, VideoUrlObject, SurveyRequest, B
 import { notifyAdminStatusUpdate, sendMitraPublishedEmailBrevoDirect, sendAgentKostManagerAssignmentEmailBrevoDirect } from './emailService';
 import { ensureAbsoluteUrl, getDisplayImageUrl, getDisplayImageObject, sortPropertyImagesWithRoomCover, invalidatePropertiesCache } from './userService';
 export { sortPropertyImagesWithRoomCover };
+import { notificationService } from './notificationService';
 import { getCurrentDate } from './utils/timeUtils';
 import { resolveTenancyLifecycle } from './utils/tenancyLifecycle';
 import { 
@@ -1155,7 +1156,15 @@ export async function syncResidentStatus(transactionId: string, metadataOverride
             paidBills: meta.billId ? Array.from(new Set([...(existing?.metadata?.paidBills || []), meta.billId])) : (existing?.metadata?.paidBills || []),
             lastEndDate: endDate,
             accumulatedMonths: newTotalMonths,
-            processed_transactions: Array.from(new Set([...processedTrx, transactionId]))
+            processed_transactions: Array.from(new Set([...processedTrx, transactionId])),
+            ...(isExtension ? {
+                noExtension: false,
+                no_extension_at: null,
+                no_extension_reason: null,
+                planned_checkout_date: null,
+                is_overdue: false,
+                overdue_since: null
+            } : {})
         };
 
         // --- RESOLVE RELATIONAL ROOM_ID ---
@@ -1186,7 +1195,7 @@ export async function syncResidentStatus(transactionId: string, metadataOverride
         }
 
         // Tentukan status awal secara akurat (UPCOMING vs ACTIVE) berdasarkan jadwal masuk & status serah terima
-        let resolvedStatus: 'UPCOMING' | 'ACTIVE' = 'ACTIVE';
+        let resolvedStatus: 'UPCOMING' | 'ACTIVE' = (isFacilityOnly && existing?.status === 'UPCOMING') ? 'UPCOMING' : 'ACTIVE';
         let finalMergedMeta: any = { ...mergedMetadata };
         if (!isExtension && !isFacilityOnly && !existing?.metadata?.handover_confirmed && !existing?.metadata?.actual_checkin_at) {
             const lifecycle = resolveTenancyLifecycle({
@@ -1267,83 +1276,20 @@ export async function syncResidentStatus(transactionId: string, metadataOverride
 
         // Update room status to occupied in the properties.room_types array & sync to mitra_kostmanager
         if (!isFacilityOnly && kostId) {
-            const targetRoomName = (meta.roomNumber || meta.variantName || meta.roomName || '').trim();
+            const targetRoomName = (meta.roomNumber || meta.variantName || meta.roomName || existing?.room_type || '').trim();
             const tenantDisplayName = (meta.tenantName || meta.userName || meta.name || '').trim();
             const tenantPhoneNum = (meta.userPhone || meta.phone || meta.residentPhone || '').trim();
 
-            try {
-                const { data: propRow } = await supabase
-                    .from('properties')
-                    .select('id, room_types, is_managed')
-                    .eq('id', kostId)
-                    .maybeSingle();
-
-                if (propRow && Array.isArray(propRow.room_types)) {
-                    let roomMatched = false;
-                    const isManaged = Boolean(propRow.is_managed);
-                    const updatedRoomTypes = propRow.room_types.map((rm: any, rmIdx: number) => {
-                        const curRoomNum = (rm.name || rm.roomNumber || '').trim();
-                        const curRoomNumNorm = curRoomNum.replace(/^kamar\s*/i, '').toLowerCase();
-                        const targetRoomNumNorm = targetRoomName.replace(/^kamar\s*/i, '').toLowerCase();
-
-                        const isMatch = targetRoomName && (
-                            curRoomNum.toLowerCase() === targetRoomName.toLowerCase() ||
-                            (curRoomNumNorm && targetRoomNumNorm && curRoomNumNorm === targetRoomNumNorm) ||
-                            (rm.id && rm.id === roomId)
-                        );
-
-                        if (isMatch) {
-                            roomMatched = true;
-                            if (isManaged) {
-                                return {
-                                    ...rm,
-                                    status: 'Terisi',
-                                    isAvailable: false,
-                                    residentName: tenantDisplayName || rm.residentName || 'Penghuni Terdata',
-                                    residentPhone: tenantPhoneNum || rm.residentPhone || '',
-                                    startDate: startDate || rm.startDate || '',
-                                    endDate: endDate || rm.endDate || ''
-                                };
-                            } else {
-                                // KOST BIASA (REGULER):
-                                // Kurangi kuota availableRoomCount. Hanya set Penuh jika sisa kuota <= 0.
-                                const currentAvail = Number(rm.availableRoomCount ?? rm.availableRooms ?? 1);
-                                const newAvail = Math.max(0, currentAvail - 1);
-                                return {
-                                    ...rm,
-                                    availableRoomCount: newAvail,
-                                    isAvailable: newAvail > 0,
-                                    status: newAvail > 0 ? 'Kosong' : 'Penuh',
-                                    residentName: '',
-                                    residentPhone: '',
-                                    startDate: '',
-                                    endDate: ''
-                                };
-                            }
-                        }
-                        return rm;
-                    });
-
-                    if (roomMatched) {
-                        await supabase
-                            .from('properties')
-                            .update({
-                                room_types: updatedRoomTypes,
-                                updated_at: new Date().toISOString()
-                            })
-                            .eq('id', kostId);
-
-                        // Sync to mitra_kostmanager table as well
-                        await supabase
-                            .from('mitra_kostmanager')
-                            .update({ room_types: updatedRoomTypes })
-                            .eq('property_id', kostId);
-
-                        console.log(`SYNC_RESIDENT: [SUCCESS] Room ${targetRoomName} marked as occupied in properties.room_types for ${kostId}`);
-                    }
-                }
-            } catch (propRoomErr) {
-                console.warn('SYNC_RESIDENT: Failed to update room_types on property:', propRoomErr);
+            if (targetRoomName && targetRoomName !== '-') {
+                await adjustPropertyRoomInventory(kostId, targetRoomName, {
+                    mode: 'occupy',
+                    isExtension,
+                    startDate,
+                    endDate,
+                    tenantName: tenantDisplayName,
+                    tenantPhone: tenantPhoneNum,
+                    roomId
+                });
             }
         }
 
@@ -5815,49 +5761,83 @@ export async function createManualExtension(payload: {
     amount: number;
     durationMonths: number;
     paymentMethod?: string;
+    residentId?: string;
+    roomType?: string;
+    billName?: string;
     metadata?: any;
 }) {
     try {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error('Unauthorized');
 
-        // 1. Get Property Info for metadata
+        // 1. Ambil info properti dari kolom nyata Postgres (title, price, is_managed)
         const { data: property } = await supabase
             .from('properties')
-            .select('namaKost, price')
+            .select('title, price, is_managed')
             .eq('id', payload.kostId)
-            .single();
+            .maybeSingle();
 
-        // 2. Insert into transactions
+        // 2. Temukan resident_status terkait jika belum dikirim
+        let resolvedResidentId = payload.residentId || payload.metadata?.resident_status_id || null;
+        let resolvedRoomType = payload.roomType || payload.metadata?.roomType || payload.metadata?.variantName || '-';
+        if (!resolvedResidentId) {
+            const { data: existingRes } = await supabase
+                .from('resident_status')
+                .select('id, room_type')
+                .eq('user_id', payload.userId)
+                .eq('kost_id', payload.kostId)
+                .in('status', ['ACTIVE', 'UPCOMING'])
+                .order('updated_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            if (existingRes?.id) {
+                resolvedResidentId = existingRes.id;
+                if (resolvedRoomType === '-' && existingRes.room_type) resolvedRoomType = existingRes.room_type;
+            }
+        }
+
+        const durMonths = Math.max(1, Number(payload.durationMonths) || 1);
+        const billTitle = payload.billName || payload.metadata?.billName || `Perpanjangan Sewa (${durMonths} Bulan)`;
+        const nowIso = new Date().toISOString();
+
+        // 3. Insert ke transactions hanya dengan kolom skema Postgres yang valid
         const { data: trx, error: trxError } = await supabase
             .from('transactions')
             .insert([{
                 user_id: payload.userId,
-                kost_id: payload.kostId,
                 product_id: payload.kostId,
                 product_type: 'perpanjangan_sewa',
-                type: 'perpanjangan_sewa',
-                amount: payload.amount,
+                resident_status_id: resolvedResidentId,
+                bill_name: billTitle,
+                amount: Number(payload.amount || 0),
                 status: 'PAID',
                 payment_method: payload.paymentMethod || 'Manual/Cash',
                 metadata: {
                     ...(payload.metadata || {}),
-                    kostName: property?.namaKost || 'Kost',
-                    extensionPeriod: payload.durationMonths,
+                    kostId: payload.kostId,
+                    kostName: property?.title || payload.metadata?.kostName || 'Kost',
+                    roomType: resolvedRoomType,
+                    extensionPeriod: durMonths,
+                    billName: billTitle,
+                    bill_name: billTitle,
+                    resident_status_id: resolvedResidentId,
+                    isRent: true,
                     isManualEntry: true,
+                    isManualExtension: true,
                     processedBy: user.id,
-                    processedAt: new Date().toISOString()
+                    processedAt: nowIso
                 },
-                created_at: new Date().toISOString()
+                created_at: nowIso,
+                updated_at: nowIso
             }])
             .select()
             .single();
 
         if (trxError) throw trxError;
 
-        // 3. Sync with resident_status
+        // 4. Sinkronkan ke resident_status (+ update room_types & mitra_kostmanager tanpa mengurangi kuota!)
         await syncResidentStatus(trx.id);
-        
+
         triggerCrossTabRefresh();
         return trx;
     } catch (err) {
@@ -7269,6 +7249,315 @@ export async function sendMitraPublishedEmailBrevo(details: {
     });
   } catch (err) {
     console.warn('[BREVO_EMAIL] Error triggering sendMitraPublishedEmailBrevo:', err);
+  }
+}
+
+/**
+ * adjustPropertyRoomInventory: Helper tunggal sinkronisasi stok kamar / okupansi di properties.room_types
+ * dan cermin mitra_kostmanager untuk Kost Biasa (kuota) maupun KostManager (per unit kamar).
+ */
+export async function adjustPropertyRoomInventory(
+  kostId: string,
+  roomIdentifier: string,
+  options: {
+    mode: 'occupy' | 'release';
+    isExtension?: boolean;
+    startDate?: string;
+    endDate?: string;
+    tenantName?: string;
+    tenantPhone?: string;
+    roomId?: string | null;
+  }
+): Promise<boolean> {
+  if (!kostId || !roomIdentifier || roomIdentifier === '-') return false;
+  try {
+    const { data: propRow } = await supabase
+      .from('properties')
+      .select('id, room_types, is_managed')
+      .eq('id', kostId)
+      .maybeSingle();
+
+    if (!propRow || !Array.isArray(propRow.room_types)) return false;
+
+    let roomMatched = false;
+    const isManaged = Boolean(propRow.is_managed);
+    const targetNorm = roomIdentifier.trim().replace(/^kamar\s*/i, '').toLowerCase();
+
+    const updatedRoomTypes = propRow.room_types.map((rm: any) => {
+      const curRoomNum = (rm.name || rm.roomNumber || '').trim();
+      const curRoomNumNorm = curRoomNum.replace(/^kamar\s*/i, '').toLowerCase();
+      const isMatch =
+        curRoomNum.toLowerCase() === roomIdentifier.trim().toLowerCase() ||
+        (curRoomNumNorm && targetNorm && curRoomNumNorm === targetNorm) ||
+        (options.roomId && rm.id && rm.id === options.roomId);
+
+      if (!isMatch) return rm;
+
+      if (options.mode === 'occupy') {
+        if (isManaged) {
+          roomMatched = true;
+          return {
+            ...rm,
+            status: 'Terisi',
+            isAvailable: false,
+            residentName: options.tenantName || rm.residentName || 'Penghuni Terdata',
+            residentPhone: options.tenantPhone || rm.residentPhone || '',
+            startDate: options.startDate || rm.startDate || '',
+            endDate: options.endDate || rm.endDate || ''
+          };
+        } else if (!options.isExtension) {
+          roomMatched = true;
+          const currentAvail = Number(rm.availableRoomCount ?? rm.availableRooms ?? 1);
+          const currentTotal = Number(rm.totalRooms ?? Math.max(1, currentAvail));
+          const newAvail = Math.max(0, currentAvail - 1);
+          return {
+            ...rm,
+            totalRooms: currentTotal,
+            availableRoomCount: newAvail,
+            isAvailable: newAvail > 0,
+            status: newAvail > 0 ? 'Kosong' : 'Penuh',
+            residentName: '',
+            residentPhone: '',
+            startDate: '',
+            endDate: ''
+          };
+        }
+        return rm;
+      }
+
+      // mode === 'release'
+      roomMatched = true;
+      if (isManaged) {
+        return {
+          ...rm,
+          status: 'Kosong',
+          isAvailable: true,
+          residentName: '',
+          residentPhone: '',
+          startDate: '',
+          endDate: ''
+        };
+      }
+      const total = Number(rm.totalRooms ?? 1);
+      const currentAvail = Number(rm.availableRoomCount ?? rm.availableRooms ?? 0);
+      const newAvail = Math.min(total, Math.max(1, currentAvail + 1));
+      return {
+        ...rm,
+        totalRooms: total,
+        availableRoomCount: newAvail,
+        isAvailable: newAvail > 0,
+        status: newAvail > 0 ? 'Kosong' : 'Penuh'
+      };
+    });
+
+    if (!roomMatched) return false;
+
+    const nowIso = new Date().toISOString();
+    await supabase
+      .from('properties')
+      .update({ room_types: updatedRoomTypes, updated_at: nowIso })
+      .eq('id', kostId);
+
+    await supabase
+      .from('mitra_kostmanager')
+      .update({ room_types: updatedRoomTypes, updated_at: nowIso })
+      .eq('property_id', kostId);
+
+    invalidatePropertiesCache();
+    return true;
+  } catch (err) {
+    console.warn('ADJUST_PROPERTY_ROOM_INVENTORY_ERROR:', err);
+    return false;
+  }
+}
+
+/**
+ * processTenantCheckout: Mengakhiri masa sewa penghuni (Kost Biasa maupun KostManager),
+ * mengubah resident_status menjadi CHECKED_OUT, mengembalikan stok kamar tersedia, dan mengirim notifikasi.
+ */
+export async function processTenantCheckout(payload: {
+  residentId?: string;
+  kostId: string;
+  userId?: string;
+  roomType?: string;
+  roomNumber?: string;
+  actor?: 'mitra' | 'tenant' | 'admin' | 'system';
+  notes?: string;
+  tenantName?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const nowIso = getCurrentDate().toISOString();
+    let targetRes: any = null;
+
+    if (payload.residentId && !payload.residentId.startsWith('prop-resident-')) {
+      const { data } = await supabase
+        .from('resident_status')
+        .select('*')
+        .eq('id', payload.residentId)
+        .maybeSingle();
+      targetRes = data;
+    } else if (payload.userId && payload.kostId) {
+      const { data } = await supabase
+        .from('resident_status')
+        .select('*')
+        .eq('user_id', payload.userId)
+        .eq('kost_id', payload.kostId)
+        .in('status', ['ACTIVE', 'UPCOMING'])
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      targetRes = data;
+    }
+
+    const resMeta = (targetRes?.metadata && typeof targetRes.metadata === 'object') ? targetRes.metadata : {};
+    const roomIdentifier = (
+      payload.roomNumber ||
+      payload.roomType ||
+      resMeta.roomNumber ||
+      resMeta.variantName ||
+      targetRes?.room_type ||
+      ''
+    ).trim();
+
+    if (targetRes?.id) {
+      const updatedMeta = {
+        ...resMeta,
+        resident_status: 'CHECKED_OUT',
+        checkout_at: nowIso,
+        checkout_actor: payload.actor || 'mitra',
+        checkout_notes: payload.notes || 'Check-out / masa sewa diakhiri.',
+        noExtension: true
+      };
+      const { error: resErr } = await supabase
+        .from('resident_status')
+        .update({ status: 'CHECKED_OUT', metadata: updatedMeta, updated_at: nowIso })
+        .eq('id', targetRes.id);
+      if (resErr) throw resErr;
+
+      // Tandai transaksi terkait dengan metadata checkout_at
+      const { data: relatedTrxs } = await supabase
+        .from('transactions')
+        .select('id, metadata')
+        .eq('resident_status_id', targetRes.id);
+
+      for (const trx of (relatedTrxs || [])) {
+        const tMeta = (trx.metadata && typeof trx.metadata === 'object') ? trx.metadata : {};
+        await supabase
+          .from('transactions')
+          .update({
+            metadata: { ...tMeta, resident_status: 'CHECKED_OUT', checkout_at: nowIso },
+            updated_at: nowIso
+          })
+          .eq('id', trx.id);
+      }
+    }
+
+    if (roomIdentifier && roomIdentifier !== '-') {
+      await adjustPropertyRoomInventory(payload.kostId, roomIdentifier, {
+        mode: 'release',
+        roomId: targetRes?.room_id || null
+      });
+    }
+
+    const { data: prop } = await supabase
+      .from('properties')
+      .select('title, owner_uid')
+      .eq('id', payload.kostId)
+      .maybeSingle();
+
+    const notifyUserId = targetRes?.user_id || payload.userId;
+    if (notifyUserId) {
+      await notificationService.createNotification(
+        notifyUserId,
+        'Masa Sewa Selesai (Check-Out)',
+        `Masa sewa Anda di ${prop?.title || 'Kost'} (${roomIdentifier || 'Kamar'}) telah resmi diakhiri dan kamar telah dilepaskan.`,
+        'rental',
+        { kostId: payload.kostId },
+        '/my-kost'
+      ).catch(() => {});
+    }
+
+    if (prop?.owner_uid && payload.actor === 'tenant') {
+      await notificationService.createNotification(
+        prop.owner_uid,
+        'Penghuni Konfirmasi Check-Out',
+        `${payload.tenantName || 'Penghuni'} telah menyelesaikan check-out untuk kamar ${roomIdentifier || '-'} di ${prop.title}.`,
+        'rental',
+        { kostId: payload.kostId },
+        '/dashboard-mitra/tenants'
+      ).catch(() => {});
+    }
+
+    triggerCrossTabRefresh();
+    return { success: true };
+  } catch (err: any) {
+    console.error('PROCESS_TENANT_CHECKOUT_ERROR:', err);
+    return { success: false, error: err?.message || 'Gagal memproses check-out' };
+  }
+}
+
+/**
+ * markTenantNoExtension: Menandai atau membatalkan flag `noExtension` pada resident_status
+ * (dipakai penyewa di MyKost maupun Mitra/Admin saat konfirmasi tidak memperpanjang).
+ */
+export async function markTenantNoExtension(payload: {
+  residentId: string;
+  noExtension: boolean;
+  reason?: string;
+  plannedCheckoutDate?: string;
+  actor?: 'tenant' | 'mitra' | 'admin';
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { data: currentRes, error: fetchErr } = await supabase
+      .from('resident_status')
+      .select('id, user_id, kost_id, end_date, metadata')
+      .eq('id', payload.residentId)
+      .single();
+
+    if (fetchErr || !currentRes) throw fetchErr || new Error('Data penghuni tidak ditemukan');
+
+    const nowIso = getCurrentDate().toISOString();
+    const curMeta = (currentRes.metadata && typeof currentRes.metadata === 'object') ? currentRes.metadata : {};
+    const updatedMeta = {
+      ...curMeta,
+      noExtension: payload.noExtension,
+      no_extension_at: payload.noExtension ? nowIso : null,
+      no_extension_actor: payload.noExtension ? (payload.actor || 'tenant') : null,
+      no_extension_reason: payload.noExtension ? (payload.reason || 'Tidak berencana memperpanjang sewa') : null,
+      planned_checkout_date: payload.noExtension ? (payload.plannedCheckoutDate || currentRes.end_date) : null
+    };
+
+    const { error: updErr } = await supabase
+      .from('resident_status')
+      .update({ metadata: updatedMeta, updated_at: nowIso })
+      .eq('id', payload.residentId);
+
+    if (updErr) throw updErr;
+
+    if (payload.noExtension && payload.actor === 'tenant') {
+      const { data: prop } = await supabase
+        .from('properties')
+        .select('title, owner_uid, is_managed')
+        .eq('id', currentRes.kost_id)
+        .maybeSingle();
+
+      if (prop && !prop.is_managed && prop.owner_uid) {
+        await notificationService.createNotification(
+          prop.owner_uid,
+          'Penghuni Tidak Memperpanjang Sewa',
+          `Penyewa di ${prop.title} mengonfirmasi tidak akan memperpanjang sewa (rencana keluar: ${updatedMeta.planned_checkout_date || '-'}).`,
+          'rental',
+          { kostId: currentRes.kost_id },
+          '/dashboard-mitra/tenants'
+        ).catch(() => {});
+      }
+    }
+
+    triggerCrossTabRefresh();
+    return { success: true };
+  } catch (err: any) {
+    console.error('MARK_TENANT_NO_EXTENSION_ERROR:', err);
+    return { success: false, error: err?.message || 'Gagal memperbarui status perpanjangan' };
   }
 }
 

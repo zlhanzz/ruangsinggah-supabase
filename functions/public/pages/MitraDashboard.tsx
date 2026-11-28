@@ -2746,6 +2746,16 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                                             </div>
                                                         )}
                                                         {bookingTab === 'completed' && (() => {
+                                                            const isKmBooking = kmPropIds.has(b.product_id);
+                                                            if (isKmBooking) {
+                                                                return (
+                                                                    <div className="flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl border bg-indigo-50 text-indigo-700 border-indigo-100 w-full text-[9px] font-black uppercase tracking-wider" title="Check-in & pengelolaan kamar ditangani Tim KostManager">
+                                                                        <ShieldCheck size={14} className="text-indigo-600" />
+                                                                        <span>Auto-Pilot KostManager</span>
+                                                                    </div>
+                                                                );
+                                                            }
+
                                                             const lifecycle = resolveTenancyLifecycle(b, getCurrentDate());
                                                             const isHandoverDone = lifecycle.isHandoverDone;
                                                             const isAutoActivated = lifecycle.isAutoActivated && !lifecycle.isManualHandover;

@@ -19,13 +19,13 @@ const PaymentHistoryModal: React.FC<PaymentHistoryModalProps> = ({ userId, kostI
         const fetchHistory = async () => {
             setLoading(true);
             try {
-                // Fetch all paid transactions for this user and kost
+                // Query menggunakan product_id (skema nyata tabel transactions) dan multi-status lunas
                 const { data, error } = await supabase
                     .from('transactions')
                     .select('*')
                     .eq('user_id', userId)
-                    .or(`kost_id.eq.${kostId},metadata->>kostId.eq.${kostId}`)
-                    .eq('status', 'PAID')
+                    .or(`product_id.eq.${kostId},metadata->>kostId.eq.${kostId}`)
+                    .in('status', ['PAID', 'paid', 'SUCCESS', 'SETTLEMENT', 'BERHASIL', 'COMPLETED'])
                     .order('created_at', { ascending: false });
 
                 if (error) throw error;
