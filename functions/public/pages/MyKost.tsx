@@ -3,7 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../supabase';
 import { ArrowLeft, Clock, MapPin, Receipt, Upload, Plus, MessageSquare, AlertCircle, FileText, X, Star, CheckCircle, CheckCircle2, Smartphone, Phone, Calendar, Search, Heart, ChevronRight, XCircle, Zap, Check, Activity, DoorClosed, ChevronDown, ChevronUp, Camera, ShieldCheck, Building, Bed, Bath, Wifi, Maximize2, Share2, PhoneCall, HelpCircle, Layers, Wrench, RotateCcw, ZoomIn, Eye, Users, Wind, Droplets, BedDouble, AlertTriangle, Sparkles } from 'lucide-react';
 import { Page } from '../types';
-import { addPropertyReview, getExtraBills, settlePendingBills, cancelBookingRequest, expireBookingTransaction, BOOKING_EXPIRY_HOURS, confirmCheckIn, requestEarlyCheckIn } from '../userService';
+import { addPropertyReview, getExtraBills, settlePendingBills, cancelBookingRequest, expireBookingTransaction, BOOKING_EXPIRY_HOURS, confirmCheckIn, requestEarlyCheckIn, syncOverdueTenanciesAutoActivate } from '../userService';
+import { resolveTenancyLifecycle } from '../utils/tenancyLifecycle';
 import PaymentGateway from '../components/PaymentGateway';
 import ChatWindow from '../components/ChatWindow';
 import { notifyAdminTransaction } from '../emailService';
@@ -375,7 +376,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
 
         // Guard validation based on Review Eligibility Matrix
         const kMeta = typeof kost.metadata === 'string' ? JSON.parse(kost.metadata) : (kost.metadata || {});
-        const isCheckedIn = Boolean(kMeta.actual_checkin_at || kMeta.handover_confirmed || kost.actual_checkin_at || kost.is_checked_in);
+        const isCheckedIn = resolveTenancyLifecycle(kost, getCurrentDate()).isHandoverDone;
         const startDateObj = parseDateSafely(kost.moveInDate || kMeta.startDate);
         const endDateObj = parseDateSafely(kost.endDate || kMeta.endDate);
         const nowObj = getCurrentDate();
@@ -1088,6 +1089,8 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
 
             // Fetch actual resident status (Source of Truth for Aktif tab & Checkout recognition)
             const statusRecords = await getResidentStatus({ userId: user.uid });
+            // Sinkronisasi Auto-Activate secara idempotent & aman terhadap TimeSimulator
+            syncOverdueTenanciesAutoActivate(statusRecords || []).catch(() => {});
             const checkedOutSessionIds = new Set(
                 (statusRecords || [])
                     .filter((r: any) => (r.status || '').toUpperCase() === 'CHECKED_OUT')
@@ -1190,7 +1193,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
 
             // Map resident status to match the UI expectations of activeKosts
             // HANYA sertakan data yang berstatus ACTIVE untuk hunian berjalan di tab Aktif
-            const activeStatusRecords = (statusRecords || []).filter(r => (r.status || 'ACTIVE').toUpperCase() === 'ACTIVE');
+            const activeStatusRecords = (statusRecords || []).filter(r => ['ACTIVE', 'UPCOMING'].includes((r.status || 'ACTIVE').toUpperCase()));
             const processedActive = activeStatusRecords.map(r => {
                 const prop = r.property || {};
                 const lastTrx = r.last_transaction || {};
@@ -1692,7 +1695,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
 
     const handleOpenComplaint = (kost: any) => {
         const kMeta = typeof kost.metadata === 'string' ? JSON.parse(kost.metadata) : (kost.metadata || {});
-        const isCheckedIn = Boolean(kMeta.actual_checkin_at || kMeta.handover_confirmed || kost.actual_checkin_at || kost.is_checked_in);
+        const isCheckedIn = resolveTenancyLifecycle(kost, getCurrentDate()).isHandoverDone;
         if (!isCheckedIn) {
             alert('Fitur Lapor Kendala Kamar baru dapat digunakan setelah Anda menyelesaikan serah terima kunci dan resmi masuk kost.');
             return;
@@ -2596,24 +2599,15 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                             const isExpiredBooking = expiry.isExpired || (kost.status || '').toUpperCase() === 'EXPIRED';
                             const isAwaitingPayment = ['AWAITING_PAYMENT', 'PENDING'].includes((kost.status || '').toUpperCase()) && !isExpiredBooking;
 
-                            // Arrival & Handover State
-                            const isHandoverDone = Boolean(kMeta.actual_checkin_at || kMeta.handover_confirmed || kost.actual_checkin_at);
+                            // Arrival & Handover State (Single Source of Truth Lifecycle Resolver)
+                            const lifecycle = resolveTenancyLifecycle(kost, nowObj);
+                            const isHandoverDone = lifecycle.isHandoverDone;
+                            const isManualHandover = lifecycle.isManualHandover;
+                            const isAutoActivated = lifecycle.isAutoActivated;
                             const isEarlyRequested = Boolean(kMeta.early_checkin_requested && !kMeta.early_checkin_approved);
-                            const isUpcoming = Boolean(
-                                !isHandoverDone && (
-                                    (startDateObj && new Date(nowObj.getFullYear(), nowObj.getMonth(), nowObj.getDate()).getTime() < new Date(startDateObj.getFullYear(), startDateObj.getMonth(), startDateObj.getDate()).getTime()) ||
-                                    ['UPCOMING', 'WAITING_CHECKIN', 'AWAITING_CHECKIN'].includes((kost.status || '').toUpperCase()) ||
-                                    ['UPCOMING', 'WAITING_CHECKIN'].includes((kMeta.status || '').toUpperCase())
-                                )
-                            );
+                            const isUpcoming = lifecycle.isPreArrival;
                             const isWaitingArrival = isPaid && !kost.is_checked_out && !isHandoverDone && isUpcoming;
-
-                            let daysUntilArrival: number | null = null;
-                            if (startDateObj) {
-                                const todayNorm = new Date(nowObj.getFullYear(), nowObj.getMonth(), nowObj.getDate());
-                                const startNorm = new Date(startDateObj.getFullYear(), startDateObj.getMonth(), startDateObj.getDate());
-                                daysUntilArrival = Math.ceil((startNorm.getTime() - todayNorm.getTime()) / (1000 * 60 * 60 * 24));
-                            }
+                            const daysUntilArrival = lifecycle.daysUntilArrival;
 
                             return (
                                 <div key={kost.id} className="group relative bg-white rounded-2xl sm:rounded-[2rem] p-5 sm:p-7 lg:p-8 border border-slate-100 shadow-md shadow-slate-200/50 hover:shadow-xl hover:shadow-orange-900/5 transition-all duration-300 overflow-hidden flex flex-col gap-5 sm:gap-7">
@@ -2962,12 +2956,21 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                                                 return (
                                                     <div className="bg-gradient-to-r from-orange-50/70 via-amber-50/50 to-slate-50 p-3.5 sm:p-5 rounded-2xl border border-orange-100/80 shadow-sm flex flex-col gap-2 sm:gap-2.5">
                                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
-                                                            <div className="flex items-center gap-2">
+                                                            <div className="flex items-center gap-2 flex-wrap">
                                                                 <div className="w-2 h-2 rounded-full bg-orange-500 animate-ping shrink-0" />
                                                                 <span className="font-black text-gray-800 uppercase tracking-wider text-[10px] sm:text-[11px]">Masa Sewa Berjalan</span>
-                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[8.5px] font-black uppercase tracking-wider">
-                                                                    <CheckCircle2 className="w-2.5 h-2.5" /> Kunci Diterima
-                                                                </span>
+                                                                {isAutoActivated && !isManualHandover ? (
+                                                                    <span
+                                                                        title="Masa sewa aktif otomatis karena jadwal tanggal masuk telah tiba"
+                                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[8.5px] font-black uppercase tracking-wider"
+                                                                    >
+                                                                        <Zap className="w-2.5 h-2.5" /> Aktif Otomatis
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[8.5px] font-black uppercase tracking-wider">
+                                                                        <CheckCircle2 className="w-2.5 h-2.5" /> Kunci Diterima
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                             <span className="font-black text-orange-600 text-[11px] sm:text-xs">
                                                                 Hari ke-{daysElapsed} dari {totalLeaseDays} Hari ({progressPercent}%)
@@ -3291,7 +3294,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
 
                                                     {/* Beri / Edit Ulasan & Rating Kost (Sesuai Aturan Kelayakan Waktu & Terima Kunci) */}
                                                     {isPaid && (() => {
-                                                        const isCheckedIn = Boolean(kMeta.actual_checkin_at || kMeta.handover_confirmed || kost.actual_checkin_at || kost.is_checked_in);
+                                                        const isCheckedIn = resolveTenancyLifecycle(kost, getCurrentDate()).isHandoverDone;
                                                         const propId = kost.kostId || kost.property_id || kost.id;
                                                         const hasExistingReview = Boolean(userReviewMap[propId]);
                                                         const isLongTermLease = totalLeaseDays > 31 || (kost.total_months || 1) > 1;

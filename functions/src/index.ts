@@ -2245,6 +2245,34 @@ export async function syncResidentStatus(trxId: string, options: { overrideMasaS
       last_payment_simulated_date: metadata.simulated_date || null,
     };
 
+    // Tentukan status awal secara akurat (UPCOMING vs ACTIVE) memakai waktu WIB (UTC+7)
+    const nowWib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+    const todayWibStr = nowWib.toISOString().split('T')[0];
+    const hourWib = nowWib.getUTCHours();
+    const startStrNormalized = String(startDate || '').split('T')[0];
+    const periodLower = String(metadata.period || residentMeta.period || '').toLowerCase();
+    const isDailyPeriod = periodLower.includes('harian') || periodLower === 'day';
+
+    let initialStatus: 'UPCOMING' | 'ACTIVE' = 'ACTIVE';
+    const finalResidentMeta: Record<string, any> = { ...residentMeta };
+
+    if (!isExtension && !finalResidentMeta.handover_confirmed && !finalResidentMeta.actual_checkin_at) {
+      const shouldAutoActivate =
+        (startStrNormalized && startStrNormalized < todayWibStr) ||
+        (isDailyPeriod && startStrNormalized === todayWibStr && hourWib >= 14);
+      if (shouldAutoActivate) {
+        initialStatus = 'ACTIVE';
+        const nowIso = now.toISOString();
+        finalResidentMeta.actual_checkin_at = `${startStrNormalized}T14:00:00.000Z`;
+        finalResidentMeta.handover_confirmed = true;
+        finalResidentMeta.auto_activated = true;
+        finalResidentMeta.auto_activated_at = nowIso;
+        finalResidentMeta.checked_in_by = 'system';
+      } else {
+        initialStatus = 'UPCOMING';
+      }
+    }
+
     const payload = {
       user_id: trx.user_id,
       kost_id: trx.product_id,
@@ -2252,10 +2280,10 @@ export async function syncResidentStatus(trxId: string, options: { overrideMasaS
       end_date: newEnd.toISOString().split('T')[0],
       total_months: Math.max(totalMonthsCalc, 1),
       last_transaction_id: trxId,
-      status: 'ACTIVE',
+      status: initialStatus,
       updated_at: metadata.simulated_date ? new Date(metadata.simulated_date).toISOString() : new Date().toISOString(),
       room_type: trx.room_type || metadata.roomType || metadata.variantName || (resident?.room_type || '-'),
-      metadata: residentMeta
+      metadata: finalResidentMeta
     };
 
 
@@ -3588,6 +3616,134 @@ export const triggerCleanExpiredDrafts = functions.https.onRequest({ cors: true 
     });
   } catch (err: any) {
     console.error("triggerCleanExpiredDrafts error:", err);
+    res.status(500).send({
+      success: false,
+      error: err.message
+    });
+  }
+});
+
+/**
+ * autoActivateTenanciesCore: Mengaktifkan secara otomatis record sewa (UPCOMING / legacy ACTIVE)
+ * yang telah melewati batas waktu check-in (H+1, atau >= 14:00 WIB untuk paket harian).
+ */
+export async function autoActivateTenanciesCore() {
+  const supabase = getSupabase();
+  if (!supabase) {
+    throw new Error('Supabase client is not initialized.');
+  }
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const nowWib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  const todayWibStr = nowWib.toISOString().split('T')[0];
+  const hourWib = nowWib.getUTCHours();
+
+  const { data: candidates, error } = await supabase
+    .from('resident_status')
+    .select('id, start_date, status, last_transaction_id, metadata')
+    .in('status', ['UPCOMING', 'ACTIVE'])
+    .lte('start_date', todayWibStr);
+
+  if (error) {
+    console.error('AUTO_ACTIVATE_ERROR:', error);
+    throw error;
+  }
+
+  const activatedIds: string[] = [];
+  for (const r of (candidates || [])) {
+    const meta = (r.metadata && typeof r.metadata === 'object') ? r.metadata : {};
+    if (meta.handover_confirmed || meta.actual_checkin_at || meta.isSurveyOccupant || meta.is_survey_occupant) {
+      continue;
+    }
+
+    const startStr = String(r.start_date || '').split('T')[0];
+    if (!startStr) continue;
+
+    const periodStr = String(meta.period || meta.periodLabel || meta.paketSewa || '').toLowerCase();
+    const isDaily = periodStr.includes('harian') || periodStr === 'day';
+    const isDue = startStr < todayWibStr || (isDaily && startStr === todayWibStr && hourWib >= 14);
+    if (!isDue) continue;
+
+    const activationIso = `${startStr}T14:00:00.000Z`;
+    const updatedMeta = {
+      ...meta,
+      actual_checkin_at: activationIso,
+      handover_confirmed: true,
+      auto_activated: true,
+      auto_activated_at: nowIso,
+      checked_in_by: 'system'
+    };
+
+    const { error: updErr } = await supabase
+      .from('resident_status')
+      .update({
+        status: 'ACTIVE',
+        metadata: updatedMeta,
+        updated_at: nowIso
+      })
+      .eq('id', r.id);
+
+    if (!updErr) {
+      activatedIds.push(r.id);
+      if (r.last_transaction_id) {
+        const { data: trxRow } = await supabase
+          .from('transactions')
+          .select('id, metadata')
+          .eq('id', r.last_transaction_id)
+          .maybeSingle();
+        if (trxRow) {
+          const tMeta = (trxRow.metadata && typeof trxRow.metadata === 'object') ? trxRow.metadata : {};
+          await supabase
+            .from('transactions')
+            .update({
+              metadata: {
+                ...tMeta,
+                actual_checkin_at: activationIso,
+                handover_confirmed: true,
+                auto_activated: true,
+                auto_activated_at: nowIso,
+                checked_in_by: 'system'
+              },
+              updated_at: nowIso
+            })
+            .eq('id', trxRow.id);
+        }
+      }
+    }
+  }
+
+  return {
+    scannedCount: candidates?.length || 0,
+    activatedCount: activatedIds.length,
+    activatedIds
+  };
+}
+
+/**
+ * scheduledAutoActivateTenancies: Berjalan setiap 1 jam untuk mengaktifkan sewa yang melewati Hari-H.
+ */
+export const scheduledAutoActivateTenancies = onSchedule('every 60 minutes', async () => {
+  try {
+    const result = await autoActivateTenanciesCore();
+    console.log('CF_LOG: scheduledAutoActivateTenancies finished:', result);
+  } catch (err) {
+    console.error('CF_LOG: scheduledAutoActivateTenancies failed:', err);
+  }
+});
+
+/**
+ * triggerAutoActivateTenancies: HTTP trigger untuk sinkronisasi manual / testing admin.
+ */
+export const triggerAutoActivateTenancies = functions.https.onRequest({ cors: true }, async (_req, res) => {
+  try {
+    const result = await autoActivateTenanciesCore();
+    res.status(200).send({
+      success: true,
+      message: 'Auto-activate tenancies executed successfully.',
+      result
+    });
+  } catch (err: any) {
+    console.error('triggerAutoActivateTenancies error:', err);
     res.status(500).send({
       success: false,
       error: err.message

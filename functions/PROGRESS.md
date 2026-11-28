@@ -2,6 +2,39 @@
 
 ## Fitur Selesai (Completed Features)
 
+### 499. Arsitektur Hybrid Tenancy Lifecycle (Manual Check-In + Auto-Activate) & Pemisahan Status UPCOMING vs ACTIVE (`tenancyLifecycle.ts`, `adminService.ts`, `userService.ts`, `MyKost.tsx`, `MitraDashboard.tsx`, `MitraTenantManagement.tsx`, `KostManagerPortal.tsx`, `functions/src/index.ts`) (November 2026)
+- **Permintaan & Masukan Pengguna**:
+  - Pengguna mendapati ketidaksinkronan antara sisi Penyewa (`MyKost.tsx`) yang tetap tertahan di status **"SIAP CHECK-IN / MASUK HARI INI"** meski jadwal masuk (08 Nov 2026) sudah lewat 20 hari (28 Nov 2026), sementara di sisi Mitra (`MitraTenantManagement.tsx`) penghuni yang sama sudah tampil **"AKTIF"**.
+  - Pengguna juga mengkritik fakta bahwa calon penyewa yang masa sewanya belum mulai sudah langsung tercatat sebagai `ACTIVE` di database dan berpotensi tercampur sebelum sewa berjalan.
+  - Pengguna meminta pendekatan standar industri **Hybrid**: tetap bisa konfirmasi serah terima kunci secara manual di Hari-H (atau lebih awal), namun **otomatis aktif** jika waktu masuknya sudah tiba/lewat.
+- **Implementasi Solusi**:
+  1. **Single Source of Truth Lifecycle (`functions/public/utils/tenancyLifecycle.ts`)**:
+     - Memusatkan evaluasi siklus hidup sewa menjadi 4 fase tegas: `PRE_ARRIVAL` -> `READY_FOR_CHECKIN` -> `ACTIVE_LEASE` -> `CHECKED_OUT`.
+     - Aturan Auto-Activate: otomatis aktif pada **H+1** (`today > start_date`) untuk sewa mingguan/bulanan/tahunan, atau **Hari-H jam >= 14:00** untuk paket `harian`.
+     - Mempertahankan isolasi penuh untuk penghuni survey KostManager (`isSurveyOccupant` selalu `ACTIVE_LEASE`).
+  2. **Pemisahan Status DB `UPCOMING` vs `ACTIVE` & Penguncian Kuota Aman**:
+     - `syncResidentStatus` (`adminService.ts`) & `SYNC_RESIDENT` (`functions/src/index.ts`) menulis `status: 'UPCOMING'` saat booking lunas untuk jadwal masuk hari-H/masa depan yang belum serah terima kunci.
+     - Memperbarui filter pengunci kamar (`MitraDashboard.getActiveResidentsCount`, `KostManagerPortal`, `adminService`, `MyKost`) agar menerima `['ACTIVE', 'UPCOMING']` sehingga tidak pernah terjadi *double-booking*.
+     - Badge sidebar `Penghuni Aktif` di `MitraDashboard.tsx` dan tab `SEWA AKTIF` di `MitraTenantManagement.tsx` hanya menghitung fase `ACTIVE_LEASE`.
+  3. **Dual-Path Auto-Activate (Backend Cron + Sim-Safe Lazy Sync)**:
+     - Menambahkan `autoActivateTenanciesCore`, `scheduledAutoActivateTenancies` (tiap 60 menit), dan `triggerAutoActivateTenancies` di `functions/src/index.ts` dengan konversi kalender WIB (`UTC+7`).
+     - Menambahkan `autoActivateOverdueTenancy` & `syncOverdueTenanciesAutoActivate` di `userService.ts` yang dipanggil aman saat fetch di `MyKost.tsx` dan `MitraDashboard.tsx` (diblokir otomatis saat `TimeSimulator` aktif agar tidak merusak DB).
+     - Membedakan badge UI **`AKTIF OTOMATIS`** vs **`KUNCI DITERIMA`** di kedua sisi.
+- **File Tersentuh**:
+  - `functions/public/utils/tenancyLifecycle.ts` (Baru)
+  - `functions/public/adminService.ts`
+  - `functions/public/userService.ts`
+  - `functions/public/pages/MyKost.tsx`
+  - `functions/public/pages/MitraDashboard.tsx`
+  - `functions/public/components/mitra/MitraTenantManagement.tsx`
+  - `functions/public/components/admin/KostManagerPortal.tsx`
+  - `functions/src/index.ts`
+  - `functions/PROGRESS.md` & `WALKTHROUGH.md`
+- **Verifikasi**:
+  - Kompilasi TypeScript Cloud Functions (`npm.cmd --prefix functions run build`): Lulus 100% (0 error).
+  - Kompilasi Front-End Vite (`npm.cmd --prefix functions/public run build`): Lulus 100% (2513 modul, built in 28.54s, 0 error).
+  - Uji Unit `resolveTenancyLifecycle`: 7/7 skenario (`PRE_ARRIVAL`, `READY_FOR_CHECKIN`, Manual Handover, Overdue Auto-Activate, Paket Harian <14:00 vs >=14:00, KostManager Survey, dan Pending Booking) lulus 100%.
+
 ### 498. Isolasi Domain Tegas Penghuni Survey Offline KostManager vs Penyewa Online Kost Biasa (`MitraTenantManagement.tsx`, `adminService.ts`) (November 2026)
 - **Permintaan & Masukan Pengguna**:
   - Pengguna menemukan bug arsitektur pada listing dikelola KostManager (akun Mitra Sulhan, properti Kost Apalah Daya): Seluruh 8 penghuni hasil pendataan agen survey lapangan tertahan dalam status **"MENUNGGU MASUK"** (`8 TOTAL • 8 MENUNGGU MASUK • 0 AKTIF • 0 TENGGANG`) dan masing-masing memunculkan tombol **"SERAH TERIMA KUNCI"**.

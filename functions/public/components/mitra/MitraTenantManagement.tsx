@@ -11,6 +11,7 @@ import { getCurrentDate, parseDateSafely } from '../../utils/timeUtils';
 import { Kost } from '../../types';
 import AddBillModal from './AddBillModal';
 import { confirmCheckIn, approveEarlyCheckIn } from '../../userService';
+import { resolveTenancyLifecycle } from '../../utils/tenancyLifecycle';
 
 interface MitraTenantManagementProps {
     residentStatus: any[];
@@ -180,40 +181,17 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
 
             const daysLeft = getRemainingDays(r.end_date);
 
-            const isSurveyOccupant = Boolean(
-                r.isSurveyOccupant || 
-                r.is_survey_occupant || 
-                meta.isSurveyOccupant || 
-                meta.is_survey_occupant ||
-                rMeta.isSurveyOccupant || 
-                rMeta.is_survey_occupant ||
-                String(r.id || '').startsWith('survey-')
-            );
-
-            // Handover & Check-in Verification
-            // Note: Penghuni survey lapangan KostManager secara inheren sudah memegang kunci fisik sejak pendataan awal
-            const isHandoverDone = Boolean(
-                isSurveyOccupant ||
-                rMeta.actual_checkin_at || 
-                rMeta.handover_confirmed || 
-                r.actual_checkin_at || 
-                meta.actual_checkin_at || 
-                meta.handover_confirmed
-            );
-
-            const today = getCurrentDate();
-            const todayNorm = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-            const startD = r.start_date ? parseDateSafely(r.start_date) : null;
-            const startNorm = startD ? new Date(startD.getFullYear(), startD.getMonth(), startD.getDate()) : null;
-
-            // Is Upcoming: Belum serah terima kunci & jadwal masuk di masa depan (tidak berlaku untuk penghuni survey)
-            const isUpcoming = Boolean(
-                !isHandoverDone && (
-                    (startNorm && todayNorm.getTime() <= startNorm.getTime()) ||
-                    ['UPCOMING', 'WAITING_CHECKIN', 'AWAITING_CHECKIN'].includes((r.status || '').toUpperCase()) ||
-                    ['UPCOMING', 'WAITING_CHECKIN'].includes((rMeta.status || '').toUpperCase())
-                )
-            );
+            const mergedRecordForLifecycle = {
+                ...r,
+                period: r.period || meta.period || meta.periodLabel || rMeta.period,
+                metadata: { ...meta, ...rMeta }
+            };
+            const lifecycle = resolveTenancyLifecycle(mergedRecordForLifecycle, getCurrentDate());
+            const isSurveyOccupant = lifecycle.isSurveyOccupant;
+            const isHandoverDone = lifecycle.isHandoverDone;
+            const isUpcoming = lifecycle.isUpcoming;
+            const isReadyForCheckIn = lifecycle.isReadyForCheckIn;
+            const isAutoActivated = lifecycle.isAutoActivated && !lifecycle.isManualHandover;
 
             const isEarlyRequested = Boolean(
                 (rMeta.early_checkin_requested || meta.early_checkin_requested) && 
@@ -255,6 +233,8 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                 },
                 daysLeft,
                 isUpcoming,
+                isReadyForCheckIn,
+                isAutoActivated,
                 isEarlyRequested,
                 earlyProposedDate,
                 earlyReason,
@@ -262,7 +242,7 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                 isExpiring: !isUpcoming && daysLeft !== null && daysLeft <= 7 && daysLeft >= 0,
                 isActive: !isUpcoming && daysLeft !== null && daysLeft > 7,
                 isNoExtension: !isUpcoming && meta.noExtension === true,
-                isSurveyOccupant: meta.isSurveyOccupant === true || r.isSurveyOccupant === true,
+                isSurveyOccupant,
                 billingStatus: (t.status || 'PAID').toLowerCase(),
                 relatedBills: bookings.filter(bt => 
                     (bt.type === 'tagihan_ekstra' || bt.product_type === 'tagihan_ekstra') && 
@@ -471,6 +451,8 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                                                     {resident.isUpcoming ? (
                                                         resident.isEarlyRequested ? (
                                                             <span className="text-[9px] font-bold text-amber-700 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-lg uppercase tracking-wider flex items-center gap-1 animate-pulse"><Zap size={10} fill="currentColor"/> AJUKAN MASUK AWAL</span>
+                                                        ) : resident.isReadyForCheckIn ? (
+                                                            <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg uppercase tracking-wider flex items-center gap-1 animate-pulse"><Key size={10}/> SIAP CHECK-IN HARI INI</span>
                                                         ) : (
                                                             <span className="text-[9px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-lg uppercase tracking-wider flex items-center gap-1"><Clock size={10}/> MENUNGGU MASUK</span>
                                                         )
@@ -481,7 +463,12 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                                                     ) : resident.isNoExtension ? (
                                                         <span className="text-[9px] font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded-lg uppercase tracking-wider flex items-center gap-1"><ShieldAlert size={10}/> TIDAK PERPANJANG</span>
                                                     ) : (
-                                                        <span className="text-[9px] font-bold text-emerald-500 bg-emerald-50 px-2 py-0.5 rounded-lg uppercase tracking-wider flex items-center gap-1"><Zap size={10} fill="currentColor"/> AKTIF</span>
+                                                        <>
+                                                            <span className="text-[9px] font-bold text-emerald-500 bg-emerald-50 px-2 py-0.5 rounded-lg uppercase tracking-wider flex items-center gap-1"><Zap size={10} fill="currentColor"/> AKTIF</span>
+                                                            {resident.isAutoActivated && (
+                                                                <span className="text-[9px] font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-lg uppercase tracking-wider flex items-center gap-1">OTOMATIS</span>
+                                                            )}
+                                                        </>
                                                     )}
                                                     <BillingStatusBadge status={resident.billingStatus || 'pending'} />
                                                 </div>

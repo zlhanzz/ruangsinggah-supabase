@@ -1,7 +1,8 @@
 import { supabase } from './supabase';
 import { Kost, DatabaseProduct, ImageUrlObject } from './types';
 import { notifyAdminTransaction } from './emailService';
-import { getCurrentDate } from './utils/timeUtils';
+import { getCurrentDate, getMockDateStr } from './utils/timeUtils';
+import { resolveTenancyLifecycle } from './utils/tenancyLifecycle';
 
 // Helper to safely convert timestamps
 const convertTimestamp = (ts: any): string => {
@@ -2053,14 +2054,22 @@ export async function getUserRentalHistory(userId: string): Promise<UserRentalHi
       const meta = typeof r.metadata === 'object' && r.metadata !== null ? r.metadata : {};
       const endDate = r.end_date ? new Date(r.end_date) : null;
       const rawStatus = (r.status || 'ACTIVE').toUpperCase();
+      const lifecycle = resolveTenancyLifecycle(r, getCurrentDate());
+      const isCurrentlyActive = (rawStatus === 'ACTIVE' || rawStatus === 'UPCOMING' || rawStatus === 'PAID') && (!endDate || endDate >= now);
       
-      const isCurrentlyActive = (rawStatus === 'ACTIVE' || rawStatus === 'PAID') && (!endDate || endDate >= now);
-      
-      let status: 'ACTIVE' | 'COMPLETED' | 'CHECKED_OUT' | 'PENDING' = isCurrentlyActive ? 'ACTIVE' : 'COMPLETED';
-      let statusLabel = isCurrentlyActive ? 'Aktif Dihuni' : 'Selesai / Pernah Dihuni';
-      let statusBadgeClass = isCurrentlyActive 
-        ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
-        : 'bg-gray-100 text-gray-700 border-gray-200';
+      let status: 'ACTIVE' | 'COMPLETED' | 'CHECKED_OUT' | 'PENDING' = isCurrentlyActive ? (lifecycle.isActiveLease ? 'ACTIVE' : 'PENDING') : 'COMPLETED';
+      let statusLabel = !isCurrentlyActive
+        ? 'Selesai / Pernah Dihuni'
+        : lifecycle.isReadyForCheckIn
+          ? 'Siap Check-in'
+          : lifecycle.isPreArrival
+            ? 'Menunggu Tanggal Masuk'
+            : 'Aktif Dihuni';
+      let statusBadgeClass = !isCurrentlyActive
+        ? 'bg-gray-100 text-gray-700 border-gray-200'
+        : lifecycle.isActiveLease
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : 'bg-amber-50 text-amber-700 border-amber-200';
 
       if (rawStatus === 'CHECKED_OUT' || rawStatus === 'COMPLETED') {
         status = 'COMPLETED';
@@ -2415,13 +2424,20 @@ export async function approveEarlyCheckIn(
     if (resRecord) {
       const meta = resRecord.metadata || {};
       // Bersihkan flag handover/checkin jika ada agar serah terima kunci tetap dilakukan secara fisik
-      const { actual_checkin_at, handover_confirmed, checked_in_by, ...cleanMeta } = meta;
+      const { actual_checkin_at, handover_confirmed, checked_in_by, auto_activated, auto_activated_at, ...cleanMeta } = meta;
+      const nextLifecycle = resolveTenancyLifecycle({
+        start_date: approvedDate,
+        period: meta.period || meta.periodLabel,
+        status: 'UPCOMING',
+        metadata: { ...cleanMeta, startDate: approvedDate, endDate: newEndDate }
+      }, getCurrentDate());
+      const nextStatus = nextLifecycle.phase === 'ACTIVE_LEASE' ? 'ACTIVE' : 'UPCOMING';
       await supabase
         .from('resident_status')
         .update({
           start_date: approvedDate,
           end_date: newEndDate,
-          status: 'ACTIVE',
+          status: nextStatus,
           metadata: {
             ...cleanMeta,
             startDate: approvedDate,
@@ -2476,5 +2492,120 @@ export async function approveEarlyCheckIn(
   }
 }
 
+// Cache sesi lokal agar lazy auto-activate tidak dipanggil berulang kali untuk ID yang sama
+const autoActivatedSyncedIds = new Set<string>();
 
+/**
+ * Mengaktifkan satu record sewa yang telah melewati batas waktu check-in (Auto-Activate)
+ * secara idempotent ke database Supabase (resident_status & transactions).
+ * Tidak menimpa jika serah terima manual sudah tercatat.
+ */
+export async function autoActivateOverdueTenancy(
+  targetId: string,
+  effectiveActivationIso?: string
+): Promise<boolean> {
+  try {
+    if (!targetId || getMockDateStr()) return false; // Sim-Safe: jangan ubah DB saat TimeSimulator aktif
+    if (autoActivatedSyncedIds.has(targetId)) return false;
 
+    const nowIso = new Date().toISOString();
+    const { data: resRecord } = await supabase
+      .from('resident_status')
+      .select('id, status, start_date, last_transaction_id, metadata')
+      .or(`id.eq.${targetId},last_transaction_id.eq.${targetId}`)
+      .maybeSingle();
+
+    const { data: trxRecord } = await supabase
+      .from('transactions')
+      .select('id, resident_status_id, metadata')
+      .or(`id.eq.${targetId},resident_status_id.eq.${targetId}`)
+      .maybeSingle();
+
+    if (!resRecord && !trxRecord) return false;
+
+    const resMeta = (resRecord?.metadata || {}) as Record<string, any>;
+    const trxMeta = (trxRecord?.metadata || {}) as Record<string, any>;
+    if (resMeta.handover_confirmed || resMeta.actual_checkin_at || trxMeta.handover_confirmed || trxMeta.actual_checkin_at) {
+      autoActivatedSyncedIds.add(targetId);
+      return false;
+    }
+
+    const activationIso = effectiveActivationIso || (resRecord?.start_date ? `${resRecord.start_date}T14:00:00.000Z` : nowIso);
+    let updatedAny = false;
+
+    if (resRecord && ['ACTIVE', 'UPCOMING'].includes(String(resRecord.status || '').toUpperCase())) {
+      const { error: resErr } = await supabase
+        .from('resident_status')
+        .update({
+          status: 'ACTIVE',
+          metadata: {
+            ...resMeta,
+            actual_checkin_at: activationIso,
+            handover_confirmed: true,
+            auto_activated: true,
+            auto_activated_at: nowIso,
+            checked_in_by: 'system'
+          },
+          updated_at: nowIso
+        })
+        .eq('id', resRecord.id);
+      if (!resErr) updatedAny = true;
+    }
+
+    if (trxRecord) {
+      const { error: trxErr } = await supabase
+        .from('transactions')
+        .update({
+          metadata: {
+            ...trxMeta,
+            actual_checkin_at: activationIso,
+            handover_confirmed: true,
+            auto_activated: true,
+            auto_activated_at: nowIso,
+            checked_in_by: 'system'
+          },
+          updated_at: nowIso
+        })
+        .eq('id', trxRecord.id);
+      if (!trxErr) updatedAny = true;
+    }
+
+    autoActivatedSyncedIds.add(targetId);
+    if (resRecord?.id) autoActivatedSyncedIds.add(resRecord.id);
+    if (trxRecord?.id) autoActivatedSyncedIds.add(trxRecord.id);
+    return updatedAny;
+  } catch (err) {
+    console.warn('[userService] autoActivateOverdueTenancy warning:', err);
+    return false;
+  }
+}
+
+/**
+ * Mengevaluasi daftar record sewa/penghuni saat data dimuat dan otomatis menyinkronkan
+ * status Auto-Activate ke database untuk record yang sudah melewati batas check-in.
+ */
+export async function syncOverdueTenanciesAutoActivate(records: any[]): Promise<number> {
+  if (!Array.isArray(records) || records.length === 0) return 0;
+  if (getMockDateStr()) return 0; // Sim-Safe guardrail saat TimeSimulator aktif
+
+  const now = getCurrentDate();
+  const candidates = records.filter((r) => {
+    const targetId = r?.resident_status_id || r?.id || r?.last_transaction_id;
+    if (!targetId || String(targetId).startsWith('survey-') || autoActivatedSyncedIds.has(targetId)) {
+      return false;
+    }
+    const lc = resolveTenancyLifecycle(r, now);
+    return lc.needsDbAutoActivateSync;
+  });
+
+  if (candidates.length === 0) return 0;
+
+  let syncedCount = 0;
+  for (const item of candidates) {
+    const targetId = item.resident_status_id || item.id || item.last_transaction_id;
+    const lc = resolveTenancyLifecycle(item, now);
+    const ok = await autoActivateOverdueTenancy(targetId, lc.effectiveActivationIso || undefined);
+    if (ok) syncedCount++;
+  }
+  return syncedCount;
+}

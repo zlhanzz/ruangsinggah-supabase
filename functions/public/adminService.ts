@@ -4,6 +4,7 @@ import { notifyAdminStatusUpdate, sendMitraPublishedEmailBrevoDirect, sendAgentK
 import { ensureAbsoluteUrl, getDisplayImageUrl, getDisplayImageObject, sortPropertyImagesWithRoomCover, invalidatePropertiesCache } from './userService';
 export { sortPropertyImagesWithRoomCover };
 import { getCurrentDate } from './utils/timeUtils';
+import { resolveTenancyLifecycle } from './utils/tenancyLifecycle';
 import { 
   drawRuangSinggahWatermarkPattern,
   detectPhotoContactBanner as detectBannerCore,
@@ -1184,6 +1185,34 @@ export async function syncResidentStatus(transactionId: string, metadataOverride
             }
         }
 
+        // Tentukan status awal secara akurat (UPCOMING vs ACTIVE) berdasarkan jadwal masuk & status serah terima
+        let resolvedStatus: 'UPCOMING' | 'ACTIVE' = 'ACTIVE';
+        let finalMergedMeta: any = { ...mergedMetadata };
+        if (!isExtension && !isFacilityOnly && !existing?.metadata?.handover_confirmed && !existing?.metadata?.actual_checkin_at) {
+            const lifecycle = resolveTenancyLifecycle({
+                start_date: startDate,
+                period: mergedMetadata.period || mergedMetadata.paketSewa,
+                status: 'UPCOMING',
+                metadata: mergedMetadata
+            }, getCurrentDate());
+            if (lifecycle.phase === 'ACTIVE_LEASE') {
+                resolvedStatus = 'ACTIVE';
+                if (lifecycle.isAutoActivated && !finalMergedMeta.handover_confirmed) {
+                    const nowIso = getCurrentDate().toISOString();
+                    finalMergedMeta = {
+                        ...finalMergedMeta,
+                        actual_checkin_at: lifecycle.effectiveActivationIso || nowIso,
+                        handover_confirmed: true,
+                        auto_activated: true,
+                        auto_activated_at: nowIso,
+                        checked_in_by: 'system'
+                    };
+                }
+            } else {
+                resolvedStatus = 'UPCOMING';
+            }
+        }
+
         const payload: any = {
             user_id: userId,
             kost_id: kostId,
@@ -1193,8 +1222,8 @@ export async function syncResidentStatus(transactionId: string, metadataOverride
             end_date: endDate,
             total_months: newTotalMonths,
             last_transaction_id: isFacilityOnly && existing?.last_transaction_id ? existing.last_transaction_id : transactionId,
-            status: 'ACTIVE',
-            metadata: mergedMetadata,
+            status: resolvedStatus,
+            metadata: finalMergedMeta,
             updated_at: getCurrentDate().toISOString()
         };
 
@@ -1326,7 +1355,7 @@ export async function syncResidentStatus(transactionId: string, metadataOverride
                 .eq('id', roomId);
         }
 
-        const { data: activeRes } = await supabase.from('resident_status').select('id').eq('user_id', userId).eq('kost_id', kostId).eq('status', 'ACTIVE').order('created_at', { ascending: false }).limit(1).single();
+        const { data: activeRes } = await supabase.from('resident_status').select('id').eq('user_id', userId).eq('kost_id', kostId).in('status', ['ACTIVE', 'UPCOMING']).order('created_at', { ascending: false }).limit(1).single();
         if (activeRes?.id) {
             await supabase.from('transactions').update({ resident_status_id: activeRes.id }).or(`id.eq.${transactionId},metadata->>parent_order_id.eq.${transactionId}`);
         }

@@ -4,7 +4,8 @@ import { supabase } from '../supabase';
 import KostFormMitra from '../components/KostFormMitra';
 import { Kost, Page, MitraPromoPopupSetting, KostManagerFeeSettings } from '../types';
 import { FORMAT_CURRENCY, INDONESIAN_BANKS } from '../constants';
-import { getOwnerProperties, getOwnerBookings, updateBookingStatus, confirmCheckIn, approveEarlyCheckIn } from '../userService';
+import { getOwnerProperties, getOwnerBookings, updateBookingStatus, confirmCheckIn, approveEarlyCheckIn, syncOverdueTenanciesAutoActivate } from '../userService';
+import { resolveTenancyLifecycle } from '../utils/tenancyLifecycle';
 import { getResidentStatus, getMitraPromoPopupSetting, getKostManagerFeeSettings, DEFAULT_KOSTMANAGER_FEE_SETTINGS } from '../adminService';
 import { getMyChatSessions, ChatSession, getOrCreateChatSession, markMessagesAsRead } from '../chatService';
 import { getCurrentDate, setMockDate, getMockDateStr, parseDateSafely } from '../utils/timeUtils';
@@ -653,6 +654,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
             setProperties(propsData);
             setBookings(bookingsData);
             setResidentStatus(statusRecords);
+            syncOverdueTenanciesAutoActivate(statusRecords || []).catch(() => {});
 
             // Filter sesi chat: Pesan terkait properti KostManager dikelola oleh CS KostManager (tidak masuk ke Mitra)
             const kmPropIds = new Set(
@@ -706,14 +708,12 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                 return a + pViews;
             }, 0);
 
-            // 5. Active Tenants (Direct from Resident Status Table - Validated Active & Paid only, excluding upcoming pre-arrivals)
+            // 5. Active Tenants (Hanya menghitung fase ACTIVE_LEASE: sudah handover manual / auto-activate / penghuni survey)
             const activeCount = statusRecords.filter(r => {
-                const isStatusActive = (r.status || '').toUpperCase() === 'ACTIVE';
-                const isHandoverDone = Boolean(r.metadata?.actual_checkin_at || r.metadata?.handover_confirmed || r.actual_checkin_at);
-                const startD = r.start_date ? new Date(r.start_date) : null;
-                const isUpcoming = Boolean(!isHandoverDone && startD && startD.getTime() > now.getTime());
+                const lc = resolveTenancyLifecycle(r, now);
+                if (!lc.isActiveLease) return false;
                 const daysLeft = r.end_date ? Math.ceil((new Date(r.end_date).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)) : 0;
-                return isStatusActive && daysLeft >= 0 && !isUpcoming;
+                return daysLeft >= 0;
             }).length;
 
             // 6. Available Rooms Listed by Owner (Across all properties and room types)
@@ -1321,8 +1321,9 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
         return residentStatus.filter(r => {
             const isMatchKost = r.kost_id === propId || r.property_id === propId;
             if (!isMatchKost) return false;
-            const isActive = (r.status || '').toUpperCase() === 'ACTIVE';
-            if (!isActive) return false;
+            // Baik ACTIVE maupun UPCOMING (sudah lunas & terjadwal) tetap mengunci kuota kamar agar tidak double-booking
+            const isActiveOrReserved = ['ACTIVE', 'UPCOMING'].includes((r.status || '').toUpperCase());
+            if (!isActiveOrReserved) return false;
             if (!roomTypeName) return true;
             const rType = (r.room_type || r.metadata?.roomType || r.metadata?.roomNumber || '').trim().toLowerCase();
             const targetType = roomTypeName.trim().toLowerCase();
@@ -2745,7 +2746,9 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                                             </div>
                                                         )}
                                                         {bookingTab === 'completed' && (() => {
-                                                            const isHandoverDone = Boolean(b.metadata?.actual_checkin_at || b.metadata?.handover_confirmed || b.actual_checkin_at);
+                                                            const lifecycle = resolveTenancyLifecycle(b, getCurrentDate());
+                                                            const isHandoverDone = lifecycle.isHandoverDone;
+                                                            const isAutoActivated = lifecycle.isAutoActivated && !lifecycle.isManualHandover;
                                                             const isEarlyRequested = Boolean(b.metadata?.early_checkin_requested && !b.metadata?.early_checkin_approved);
 
                                                             if (isEarlyRequested) {
@@ -2781,9 +2784,9 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                                             }
 
                                                             return (
-                                                                <div className="flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100 w-full text-[9px] font-black uppercase tracking-wider">
-                                                                    <Check size={14} className="text-emerald-600" />
-                                                                    <span>Kunci Diserahkan</span>
+                                                                <div className={`flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl border w-full text-[9px] font-black uppercase tracking-wider ${isAutoActivated ? 'bg-sky-50 text-sky-700 border-sky-100' : 'bg-emerald-50 text-emerald-700 border-emerald-100'}`}>
+                                                                    {isAutoActivated ? <Zap size={14} className="text-sky-600" /> : <Check size={14} className="text-emerald-600" />}
+                                                                    <span>{isAutoActivated ? 'Aktif Otomatis' : 'Kunci Diserahkan'}</span>
                                                                 </div>
                                                             );
                                                         })()}

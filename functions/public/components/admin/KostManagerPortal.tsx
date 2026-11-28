@@ -1725,7 +1725,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
             const mappedProperties: ManagedProperty[] = (props || []).map(p => {
                 const req = kmRequests?.find(r => r.property_id === p.id || (r.user_id === p.owner_uid && r.kost_name?.toLowerCase() === p.title?.toLowerCase()) || r.kost_name?.toLowerCase() === p.title?.toLowerCase());
                 const owner = ownerMap.get(p.owner_uid) || (req?.user_id ? ownerMap.get(req.user_id) : null);
-                const occupants = combinedTenants.filter(r => r.kost_id === p.id && r.status === 'ACTIVE');
+                const occupants = combinedTenants.filter(r => r.kost_id === p.id && ['ACTIVE', 'UPCOMING'].includes(String(r.status || '').toUpperCase()));
 
                 const totalRooms = Array.isArray(p.room_types) ? p.room_types.length : 0;
                 const emptyRoomsCalculated = totalRooms > 0 ? Math.max(0, totalRooms - occupants.length) : (req?.empty_rooms ?? 0);
@@ -2933,7 +2933,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
         setEditingPropertyId(p.id);
         
         // Filter penyewa aktif di properti ini
-        const propResidents = tenants.filter(t => t.kost_id === p.id && t.status === 'ACTIVE');
+        const propResidents = tenants.filter(t => t.kost_id === p.id && ['ACTIVE', 'UPCOMING'].includes(String(t.status || '').toUpperCase()));
 
         // Rekonstruksi roomTypes menjadi unit survey 1:1 identik dengan form pendataan lapangan
         const rawRoomList = Array.isArray(p.room_types) && p.room_types.length > 0
@@ -3217,7 +3217,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
     }, [selectedTenantIdForBill, tenants, properties]);
 
     // --- STATISTIK ---
-    const totalOccupants = tenants.filter(t => t.status === 'ACTIVE').length;
+    const totalOccupants = tenants.filter(t => ['ACTIVE', 'UPCOMING'].includes(String(t.status || '').toUpperCase())).length;
     const totalEmpty = properties.reduce((sum, p) => sum + (p.empty_rooms || 0), 0);
     const totalRooms = totalOccupants + totalEmpty;
     const occupancyRate = totalRooms > 0 ? Math.round((totalOccupants / totalRooms) * 100) : 0;
@@ -3837,7 +3837,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                             return sum + roomsPotential;
                         }, 0);
 
-                        const totalRealizedOmsetAll = tenants.filter(t => t.status === 'ACTIVE').reduce((sum, t) => {
+                        const totalRealizedOmsetAll = tenants.filter(t => ['ACTIVE', 'UPCOMING'].includes(String(t.status || '').toUpperCase())).reduce((sum, t) => {
                             const bPrice = Number(t.metadata?.basePrice) || Number(t.metadata?.price) || Number(t.metadata?.monthlyPrice) || 0;
                             const extra = Number(t.metadata?.extraPersonFee) || 0;
                             return sum + bPrice + extra;
@@ -4006,7 +4006,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                                             ? roomList.reduce((sum: number, rt: any) => sum + (Number(rt.price) || Number(p.price) || 0), 0)
                                                             : (Number(p.price) * totalRooms);
 
-                                                        const propertyActiveTenants = tenants.filter(t => t.kost_id === p.id && t.status === 'ACTIVE');
+                                                        const propertyActiveTenants = tenants.filter(t => t.kost_id === p.id && ['ACTIVE', 'UPCOMING'].includes(String(t.status || '').toUpperCase()));
                                                         const realizedOmset = propertyActiveTenants.reduce((sum, t) => {
                                                             const bPrice = Number(t.metadata?.basePrice) || Number(t.metadata?.price) || Number(t.metadata?.monthlyPrice) || 0;
                                                             const extra = Number(t.metadata?.extraPersonFee) || 0;
@@ -4267,7 +4267,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                 {selectedPropForRoomMatrix && (() => {
                                     const p = selectedPropForRoomMatrix;
                                     const rooms = Array.isArray(p.room_types) ? p.room_types : [];
-                                    const propTenants = tenants.filter(t => t.kost_id === p.id && t.status === 'ACTIVE');
+                                    const propTenants = tenants.filter(t => t.kost_id === p.id && ['ACTIVE', 'UPCOMING'].includes(String(t.status || '').toUpperCase()));
 
                                     return (
                                         <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-[110] flex items-center justify-center p-4 animate-in fade-in">
@@ -4431,7 +4431,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                 {/* ========================================================= */}
                                 {selectedPropForTenants && (() => {
                                     const p = selectedPropForTenants;
-                                    const propTenants = tenants.filter(t => t.kost_id === p.id && t.status === 'ACTIVE');
+                                    const propTenants = tenants.filter(t => t.kost_id === p.id && ['ACTIVE', 'UPCOMING'].includes(String(t.status || '').toUpperCase()));
                                     const rooms = Array.isArray(p.room_types) ? p.room_types : [];
                                     const totalMonthlyRevenue = propTenants.reduce((sum, t) => {
                                         const basePrice = Number(t.metadata?.basePrice) || Number(t.metadata?.price) || Number(p.price) || 0;
@@ -4581,7 +4581,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                 {/* ========================================================= */}
                                 {selectedPropForBroadcast && (() => {
                                     const p = selectedPropForBroadcast;
-                                    const propTenants = tenants.filter(t => t.kost_id === p.id && t.status === 'ACTIVE');
+                                    const propTenants = tenants.filter(t => t.kost_id === p.id && ['ACTIVE', 'UPCOMING'].includes(String(t.status || '').toUpperCase()));
 
                                     // Templates
                                     let templateText = '';
@@ -6538,7 +6538,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                         const getTenantForSession = (session: ChatSession | null | undefined): TenantRecord | undefined => {
                             if (!session) return undefined;
                             return tenants.find(t => 
-                                t.status === 'ACTIVE' && 
+                                ['ACTIVE', 'UPCOMING'].includes(String(t.status || '').toUpperCase()) && 
                                 (
                                     (t.user_id && session.user_id && t.user_id === session.user_id) ||
                                     (t.user?.email && session.user?.email && t.user.email.toLowerCase() === session.user.email.toLowerCase())
