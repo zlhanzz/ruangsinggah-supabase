@@ -52,9 +52,20 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
     const [viewingInvoice, setViewingInvoice] = useState<any | null>(null);
     const [viewingHistory, setViewingHistory] = useState<any | null>(null);
     const [showAddBillModal, setShowAddBillModal] = useState(false);
+    const [manualExtendTarget, setManualExtendTarget] = useState<any | null>(null);
+    const [manualExtendMonths, setManualExtendMonths] = useState<number>(1);
+    const [manualExtendMethod, setManualExtendMethod] = useState<string>('Manual/Cash (Mitra)');
+    const [checkoutTarget, setCheckoutTarget] = useState<any | null>(null);
+    const [checkoutReason, setCheckoutReason] = useState<string>('');
+    const [toastMsg, setToastMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [isUpdating, setIsUpdating] = useState(false);
     const [expandedResidents, setExpandedResidents] = useState<Record<string, boolean>>({});
+
+    const showToast = (type: 'success' | 'error', text: string) => {
+        setToastMsg({ type, text });
+        setTimeout(() => setToastMsg(prev => (prev?.text === text ? null : prev)), 5000);
+    };
 
     const toggleExpand = (uid: string) => {
         setExpandedResidents(prev => ({
@@ -71,7 +82,6 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
     };
 
     const handleTriggerInvoice = async (resident: any) => {
-        if (!window.confirm(`Kirim notifikasi pengingat tagihan & perpanjangan sewa ke ${resident.profile.name}?`)) return;
         setIsUpdating(true);
         try {
             const unpaidBills = (resident.relatedBills || []).filter((b: any) => b.status !== 'PAID');
@@ -98,27 +108,27 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                 const waBody = encodeURIComponent(`Halo Kak ${resident.profile.name}, ini pengingat tagihan ${resident.kostName} (${resident.roomType}, tarif ${FORMAT_CURRENCY(rentEst)}/bln). ${msgText}`);
                 window.open(`https://wa.me/${waPhone}?text=${waBody}`, '_blank');
             }
-            alert(`Notifikasi tagihan resmi telah dikirim ke aplikasi ${resident.profile.name}.`);
+            showToast('success', `Notifikasi pengingat tagihan resmi terkirim ke ${resident.profile.name}.`);
         } catch (err: any) {
-            alert('Gagal mengirim notifikasi tagihan: ' + (err.message || 'Terjadi kesalahan'));
+            showToast('error', 'Gagal mengirim notifikasi tagihan: ' + (err.message || 'Terjadi kesalahan'));
         } finally {
             setIsUpdating(false);
         }
     };
 
-    const handleManualPayment = async (resident: any) => {
-        const monthsRaw = window.prompt(
-            `Konfirmasi pembayaran perpanjangan TUNAI / TRANSFER LANGSUNG untuk ${resident.profile.name}?\n\nMasukkan jumlah bulan perpanjangan (contoh: 1):`,
-            '1'
-        );
-        if (monthsRaw === null) return;
-        const durationMonths = Math.max(1, parseInt(monthsRaw, 10) || 1);
+    const handleManualPayment = (resident: any) => {
+        setManualExtendTarget(resident);
+        setManualExtendMonths(1);
+        setManualExtendMethod('Manual/Cash (Mitra)');
+    };
+
+    const submitManualExtensionModal = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!manualExtendTarget) return;
+        const resident = manualExtendTarget;
+        const durationMonths = Math.max(1, Number(manualExtendMonths) || 1);
         const monthlyTotal = Number(resident.billingBreakdown?.base || 0) + Number(resident.billingBreakdown?.extraOccupant || 0);
         const totalAmount = monthlyTotal * durationMonths;
-
-        if (!window.confirm(`Catat perpanjangan manual ${durationMonths} Bulan (${FORMAT_CURRENCY(totalAmount)}) berstatus LUNAS untuk ${resident.profile.name}? Masa sewa akan otomatis bertambah.`)) {
-            return;
-        }
 
         setIsUpdating(true);
         try {
@@ -129,7 +139,7 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                 roomType: resident.roomType,
                 amount: totalAmount,
                 durationMonths,
-                paymentMethod: 'Manual/Cash (Mitra)',
+                paymentMethod: manualExtendMethod,
                 metadata: {
                     kostName: resident.kostName,
                     tenantName: resident.profile.name,
@@ -151,19 +161,25 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                 ).catch(() => {});
             }
 
-            alert(`Perpanjangan manual ${durationMonths} Bulan berhasil dicatat sebagai LUNAS!`);
+            setManualExtendTarget(null);
+            showToast('success', `Perpanjangan ${durationMonths} Bulan untuk ${resident.profile.name} berhasil dicatat Lunas!`);
             await refreshData();
         } catch (err: any) {
-            alert('Gagal mencatat perpanjangan manual: ' + (err.message || 'Terjadi kesalahan'));
+            showToast('error', 'Gagal mencatat perpanjangan: ' + (err.message || 'Terjadi kesalahan'));
         } finally {
             setIsUpdating(false);
         }
     };
 
-    const handleCheckoutResident = async (resident: any) => {
-        if (!window.confirm(`Konfirmasi CHECK-OUT / AKHIRI SEWA untuk ${resident.profile.name} (${resident.roomType}) di ${resident.kostName}?\n\nStatus penghuni akan dipindahkan ke Selesai (CHECKED_OUT) dan 1 kuota kamar akan otomatis dikembalikan ke daftar kamar tersedia.`)) {
-            return;
-        }
+    const handleCheckoutResident = (resident: any) => {
+        setCheckoutTarget(resident);
+        setCheckoutReason('Masa sewa selesai / penghuni check-out');
+    };
+
+    const submitCheckoutModal = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!checkoutTarget) return;
+        const resident = checkoutTarget;
         setIsUpdating(true);
         try {
             const res = await processTenantCheckout({
@@ -173,16 +189,17 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                 roomType: resident.roomType,
                 actor: 'mitra',
                 tenantName: resident.profile.name,
-                notes: 'Check-out & pelepasan kamar dikonfirmasi oleh pemilik kost.'
+                notes: checkoutReason.trim() || 'Check-out & pelepasan kamar dikonfirmasi oleh pemilik kost.'
             });
             if (res.success) {
-                alert(`Check-out ${resident.profile.name} berhasil! Kuota kamar ${resident.roomType} telah dikembalikan.`);
+                setCheckoutTarget(null);
+                showToast('success', `Check-out ${resident.profile.name} selesai! 1 kuota kamar ${resident.roomType} telah dikembalikan.`);
                 await refreshData();
             } else {
-                alert('Gagal memproses check-out: ' + (res.error || 'Terjadi kesalahan'));
+                showToast('error', 'Gagal memproses check-out: ' + (res.error || 'Terjadi kesalahan'));
             }
         } catch (err: any) {
-            alert('Terjadi kesalahan saat check-out: ' + (err.message || 'Error'));
+            showToast('error', 'Terjadi kesalahan saat check-out: ' + (err.message || 'Error'));
         } finally {
             setIsUpdating(false);
         }
@@ -1068,13 +1085,13 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                                     </div>
                                 )}
 
-                                <div className="pt-6 border-t-4 border-double border-gray-100 flex flex-col gap-1">
+                                <div className="pt-6 border-t-4 border-double border-gray-100 flex flex-col gap-1.5">
                                     <div className="flex justify-between items-baseline">
-                                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.3em]">Total Tagihan</span>
-                                        <span className="text-sm font-black text-gray-400 line-through opacity-50">{FORMAT_CURRENCY(viewingInvoice.billingBreakdown.total + (viewingInvoice.relatedBills?.reduce((acc: any, b: any) => acc + (b.status === 'PAID' ? 0 : b.amount), 0) || 0))}</span>
+                                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Sewa Pokok (Lunas)</span>
+                                        <span className="text-sm font-black text-emerald-600">{FORMAT_CURRENCY(viewingInvoice.billingBreakdown.total)}</span>
                                     </div>
                                     <div className="flex justify-between items-baseline">
-                                        <span className="text-lg font-black text-orange-500 uppercase tracking-widest">Tagihan Aktif</span>
+                                        <span className="text-lg font-black text-orange-500 uppercase tracking-widest">Tagihan Tambahan Aktif</span>
                                         <span className="text-3xl font-black text-orange-500">
                                             {FORMAT_CURRENCY(viewingInvoice.relatedBills?.filter((b: any) => b.status !== 'PAID').reduce((acc: any, b: any) => acc + b.amount, 0) || 0)}
                                         </span>
@@ -1112,13 +1129,123 @@ const MitraTenantManagement: React.FC<MitraTenantManagementProps> = ({
                                 })()}
                                 <button 
                                     onClick={() => setViewingInvoice(null)}
-                                    className="w-full py-4 text-gray-400 text-[10px] font-black uppercase tracking-widest hover:text-gray-600 transition-colors"
+                                    className="w-full py-4 text-gray-400 text-[10px] font-black uppercase tracking-widest hover:text-gray-600 transition-colors cursor-pointer"
                                 >
                                     Tutup Pratinjau
                                 </button>
                             </div>
                         </div>
                     </div>
+                </div>
+            )}
+
+            {/* Modal Terstruktur: Catat Perpanjangan Tunai / Manual (Pengganti prompt/confirm native) */}
+            {manualExtendTarget && (
+                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-gray-950/75 backdrop-blur-sm animate-in fade-in" onClick={() => !isUpdating && setManualExtendTarget(null)}>
+                    <form onSubmit={submitManualExtensionModal} onClick={e => e.stopPropagation()} className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 border border-gray-100">
+                        <div className="p-6 border-b border-gray-100 flex items-center justify-between bg-emerald-50/60">
+                            <div>
+                                <h3 className="text-base font-black text-gray-900 uppercase tracking-tight">Catat Perpanjangan Tunai</h3>
+                                <p className="text-[11px] font-bold text-emerald-700 mt-0.5">{manualExtendTarget.profile.name} • {manualExtendTarget.kostName}</p>
+                            </div>
+                            <button type="button" onClick={() => setManualExtendTarget(null)} className="p-2 rounded-full text-gray-400 hover:bg-white hover:text-gray-700 cursor-pointer">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="p-6 space-y-4">
+                            <div>
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Durasi Perpanjangan</label>
+                                <div className="grid grid-cols-4 gap-2">
+                                    {[1, 3, 6, 12].map(m => (
+                                        <button
+                                            key={m}
+                                            type="button"
+                                            onClick={() => setManualExtendMonths(m)}
+                                            className={`py-2.5 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                                                manualExtendMonths === m ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                                            }`}
+                                        >
+                                            {m} Bln
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Metode Pembayaran Diterima</label>
+                                <select
+                                    value={manualExtendMethod}
+                                    onChange={e => setManualExtendMethod(e.target.value)}
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-emerald-500"
+                                >
+                                    <option value="Manual/Cash (Mitra)">Tunai / Cash Langsung</option>
+                                    <option value="Transfer Rekening Pemilik">Transfer Bank Langsung</option>
+                                </select>
+                            </div>
+                            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between">
+                                <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Total Dicatat Lunas</span>
+                                <span className="text-lg font-black text-emerald-600">
+                                    {FORMAT_CURRENCY((Number(manualExtendTarget.billingBreakdown?.base || 0) + Number(manualExtendTarget.billingBreakdown?.extraOccupant || 0)) * Math.max(1, Number(manualExtendMonths) || 1))}
+                                </span>
+                            </div>
+                        </div>
+                        <div className="p-6 pt-0 flex gap-2">
+                            <button type="button" onClick={() => setManualExtendTarget(null)} className="flex-1 py-3 rounded-xl border border-gray-200 text-xs font-black text-gray-500 uppercase tracking-wider hover:bg-gray-50 cursor-pointer">
+                                Batal
+                            </button>
+                            <button type="submit" disabled={isUpdating} className="flex-[2] py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50">
+                                {isUpdating ? 'Menyimpan...' : 'Simpan & Perpanjang'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* Modal Terstruktur: Konfirmasi Check-Out Kost Biasa */}
+            {checkoutTarget && (
+                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-gray-950/75 backdrop-blur-sm animate-in fade-in" onClick={() => !isUpdating && setCheckoutTarget(null)}>
+                    <form onSubmit={submitCheckoutModal} onClick={e => e.stopPropagation()} className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 border border-gray-100">
+                        <div className="p-6 border-b border-gray-100 flex items-center justify-between bg-rose-50/70">
+                            <div>
+                                <h3 className="text-base font-black text-gray-900 uppercase tracking-tight">Konfirmasi Check-Out</h3>
+                                <p className="text-[11px] font-bold text-rose-700 mt-0.5">{checkoutTarget.profile.name} • {checkoutTarget.roomType}</p>
+                            </div>
+                            <button type="button" onClick={() => setCheckoutTarget(null)} className="p-2 rounded-full text-gray-400 hover:bg-white hover:text-gray-700 cursor-pointer">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="p-6 space-y-4">
+                            <p className="text-xs text-gray-600 leading-relaxed">
+                                Status penghuni akan dipindahkan ke <strong>Selesai / Check-Out</strong> (riwayat transaksi tetap terjaga) dan <strong>1 kuota kamar {checkoutTarget.roomType}</strong> akan otomatis dikembalikan ke listing.
+                            </p>
+                            <div>
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Catatan Check-Out / Serah Terima</label>
+                                <input
+                                    type="text"
+                                    value={checkoutReason}
+                                    onChange={e => setCheckoutReason(e.target.value)}
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-rose-500"
+                                />
+                            </div>
+                        </div>
+                        <div className="p-6 pt-0 flex gap-2">
+                            <button type="button" onClick={() => setCheckoutTarget(null)} className="flex-1 py-3 rounded-xl border border-gray-200 text-xs font-black text-gray-500 uppercase tracking-wider hover:bg-gray-50 cursor-pointer">
+                                Batal
+                            </button>
+                            <button type="submit" disabled={isUpdating} className="flex-[2] py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50">
+                                {isUpdating ? 'Memproses...' : 'Konfirmasi Check-Out'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* Non-Blocking Toast Banner */}
+            {toastMsg && (
+                <div className={`fixed bottom-6 right-6 z-[150] px-5 py-3.5 rounded-2xl shadow-xl border text-xs font-bold flex items-center gap-2.5 animate-in slide-in-from-bottom-4 duration-200 ${
+                    toastMsg.type === 'success' ? 'bg-slate-900 text-white border-slate-700' : 'bg-rose-600 text-white border-rose-500'
+                }`}>
+                    <ShieldCheck size={16} className={toastMsg.type === 'success' ? 'text-emerald-400 shrink-0' : 'text-white shrink-0'} />
+                    <span>{toastMsg.text}</span>
                 </div>
             )}
         </div>

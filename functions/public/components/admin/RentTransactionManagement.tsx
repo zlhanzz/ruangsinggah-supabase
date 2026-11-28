@@ -133,21 +133,33 @@ const RentTransactionManagement: React.FC<RentTransactionManagementProps> = ({
             const { data: inserted, error } = await supabase.from('transactions').insert([payload]).select('id').single();
             if (error) throw error;
 
-            // Sync with resident_status if PAID
+            // Sync with resident_status via engine utama jika PAID & memiliki userId
             if (payload.status === 'PAID') {
-                await supabase
-                    .from('resident_status')
-                    .insert([{
-                        user_id: manualRentForm.userId || manualRentForm.uid || null, // Might be null for manual offline entries
-                        kost_id: manualRentForm.productId,
-                        room_type: manualRentForm.roomType,
-                        start_date: manualRentForm.startDate,
-                        end_date: manualRentForm.endDate,
-                        total_months: 1, // Default for manual
-                        last_transaction_id: inserted.id,
-                        created_at: getCurrentDate().toISOString(),
-                        updated_at: getCurrentDate().toISOString()
-                    }]);
+                if (manualRentForm.userId || manualRentForm.uid) {
+                    const updatedPayload = {
+                        ...payload,
+                        user_id: manualRentForm.userId || manualRentForm.uid
+                    };
+                    await supabase.from('transactions').update({ user_id: updatedPayload.user_id }).eq('id', inserted.id);
+                    await syncResidentStatus(inserted.id);
+                } else {
+                    const todayIso = getCurrentDate().toISOString().split('T')[0];
+                    const resolvedManualStatus = (manualRentForm.startDate && manualRentForm.startDate > todayIso) ? 'UPCOMING' : 'ACTIVE';
+                    await supabase
+                        .from('resident_status')
+                        .insert([{
+                            user_id: null,
+                            kost_id: manualRentForm.productId,
+                            room_type: manualRentForm.roomType,
+                            start_date: manualRentForm.startDate,
+                            end_date: manualRentForm.endDate,
+                            status: resolvedManualStatus,
+                            total_months: 1,
+                            last_transaction_id: inserted.id,
+                            created_at: getCurrentDate().toISOString(),
+                            updated_at: getCurrentDate().toISOString()
+                        }]);
+                }
             }
 
             alert('Pencatatan transaksi manual berhasil disimpan ke database.');

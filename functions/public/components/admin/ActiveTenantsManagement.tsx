@@ -1,10 +1,10 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { AdminTransaction, updateTransactionStatus, deleteTransaction, getAdminProperties, BasicPropertyInfo, syncResidentStatus, deleteResidentStatus } from '../../adminService';
+import { AdminTransaction, updateTransactionStatus, getAdminProperties, BasicPropertyInfo, syncResidentStatus, processTenantCheckout } from '../../adminService';
 import { supabase } from '../../supabase';
 import { FORMAT_CURRENCY } from '../../constants';
 import { getCurrentDate, parseDateSafely, calculateDaysRemaining } from '../../utils/timeUtils';
-import { Search, User, Home, Calendar, Clock, MessageCircle, ExternalLink, Info, Trash2, RefreshCcw, History } from 'lucide-react';
+import { Search, User, Home, Calendar, Clock, MessageCircle, ExternalLink, Info, RefreshCcw, History, FileText, LogOut, Zap, ShieldAlert } from 'lucide-react';
 import PaymentHistoryModal from '../PaymentHistoryModal';
 
 interface ActiveTenantsManagementProps {
@@ -21,6 +21,7 @@ const ActiveTenantsManagement: React.FC<ActiveTenantsManagementProps> = ({
     loading
 }) => {
     const [searchQuery, setSearchQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'upcoming' | 'active' | 'grace' | 'no_extension' | 'checked_out'>('all');
     const [viewingProfile, setViewingProfile] = useState<any | null>(null);
     const [viewingInvoice, setViewingInvoice] = useState<any | null>(null);
     const [viewingHistory, setViewingHistory] = useState<any | null>(null);
@@ -98,17 +99,46 @@ const ActiveTenantsManagement: React.FC<ActiveTenantsManagementProps> = ({
         };
     };
 
-    const activeTenants = useMemo(() => {
+    const confirmedTenants = useMemo(() => {
         if (!residentStatus) return [];
-        
         return residentStatus.filter(r => {
+            const st = (r.status || '').toUpperCase();
+            return !['PENDING', 'AWAITING_PAYMENT', 'REJECTED', 'CANCELLED', 'EXPIRED'].includes(st);
+        });
+    }, [residentStatus]);
+
+    const tenantStats = useMemo(() => {
+        const activePool = confirmedTenants.filter(r => (r.status || '').toUpperCase() !== 'CHECKED_OUT');
+        return {
+            all: activePool.length,
+            upcoming: activePool.filter(r => (r.status || '').toUpperCase() === 'UPCOMING').length,
+            active: activePool.filter(r => (r.status || '').toUpperCase() === 'ACTIVE' && calculateDaysRemaining(r.end_date) > 7).length,
+            grace: activePool.filter(r => (r.status || '').toUpperCase() === 'ACTIVE' && calculateDaysRemaining(r.end_date) <= 7).length,
+            noExtension: activePool.filter(r => Boolean(r.metadata?.noExtension)).length,
+            checkedOut: confirmedTenants.filter(r => (r.status || '').toUpperCase() === 'CHECKED_OUT').length
+        };
+    }, [confirmedTenants]);
+
+    const activeTenants = useMemo(() => {
+        return confirmedTenants.filter(r => {
+            const st = (r.status || '').toUpperCase();
+            const isCo = st === 'CHECKED_OUT';
+            const daysLeft = calculateDaysRemaining(r.end_date);
+
+            if (statusFilter === 'checked_out' && !isCo) return false;
+            if (statusFilter !== 'checked_out' && isCo) return false;
+            if (statusFilter === 'upcoming' && st !== 'UPCOMING') return false;
+            if (statusFilter === 'active' && (st === 'UPCOMING' || daysLeft <= 7)) return false;
+            if (statusFilter === 'grace' && (st === 'UPCOMING' || daysLeft > 7)) return false;
+            if (statusFilter === 'no_extension' && !r.metadata?.noExtension) return false;
+
             const matchesSearch = 
                 (r.user?.name || r.user?.full_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
                 (r.property?.title || '').toLowerCase().includes(searchQuery.toLowerCase());
             
             return matchesSearch;
-        }).sort((a, b) => new Date(a.end_date).getTime() - new Date(b.end_date).getTime());
-    }, [residentStatus, searchQuery]);
+        }).sort((a, b) => new Date(a.end_date || 0).getTime() - new Date(b.end_date || 0).getTime());
+    }, [confirmedTenants, searchQuery, statusFilter]);
 
     const handleUpdateStatus = async (id: string, newStatus: string) => {
         if (!window.confirm(`Ubah status tagihan ini menjadi ${newStatus}?`)) return;
@@ -147,16 +177,27 @@ const ActiveTenantsManagement: React.FC<ActiveTenantsManagementProps> = ({
         }
     };
 
-    const handleDeleteResident = async (residentId: string, name: string) => {
-        if (!window.confirm(`Apakah Anda yakin ingin mengeluarkan (check-out) ${name} dari kost ini? Data ini akan dihapus permanen dari daftar penyewa aktif.`)) return;
+    const handleDeleteResident = async (residentId: string, name: string, userId?: string, kostId?: string, roomType?: string) => {
+        if (!window.confirm(`Apakah Anda yakin ingin memproses check-out untuk ${name}? Status akan diubah menjadi Selesai (CHECKED_OUT), riwayat transaksi tetap terjaga, dan kuota kamar akan dikembalikan.`)) return;
         
         setIsSubmitting(true);
         try {
-            await deleteResidentStatus(residentId);
-            alert(`${name} berhasil dikeluarkan.`);
+            if (kostId) {
+                const res = await processTenantCheckout({
+                    residentId,
+                    kostId,
+                    userId,
+                    roomType,
+                    actor: 'admin',
+                    tenantName: name,
+                    notes: 'Check-out diproses oleh Super Admin.'
+                });
+                if (!res.success) throw new Error(res.error || 'Gagal check-out');
+            }
+            alert(`${name} berhasil di-checkout & kuota kamar diperbarui.`);
             refreshData();
         } catch (err: any) {
-            console.error("[CHECKOUT] Delete failed:", err);
+            console.error("[CHECKOUT] Checkout failed:", err);
             alert("Gagal mengeluarkan penghuni: " + err.message);
         } finally {
             setIsSubmitting(false);
@@ -213,6 +254,34 @@ const ActiveTenantsManagement: React.FC<ActiveTenantsManagementProps> = ({
                 />
             </div>
 
+            {/* Status Filter Tabs (Selaras dengan Mitra & KostManager) */}
+            <div className="flex flex-wrap gap-2">
+                {[
+                    { id: 'all', label: 'Semua Aktif', count: tenantStats.all, activeClass: 'bg-gray-900 text-white' },
+                    { id: 'upcoming', label: 'Menunggu Masuk', count: tenantStats.upcoming, activeClass: 'bg-amber-500 text-white' },
+                    { id: 'active', label: 'Sewa Berjalan', count: tenantStats.active, activeClass: 'bg-emerald-600 text-white' },
+                    { id: 'grace', label: 'Masa Tenggang / Overdue', count: tenantStats.grace, activeClass: 'bg-orange-500 text-white' },
+                    { id: 'no_extension', label: 'Tidak Perpanjang', count: tenantStats.noExtension, activeClass: 'bg-rose-600 text-white' },
+                    { id: 'checked_out', label: 'Selesai / Check-Out', count: tenantStats.checkedOut, activeClass: 'bg-slate-700 text-white' }
+                ].map(tab => (
+                    <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setStatusFilter(tab.id as any)}
+                        className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer border ${
+                            statusFilter === tab.id
+                                ? `${tab.activeClass} border-transparent shadow-sm`
+                                : 'bg-white text-gray-600 border-gray-100 hover:bg-gray-50'
+                        }`}
+                    >
+                        <span>{tab.label}</span>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${statusFilter === tab.id ? 'bg-black/20 text-white' : 'bg-gray-100 text-gray-600'}`}>
+                            {tab.count}
+                        </span>
+                    </button>
+                ))}
+            </div>
+
             {/* Banner Info */}
             <div className="bg-purple-50/50 border border-orange-100 rounded-2xl p-4 flex gap-3 mb-2">
                 <Info className="w-5 h-5 text-orange-500 shrink-0" />
@@ -257,22 +326,26 @@ const ActiveTenantsManagement: React.FC<ActiveTenantsManagementProps> = ({
                                         <div>
                                             <div className="flex items-center gap-2 mb-2 flex-wrap">
                                                 <span className="text-[10px] bg-gray-100 text-gray-500 px-2.5 py-1 rounded-lg font-black tracking-widest uppercase">{resident.invoiceId}</span>
-                                                <span className={`text-[9px] font-black px-2.5 py-1 rounded-lg uppercase tracking-widest ${resident.paymentType === 'gateway' ? 'bg-blue-50 text-blue-600 border border-blue-100' : 'bg-emerald-50 text-emerald-600 border border-emerald-100'}`}>
-                                                    {resident.paymentType === 'gateway' ? '⚡ Otomatis' : '✅ Manual/Cash'}
+                                                <span className={`text-[9px] font-black px-2.5 py-1 rounded-lg uppercase tracking-widest flex items-center gap-1 ${resident.paymentType === 'gateway' ? 'bg-blue-50 text-blue-600 border border-blue-100' : 'bg-emerald-50 text-emerald-600 border border-emerald-100'}`}>
+                                                    <Zap size={10} /> {resident.paymentType === 'gateway' ? 'Otomatis' : 'Manual/Cash'}
                                                 </span>
                                             </div>
                                             <h3 className="text-2xl font-black text-gray-900 uppercase tracking-tight">{resident.item}</h3>
-                                            <div className="flex items-center gap-3 mt-1">
+                                            <div className="flex items-center gap-3 mt-1 flex-wrap">
                                                 <div className="px-2.5 py-1 bg-blue-50 text-blue-600 rounded-lg border border-blue-100 text-[10px] font-black uppercase flex items-center gap-1.5">
                                                     <User className="w-3 h-3" /> {resident.occupantsCount} Orang
                                                 </div>
                                                 <p className="text-xs text-gray-400 font-bold uppercase tracking-widest">
                                                     Status: <span className={
+                                                        (rawResident.status || '').toUpperCase() === 'CHECKED_OUT' ? 'text-slate-600' :
+                                                        (rawResident.status || '').toUpperCase() === 'UPCOMING' ? 'text-amber-600' :
                                                         daysLeft < 0 ? 'text-red-500' :
                                                         isGrace ? 'text-orange-500 animate-pulse' : 
                                                         'text-emerald-500'
                                                     }>
-                                                        {daysLeft < 0 ? 'SUDAH HABIS' : isGrace ? 'Masa Tenggang' : 'Sewa Aktif'}
+                                                        {(rawResident.status || '').toUpperCase() === 'CHECKED_OUT' ? 'Selesai Check-Out' :
+                                                         (rawResident.status || '').toUpperCase() === 'UPCOMING' ? 'Menunggu Jadwal Masuk' :
+                                                         daysLeft < 0 ? 'Sudah Habis (Overdue)' : isGrace ? 'Masa Tenggang' : 'Sewa Aktif'}
                                                     </span>
                                                 </p>
                                             </div>
@@ -281,14 +354,18 @@ const ActiveTenantsManagement: React.FC<ActiveTenantsManagementProps> = ({
                                             <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Total Pembayaran</p>
                                             <p className="text-2xl font-black text-orange-500 tracking-tight">{FORMAT_CURRENCY(resident.amount)}</p>
                                             <div className="flex flex-col gap-2 mt-2">
-                                                <button onClick={() => setViewingInvoice(resident)} className="text-[10px] font-black text-blue-600 hover:bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-100 transition-all uppercase">📜 Lihat Invoice</button>
-                                                <button 
-                                                    onClick={() => handleDeleteResident(resident.id, resident.name, resident.userId, resident.kostId)} 
-                                                    disabled={isSubmitting}
-                                                    className="text-[10px] font-black text-red-500 hover:bg-red-50 px-3 py-1.5 rounded-xl border border-red-100 transition-all uppercase flex items-center justify-center gap-1.5"
-                                                >
-                                                    <Trash2 className="w-3.5 h-3.5" /> Check-out
+                                                <button onClick={() => setViewingInvoice(resident)} className="text-[10px] font-black text-blue-600 hover:bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-100 transition-all uppercase flex items-center justify-center gap-1.5 cursor-pointer">
+                                                    <FileText className="w-3.5 h-3.5" /> Lihat Invoice
                                                 </button>
+                                                {(rawResident.status || '').toUpperCase() !== 'CHECKED_OUT' && (
+                                                    <button 
+                                                        onClick={() => handleDeleteResident(resident.id, resident.name, resident.userId, resident.kostId, resident.roomType)} 
+                                                        disabled={isSubmitting}
+                                                        className="text-[10px] font-black text-red-500 hover:bg-red-50 px-3 py-1.5 rounded-xl border border-red-100 transition-all uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                                                    >
+                                                        <LogOut className="w-3.5 h-3.5" /> Check-out
+                                                    </button>
+                                                )}
                                             </div>
                                         </div>
                                     </div>

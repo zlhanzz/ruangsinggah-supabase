@@ -1,8 +1,9 @@
 
 import React, { useState, useEffect } from 'react';
-import { MessageSquare, Clock, ArrowRight, User, Home, Search } from 'lucide-react';
-import { getMyChatSessions, ChatSession } from '../chatService';
+import { MessageSquare, Clock, ArrowRight, User, Home, Search, ShieldCheck } from 'lucide-react';
+import { getMyChatSessions, ChatSession, SYSTEM_ADMIN_ID } from '../chatService';
 import ChatWindow from '../components/ChatWindow';
+import { Page } from '../types';
 
 interface ChatProps {
   user: any;
@@ -109,8 +110,9 @@ const Chat: React.FC<ChatProps> = ({ user, onPageChange }) => {
           ) : (
             filteredSessions.map((session) => {
               const isUser = user.uid === session.user_id;
+              const isKmAdmin = isUser && session.owner_id === SYSTEM_ADMIN_ID;
               const partner = isUser ? session.owner : session.user;
-              const partnerName = partner?.name || 'User';
+              const partnerName = isKmAdmin ? 'Tim KostManager RuangSinggah' : (partner?.name || 'User');
               const partnerPhoto = partner?.photo_url || partner?.photoURL;
               
               return (
@@ -121,15 +123,19 @@ const Chat: React.FC<ChatProps> = ({ user, onPageChange }) => {
                 >
                   <div className="flex items-center gap-4">
                     {/* Avatar */}
-                    <div className="relative">
-                      <div className="w-14 h-14 rounded-[1.25rem] bg-orange-100 flex items-center justify-center text-orange-600 font-black overflow-hidden border-2 border-white shadow-sm">
+                    <div className="relative shrink-0">
+                      <div className={`w-14 h-14 rounded-[1.25rem] flex items-center justify-center font-black overflow-hidden border-2 border-white shadow-sm ${isKmAdmin ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>
                         {partnerPhoto ? (
                           <img src={partnerPhoto} alt={partnerName} className="w-full h-full object-cover" />
+                        ) : isKmAdmin ? (
+                          <ShieldCheck className="w-6 h-6" />
                         ) : (
                           <User className="w-6 h-6" />
                         )}
                       </div>
-                      <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-emerald-500 border-2 border-white rounded-full" />
+                      {Boolean(session.unread_count && session.unread_count > 0) && (
+                        <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-rose-500 border-2 border-white rounded-full animate-pulse" />
+                      )}
                     </div>
 
                     {/* Content */}
@@ -139,6 +145,11 @@ const Chat: React.FC<ChatProps> = ({ user, onPageChange }) => {
                           <h4 className="font-black text-gray-900 text-sm tracking-tight truncate">
                             {partnerName}
                           </h4>
+                          {isKmAdmin && (
+                            <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0">
+                              Resmi KM
+                            </span>
+                          )}
                           {Boolean(session.unread_count && session.unread_count > 0) && (
                             <span className="min-w-[18px] h-[18px] bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center px-1 shrink-0 shadow-sm animate-pulse">
                               {(session.unread_count || 0) > 9 ? '9+' : session.unread_count}
@@ -183,22 +194,31 @@ const Chat: React.FC<ChatProps> = ({ user, onPageChange }) => {
       </div>
 
       {/* Chat Window Modal */}
-      {selectedSession && (
-        <ChatWindow 
-          session={selectedSession}
-          currentUser={user}
-          onClose={() => {
-            setSelectedSession(null);
-            loadSessions(); // Refresh list to update last message
-          }}
-          propertyName={selectedSession.property?.title}
-          contactName={user.uid === selectedSession.user_id ? selectedSession.owner?.name : selectedSession.user?.name}
-          contactType={user.uid === selectedSession.user_id ? 'owner' : 'user' as any}
-          onMessagesRead={() => {
-            setSessions(prev => prev.map(s => s.id === selectedSession.id ? { ...s, unread_count: 0 } : s));
-          }}
-        />
-      )}
+      {selectedSession && (() => {
+        const isKmSelected = user.uid === selectedSession.user_id && selectedSession.owner_id === SYSTEM_ADMIN_ID;
+        return (
+          <ChatWindow 
+            session={selectedSession}
+            currentUser={user}
+            onClose={() => {
+              setSelectedSession(null);
+              loadSessions(); // Refresh list to update last message
+            }}
+            propertyName={selectedSession.property?.title}
+            propertyId={selectedSession.property_id}
+            onRentClick={user.uid === selectedSession.user_id && selectedSession.property_id ? () => {
+              const targetKostId = selectedSession.property_id;
+              setSelectedSession(null);
+              onPageChange(`${Page.DETAIL}?kostId=${targetKostId}`);
+            } : undefined}
+            contactName={isKmSelected ? 'Tim KostManager RuangSinggah' : (user.uid === selectedSession.user_id ? selectedSession.owner?.name : selectedSession.user?.name)}
+            contactType={isKmSelected ? 'manager' : (user.uid === selectedSession.user_id ? 'owner' : 'user' as any)}
+            onMessagesRead={() => {
+              setSessions(prev => prev.map(s => s.id === selectedSession.id ? { ...s, unread_count: 0 } : s));
+            }}
+          />
+        );
+      })()}
     </div>
   );
 };

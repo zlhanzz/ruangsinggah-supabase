@@ -36,6 +36,13 @@ const QUICK_REPLIES = [
   'Apakah bisa survey lokasi resmi via RuangSinggah?'
 ];
 
+const OWNER_QUICK_REPLIES = [
+  'Kamar masih tersedia, silakan langsung klik Ajukan Sewa.',
+  'Biaya sudah sesuai detail fasilitas tertera di halaman kost.',
+  'Silakan ajukan tanggal masuk di aplikasi untuk kami konfirmasi.',
+  'Untuk cek kondisi langsung, Anda bisa pesan Layanan Survey Resmi.'
+];
+
 const ChatWindow: React.FC<ChatWindowProps> = ({
   session,
   currentUser,
@@ -254,7 +261,6 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
                   <span>{partnerName.charAt(0).toUpperCase() || 'U'}</span>
                 )}
               </div>
-              <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full shadow-xs" />
             </div>
 
             {/* Contact Details */}
@@ -424,25 +430,23 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
           </div>
         )}
 
-        {/* Quick Reply Chips Bar di atas Input */}
-        {currentSenderType === 'user' && (
-          <div className="px-3.5 py-1.5 bg-slate-50/80 border-t border-slate-100 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
-            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider shrink-0 flex items-center gap-1">
-              <Sparkles size={11} className="text-orange-500" /> Tanya Cepat:
-            </span>
-            {QUICK_REPLIES.map((reply, qIdx) => (
-              <button
-                key={qIdx}
-                type="button"
-                disabled={sendingMessages.size > 0}
-                onClick={() => handleQuickReply(reply)}
-                className="px-3 py-1 rounded-full bg-white hover:bg-orange-50 border border-slate-200 hover:border-orange-300 text-slate-700 hover:text-orange-600 text-[11px] font-bold whitespace-nowrap shadow-2xs active:scale-95 transition-all cursor-pointer disabled:opacity-50"
-              >
-                {reply}
-              </button>
-            ))}
-          </div>
-        )}
+        {/* Quick Reply Chips Bar di atas Input (User & Pemilik/Admin) */}
+        <div className="px-3.5 py-1.5 bg-slate-50/80 border-t border-slate-100 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
+          <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider shrink-0 flex items-center gap-1">
+            <Sparkles size={11} className="text-orange-500" /> {currentSenderType === 'user' ? 'Tanya Cepat:' : 'Balas Cepat:'}
+          </span>
+          {(currentSenderType === 'user' ? QUICK_REPLIES : OWNER_QUICK_REPLIES).map((reply, qIdx) => (
+            <button
+              key={qIdx}
+              type="button"
+              disabled={sendingMessages.size > 0}
+              onClick={() => handleQuickReply(reply)}
+              className="px-3 py-1 rounded-full bg-white hover:bg-orange-50 border border-slate-200 hover:border-orange-300 text-slate-700 hover:text-orange-600 text-[11px] font-bold whitespace-nowrap shadow-2xs active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+            >
+              {reply}
+            </button>
+          ))}
+        </div>
 
         {/* Clean Input Area */}
         <form onSubmit={handleSendMessage} className="p-2.5 sm:p-3.5 pb-safe sm:pb-3.5 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0 shadow-[0_-1px_3px_rgba(0,0,0,0.02)]">
@@ -485,11 +489,11 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
                 {propertyName || 'RuangSinggah Chat'}
               </h3>
               <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest flex items-center gap-1.5 truncate">
-                <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse shrink-0" /> 
+                <ShieldCheck size={11} className="text-emerald-400 shrink-0" />
                 <span className="truncate">
                   {(() => {
                     const isKM = contactType === 'admin' || contactType === 'manager' || contactName?.toLowerCase().includes('kostmanager');
-                    const roleLabel = isKM ? 'Pengelola Resmi' : (contactType === 'caretaker' ? 'Penjaga Kost' : 'Pemilik Kost');
+                    const roleLabel = isKM ? 'Pengelola Resmi KostManager' : (contactType === 'caretaker' ? 'Penjaga Kost' : 'Pemilik Kost');
                     return contactName ? `${contactName} (${roleLabel})` : roleLabel;
                   })()}
                 </span>
@@ -696,25 +700,23 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
           </div>
         )}
 
-        {/* Quick Reply Chips Bar di atas Input */}
-        {currentSenderType === 'user' && (
-          <div className="px-4 py-2 bg-slate-50/90 border-t border-gray-100 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
-            <span className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider shrink-0 flex items-center gap-1">
-              <Sparkles size={11} className="text-orange-500" /> Tanya Cepat:
-            </span>
-            {QUICK_REPLIES.map((reply, qIdx) => (
-              <button
-                key={qIdx}
-                type="button"
-                disabled={sendingMessages.size > 0}
-                onClick={() => handleQuickReply(reply)}
-                className="px-3 py-1.5 rounded-full bg-white hover:bg-orange-50 border border-gray-200 hover:border-orange-300 text-gray-700 hover:text-orange-600 text-[11px] font-bold whitespace-nowrap shadow-2xs active:scale-95 transition-all cursor-pointer disabled:opacity-50"
-              >
-                {reply}
-              </button>
-            ))}
-          </div>
-        )}
+        {/* Quick Reply Chips Bar di atas Input (User & Pemilik/Admin) */}
+        <div className="px-4 py-2 bg-slate-50/90 border-t border-gray-100 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
+          <span className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider shrink-0 flex items-center gap-1">
+            <Sparkles size={11} className="text-orange-500" /> {currentSenderType === 'user' ? 'Tanya Cepat:' : 'Balas Cepat:'}
+          </span>
+          {(currentSenderType === 'user' ? QUICK_REPLIES : OWNER_QUICK_REPLIES).map((reply, qIdx) => (
+            <button
+              key={qIdx}
+              type="button"
+              disabled={sendingMessages.size > 0}
+              onClick={() => handleQuickReply(reply)}
+              className="px-3 py-1.5 rounded-full bg-white hover:bg-orange-50 border border-gray-200 hover:border-orange-300 text-gray-700 hover:text-orange-600 text-[11px] font-bold whitespace-nowrap shadow-2xs active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+            >
+              {reply}
+            </button>
+          ))}
+        </div>
 
         {/* Input Area */}
         <form onSubmit={handleSendMessage} className="p-4 sm:p-5 bg-white border-t border-gray-100 flex items-center gap-3 shrink-0">

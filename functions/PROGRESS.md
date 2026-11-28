@@ -2,6 +2,30 @@
 
 ## Fitur Selesai (Completed Features)
 
+### 501. Upgrade End-to-End UI/UX, Informasi Interaktif & Konsistensi Logika (Chatting → Booking → Payment → Sewa Berjalan → Perpanjangan → Checkout) Berbasis Standar Industri (`KostDetail.tsx`, `Chat.tsx`, `ChatWindow.tsx`, `BookingModal.tsx`, `PaymentGateway.tsx`, `OrderPaymentStatus.tsx`, `MyKost.tsx`, `MitraDashboard.tsx`, `MitraTenantManagement.tsx`, `ActiveTenantsManagement.tsx`, `RentTransactionManagement.tsx`, `KostManagerPortal.tsx`, `ExtensionTransactionManagement.tsx`) (November 2026)
+- **Permintaan & Tujuan**:
+  - Melakukan audit UI/UX, aksi fungsional, informasi interaktif, dan konsistensi logika lintas User, Mitra, KostManager, dan Super Admin dari awal chat hingga sewa berakhir/checkout dengan standar industri proptech.
+- **Implementasi Gelombang 1–3**:
+  1. **Routing, Counter & Keamanan Data (P0)**:
+     - `KostDetail.tsx`: Menambahkan `kost.isManaged === true` pada `handleOpenChat` agar chat listing KostManager selalu mengarah ke `SYSTEM_ADMIN_ID`; memperbarui label tombol menjadi `Chat Tim KostManager` dan mengubah tombol `bookingSuccess` menjadi navigasi SPA langsung `navigate('/my-bookings/diajukan')` dengan narasi yang sesuai tipe kelola.
+     - `MitraDashboard.tsx`: Menyamakan angka badge tab `Permintaan` menggunakan `pendingCount` (mengecualikan properti KM yang ditangani admin), dan menambahkan filter `Semua` / `Penghuni` / `Calon Penyewa` pada tab `Chat` Mitra.
+     - `ActiveTenantsManagement.tsx`: Menyaring status non-penghuni (`PENDING`, `AWAITING_PAYMENT`, `REJECTED`, `CANCELLED`, `EXPIRED`), menyelaraskan 6 sub-tab siklus sewa (`Semua Aktif`, `Menunggu Masuk`, `Sewa Berjalan`, `Masa Tenggang / Overdue`, `Tidak Perpanjang`, `Selesai / Check-Out`), dan mengganti penghapusan destruktif (`deleteResidentStatus` dengan bug TS 4-argumen) menjadi `processTenantCheckout`.
+     - `RentTransactionManagement.tsx`: Menghubungkan input sewa manual berstatus `PAID` ke `syncResidentStatus` (dan status `UPCOMING`/`ACTIVE` akurat bila walk-in).
+  2. **Upgrade Chatting, BookingModal & Pasca-Pembayaran (P1)**:
+     - `Chat.tsx` & `ChatWindow.tsx`: Menghapus dot *online* hijau palsu (`bg-emerald-500`), menampilkan identitas resmi `Tim KostManager RuangSinggah` + badge `Resmi KM`, menambahkan tautan balik properti & tombol **Ajukan Sewa** (`onRentClick`) dari `/chat`, serta menghadirkan `OWNER_QUICK_REPLIES` (*Balas Cepat*) untuk Pemilik & Admin KM.
+     - `BookingModal.tsx`: Menampilkan nomor unit fisik KM (`roomNumberLabel`) di header modal, menyesuaikan stepper tahap 2 menjadi `Verifikasi KostManager` untuk listing terkelola, mengganti `alert()` tanggal kosong menjadi validasi inline fokus (`dateError`), serta menambah kolom `Catatan Tambahan (Opsional)`.
+     - `PaymentGateway.tsx` & `OrderPaymentStatus.tsx`: Menambahkan tombol **Lihat Kwitansi** langsung di layar sukses, mengganti `alert()` cek status menjadi feedback inline `statusCheckMsg`, serta mengalihkan fallback sukses sewa ke `/my-bookings/aktif`.
+  3. **Simplifikasi Kartu Sewa, Modal Terstruktur & Ikon Bundled `lucide-react` (P2)**:
+     - `MyKost.tsx`: Menambahkan **Interactive 4-Step Order Tracker** pada status pengajuan (`Diajukan → ACC/Verifikasi → Pembayaran → Siap Masuk`), kartu **Ringkasan Selesai Huni** di tab Riwayat, meringkas grid tombol `Rute Kost` & `Bantuan KM / Chat Pemilik`, serta mengganti `window.confirm` / `alert` Non-Perpanjang menjadi modal terstruktur `noExtModalTarget` + Toast non-blocking.
+     - `MitraTenantManagement.tsx`: Mengganti `window.prompt()` / `window.confirm()` perpanjangan tunai & check-out menjadi 2 modal formulir terstruktur (`Catat Perpanjangan Tunai` & `Konfirmasi Check-Out`) + Toast banner non-blocking, serta merapikan rincian `Tagihan Tambahan Aktif` tanpa angka coret membingungkan.
+     - `KostManagerPortal.tsx`, `ExtensionTransactionManagement.tsx`, `ActiveTenantsManagement.tsx`: Membersihkan emoji dekoratif di tombol aksi & badge tab menjadi komponen SVG murni `lucide-react`.
+- **Verifikasi**:
+  - Build Vite Produksi: Lulus (`✓ 2513 modules transformed`, `✓ built in 52.07s`, 0 error).
+  - Build Cloud Functions TypeScript: Lulus (`0 error`).
+  - Pengecekan TypeScript pada seluruh kode yang diubah/ditambahkan: `0 error`.
+  - Uji Verifikasi UI/UX (`verify_uiux_audit_fixes.mjs`): **9/9 skenario lulus 100%**.
+  - Uji Live Postgres & Simulasi Siklus Sewa (`verify_lifecycle_fixes.mjs`): **6/6 skenario lulus 100%**.
+
 ### 500. Audit & Penyempurnaan End-to-End Siklus Sewa Kost Biasa & KostManager (Booking, Perpanjangan, Riwayat Lintas 4 Aktor, Non-Perpanjangan & Auto-Expire Check-Out) (`PaymentHistoryModal.tsx`, `adminService.ts`, `userService.ts`, `functions/src/index.ts`, `MyKost.tsx`, `MitraTenantManagement.tsx`, `MitraDashboard.tsx`, `KostManagerPortal.tsx`, `ExtensionTransactionManagement.tsx`) (November 2026)
 - **Permintaan & Tujuan**:
   - Melakukan audit teknis dan simulasi *end-to-end* terhadap seluruh siklus booking hingga berakhirnya masa sewa pada **Kost Biasa** (dikelola Mitra) dan **KostManager** (dikelola Admin RuangSinggah), memastikan perpanjangan sewa, visibilitas riwayat di 4 aktor (Penyewa, Mitra, KostManager Dashboard, Super Admin), serta transisi non-perpanjangan & berakhirnya masa sewa bekerja dengan standar industri.

@@ -171,6 +171,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
     const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
     const [activeChat, setActiveChat] = useState<ChatSession | null>(null);
     const [chatSearchQuery, setChatSearchQuery] = useState('');
+    const [chatCategoryFilter, setChatCategoryFilter] = useState<'all' | 'resident' | 'inquirer'>('all');
     const [searchTerm, setSearchTerm] = useState('');
     const [stats, setStats] = useState({ totalRevenue: 0, availableBalance: 0, pendingApprovals: 0, totalViews: 1240, ctr: 4.2, activeTenants: 0, availableRooms: 0 });
     const [showKostForm, setShowKostForm] = useState(false);
@@ -2485,7 +2486,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                             {/* Tabs - Modern Smooth Segmented Pill Bar with Anti-Wrap & Clean Badge */}
                             <div className="flex items-center gap-1.5 sm:gap-2 p-1.5 bg-slate-100/80 rounded-2xl overflow-x-auto no-scrollbar border border-slate-200/50">
                                 {[
-                                    { key: 'pending', label: 'Permintaan', count: bookings.filter(b => (b.status || '').toUpperCase() === 'PENDING_APPROVAL').length },
+                                    { key: 'pending', label: 'Permintaan', count: pendingCount },
                                     { key: 'awaiting_payment', label: 'Tunggu Bayar', count: bookings.filter(b => (b.status || '').toUpperCase() === 'AWAITING_PAYMENT').length },
                                     { key: 'completed', label: 'Selesai', count: bookings.filter(b => ['PAID', 'COMPLETED'].includes((b.status || '').toUpperCase())).length },
                                     { key: 'cancelled', label: 'Batal / Kadaluarsa', count: bookings.filter(b => ['CANCELLED', 'REJECTED', 'EXPIRED'].includes((b.status || '').toUpperCase())).length },
@@ -3347,7 +3348,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                             <div className={`flex-1 bg-white sm:rounded-3xl sm:border border-gray-100 sm:shadow-sm flex overflow-hidden ${activeChat ? 'rounded-2xl border' : 'rounded-3xl border shadow-sm'}`}>
                                 {/* Sidebar list */}
                                 <div className={`${activeChat ? 'hidden sm:flex' : 'flex'} w-full sm:w-80 md:w-96 lg:w-[360px] xl:w-[380px] shrink-0 flex-col border-r border-gray-100 bg-white`}>
-                                    <div className="p-4 border-b border-gray-100 bg-white">
+                                    <div className="p-4 border-b border-gray-100 bg-white space-y-2.5">
                                         <div className="relative">
                                             <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                                             <input
@@ -3358,13 +3359,41 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                                 className="w-full h-11 bg-gray-50/80 rounded-2xl pl-10 pr-4 text-xs font-bold text-gray-900 border border-gray-100 focus:bg-white focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all placeholder:text-gray-400"
                                             />
                                         </div>
+                                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                                            {[
+                                                { id: 'all', label: 'Semua' },
+                                                { id: 'resident', label: 'Penghuni' },
+                                                { id: 'inquirer', label: 'Calon Penyewa' }
+                                            ].map(f => (
+                                                <button
+                                                    key={f.id}
+                                                    type="button"
+                                                    onClick={() => setChatCategoryFilter(f.id as any)}
+                                                    className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+                                                        chatCategoryFilter === f.id
+                                                            ? 'bg-gray-900 text-white shadow-2xs'
+                                                            : 'bg-gray-50 text-gray-500 border border-gray-100 hover:bg-gray-100'
+                                                    }`}
+                                                >
+                                                    {f.label}
+                                                </button>
+                                            ))}
+                                        </div>
                                     </div>
                                     <div className="flex-1 overflow-y-auto divide-y divide-gray-50">
                                         {(() => {
+                                            const activeResKeys = new Set(
+                                                (residentStatus || [])
+                                                    .filter((r: any) => ['ACTIVE', 'UPCOMING'].includes((r.status || '').toUpperCase()))
+                                                    .map((r: any) => `${r.user_id}_${r.kost_id}`)
+                                            );
                                             const filteredSessions = chatSessions.filter(session => {
                                                 const tenantName = session.user?.name || '';
                                                 const propTitle = (session as any).property?.title || '';
                                                 const lastMsg = session.last_message || '';
+                                                const isRes = activeResKeys.has(`${session.user_id}_${session.property_id}`);
+                                                if (chatCategoryFilter === 'resident' && !isRes) return false;
+                                                if (chatCategoryFilter === 'inquirer' && isRes) return false;
                                                 const q = chatSearchQuery.toLowerCase().trim();
                                                 return !q || tenantName.toLowerCase().includes(q) || propTitle.toLowerCase().includes(q) || lastMsg.toLowerCase().includes(q);
                                             });

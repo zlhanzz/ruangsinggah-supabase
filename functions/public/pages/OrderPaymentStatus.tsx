@@ -229,11 +229,13 @@ const OrderPaymentStatus: React.FC<OrderPaymentStatusProps> = ({ user }) => {
         userId={user?.id || order.user_id}
         isAdmin={user?.role === 'admin'}
         onPaymentSuccess={() => {
-          if (order.product_type === 'survey') {
-             alert('Pesanan Survey Berhasil! Silakan hubungi admin via WhatsApp untuk jadwal survey.');
-             window.open('https://wa.me/6285156634283', '_blank');
+          if (['kost_booking', 'perpanjangan_sewa', 'rent', 'tagihan_ekstra'].includes(order.product_type)) {
+            navigate('/my-bookings/aktif');
+          } else if (order.product_type === 'survey') {
+            navigate('/my-bookings/diajukan');
+          } else {
+            navigate('/');
           }
-          navigate('/');
         }}
         onCancel={() => navigate('/')}
       />

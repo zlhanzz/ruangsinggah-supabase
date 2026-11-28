@@ -1060,6 +1060,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
       setIsSubmittingChat(true);
       // Jika properti dikelola KostManager, arahkan chat ke KostManager Admin (SYSTEM_ADMIN_ID)
       const isKostManagerManaged = 
+        kost.isManaged === true ||
         (kost as any).is_managed === true || 
         (kost as any).isKostManager === true || 
         (kost as any).managed_by === 'kostmanager' || 
@@ -1591,14 +1592,18 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
           </div>
           <div>
             <h2 className="text-3xl font-black text-gray-900 uppercase tracking-tight mb-4 text-center">Pengajuan Terkirim!</h2>
-            <p className="text-gray-500 font-medium text-center">Pengajuan sewa Anda telah terkirim ke pemilik kost. Mohon tunggu konfirmasi ketersediaan kamar. Anda akan menerima notifikasi untuk langkah pembayaran selanjutnya.</p>
+            <p className="text-gray-500 font-medium text-center">
+              {kost.isManaged
+                ? 'Pengajuan sewa Anda telah terkirim ke Tim KostManager RuangSinggah. Mohon tunggu verifikasi ketersediaan unit kamar Anda.'
+                : 'Pengajuan sewa Anda telah terkirim ke pemilik kost. Mohon tunggu konfirmasi ketersediaan kamar. Anda akan menerima notifikasi untuk langkah pembayaran selanjutnya.'}
+            </p>
           </div>
           <div className="flex flex-col gap-4">
             <button
-              onClick={() => window.location.href = Page.MY_BOOKINGS}
-              className="bg-orange-500 text-white py-5 rounded-2xl font-black text-sm uppercase tracking-widest shadow-xl shadow-orange-100 active:scale-95 transition-all"
+              onClick={() => navigate(`${Page.MY_BOOKINGS}/diajukan`)}
+              className="bg-orange-500 hover:bg-orange-600 text-white py-5 rounded-2xl font-black text-sm uppercase tracking-widest shadow-xl shadow-orange-100 active:scale-95 transition-all cursor-pointer"
             >
-              Selesaikan & Lihat Status
+              Lihat Status Pengajuan Sewa
             </button>
           </div>
         </div>
@@ -2988,7 +2993,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                       disabled={isSubmittingChat}
                       className="w-full bg-white text-gray-900 border-2 border-gray-100 py-4 rounded-2xl font-black text-sm uppercase tracking-widest hover:border-gray-900 transition-all active:scale-95 disabled:opacity-50"
                     >
-                      {isSubmittingChat ? 'Membuka Chat...' : 'Chat Pemilik'}
+                      {isSubmittingChat ? 'Membuka Chat...' : (kost.isManaged ? 'Chat Tim KostManager' : 'Chat Pemilik')}
                     </button>
 
                     <button
@@ -3074,6 +3079,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
         <BookingModal
           kost={kost}
           variant={selectedRoom}
+          roomNumberLabel={kost.isManaged ? (selectedChildRoom?.displayName || selectedRoom?.name) : undefined}
           initialPeriod={selectedPeriod}
           onClose={() => setIsBookingModalOpen(false)}
           onConfirm={handleConfirmBooking}

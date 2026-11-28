@@ -3536,7 +3536,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                     >
                                         <div className="flex items-center justify-between mb-2">
                                             <span className={`text-[10px] font-black uppercase tracking-wider ${bookingStatusFilter === 'PENDING_APPROVAL' ? 'text-amber-100' : 'text-slate-400'}`}>Menunggu Persetujuan</span>
-                                            <span className="text-xl">⏳</span>
+                                            <Clock size={18} className={bookingStatusFilter === 'PENDING_APPROVAL' ? 'text-amber-100' : 'text-amber-500'} />
                                         </div>
                                         <p className="text-3xl font-black">{pendingBookings.length}</p>
                                         <p className={`text-[10px] font-bold mt-1 ${bookingStatusFilter === 'PENDING_APPROVAL' ? 'text-amber-100' : 'text-amber-600'}`}>Perlu Tindakan Admin (ACC)</p>
@@ -3552,7 +3552,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                     >
                                         <div className="flex items-center justify-between mb-2">
                                             <span className={`text-[10px] font-black uppercase tracking-wider ${bookingStatusFilter === 'AWAITING_PAYMENT' ? 'text-blue-100' : 'text-slate-400'}`}>Menunggu Bayar</span>
-                                            <span className="text-xl">💳</span>
+                                            <CreditCard size={18} className={bookingStatusFilter === 'AWAITING_PAYMENT' ? 'text-blue-100' : 'text-blue-600'} />
                                         </div>
                                         <p className="text-3xl font-black">{awaitingPaymentBookings.length}</p>
                                         <p className={`text-[10px] font-bold mt-1 ${bookingStatusFilter === 'AWAITING_PAYMENT' ? 'text-blue-100' : 'text-blue-600'}`}>Sudah di-ACC, Tunggu Bayar</p>
@@ -3568,7 +3568,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                     >
                                         <div className="flex items-center justify-between mb-2">
                                             <span className={`text-[10px] font-black uppercase tracking-wider ${bookingStatusFilter === 'PAID' ? 'text-emerald-100' : 'text-slate-400'}`}>Disetujui & Lunas</span>
-                                            <span className="text-xl">✅</span>
+                                            <CheckCircle2 size={18} className={bookingStatusFilter === 'PAID' ? 'text-emerald-100' : 'text-emerald-600'} />
                                         </div>
                                         <p className="text-3xl font-black">{activePaidBookings.length}</p>
                                         <p className={`text-[10px] font-bold mt-1 ${bookingStatusFilter === 'PAID' ? 'text-emerald-100' : 'text-emerald-600'}`}>Penghuni Aktif</p>
@@ -3584,7 +3584,7 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                     >
                                         <div className="flex items-center justify-between mb-2">
                                             <span className={`text-[10px] font-black uppercase tracking-wider ${bookingStatusFilter === 'REJECTED' ? 'text-rose-100' : 'text-slate-400'}`}>Ditolak / Batal</span>
-                                            <span className="text-xl">❌</span>
+                                            <X size={18} className={bookingStatusFilter === 'REJECTED' ? 'text-rose-100' : 'text-rose-600'} />
                                         </div>
                                         <p className="text-3xl font-black">{rejectedBookings.length}</p>
                                         <p className={`text-[10px] font-bold mt-1 ${bookingStatusFilter === 'REJECTED' ? 'text-rose-100' : 'text-rose-600'}`}>Permintaan Dibatalkan</p>
@@ -6749,7 +6749,8 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                                     : 'bg-white text-emerald-700 hover:bg-emerald-50 border border-emerald-200'
                                             }`}
                                         >
-                                            <span>🏠 Penghuni</span>
+                                            <Home size={11} />
+                                            <span>Penghuni</span>
                                             <span className={`px-1 py-0.2 rounded-full text-[9px] ${chatCategoryFilter === 'resident' ? 'bg-emerald-700 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
                                                 {totalResidentChats}
                                             </span>
@@ -6763,7 +6764,8 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                                     : 'bg-white text-sky-700 hover:bg-sky-50 border border-sky-200'
                                             }`}
                                         >
-                                            <span>💬 Calon</span>
+                                            <MessageSquare size={11} />
+                                            <span>Calon</span>
                                             <span className={`px-1 py-0.2 rounded-full text-[9px] ${chatCategoryFilter === 'inquirer' ? 'bg-sky-700 text-white' : 'bg-sky-100 text-sky-800'}`}>
                                                 {totalInquirerChats}
                                             </span>
@@ -6778,7 +6780,8 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                                         : 'bg-white text-orange-600 hover:bg-orange-50 border border-orange-200'
                                                 }`}
                                             >
-                                                <span>🔔 Unread</span>
+                                                <AlertCircle size={11} />
+                                                <span>Unread</span>
                                                 <span className={`px-1 py-0.2 rounded-full text-[9px] ${chatCategoryFilter === 'unread' ? 'bg-orange-600 text-white' : 'bg-orange-100 text-orange-700'}`}>
                                                     {totalUnreadChats}
                                                 </span>
@@ -6855,14 +6858,16 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
                                                                     <div className="flex items-center gap-1 mt-0.5">
                                                                         {isResident ? (
                                                                             <span className="inline-flex items-center gap-1 text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                                                                <span>🏠 Penghuni</span>
+                                                                                <Home size={9} />
+                                                                                <span>Penghuni</span>
                                                                                 {tenantInfo?.metadata?.roomNumber && (
                                                                                     <span className="font-bold text-emerald-950">• Unit {tenantInfo.metadata.roomNumber}</span>
                                                                                 )}
                                                                             </span>
                                                                         ) : (
                                                                             <span className="inline-flex items-center gap-1 text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                                                                                <span>🔍 Calon</span>
+                                                                                <Search size={9} />
+                                                                                <span>Calon</span>
                                                                             </span>
                                                                         )}
                                                                     </div>

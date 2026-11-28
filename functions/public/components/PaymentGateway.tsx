@@ -79,6 +79,7 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
   const [availableMethods, setAvailableMethods] = useState<any[]>([]);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
   const [showCopied, setShowCopied] = useState(false);
+  const [statusCheckMsg, setStatusCheckMsg] = useState<{ type: 'info' | 'warn'; text: string } | null>(null);
   const successTriggered = useRef(false);
 
   // Helper untuk menghitung sisa detik pembayaran secara presisi
@@ -788,6 +789,16 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
                </div>
 
                <div className="flex flex-col sm:flex-row gap-3 w-full max-w-sm">
+                  {currentOrder?.id && isRentRelated && (
+                    <button
+                      type="button"
+                      onClick={() => window.open(`/receipt/${currentOrder.id}`, '_blank')}
+                      className="flex-1 bg-white text-slate-900 border border-slate-200 px-4 py-3.5 rounded-xl font-bold uppercase text-xs tracking-wider hover:bg-slate-50 transition-all shadow-xs active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <Receipt className="w-4 h-4 text-orange-500" />
+                      <span>Lihat Kwitansi</span>
+                    </button>
+                  )}
                   <button 
                     onClick={() => onPaymentSuccess(currentOrder?.id)} 
                     className="flex-grow bg-slate-900 text-white px-6 py-3.5 rounded-xl font-bold uppercase text-xs tracking-wider hover:bg-orange-600 transition-all shadow-md active:scale-95 cursor-pointer flex items-center justify-center gap-2"
@@ -1089,26 +1100,36 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
                       <button 
                         onClick={async () => {
                             setIsProcessing(true);
+                            setStatusCheckMsg(null);
                             try {
                                 const { data } = await supabase.from('transactions').select('*').eq('id', currentOrder?.id).single();
                                 if (data && PAID_STATUSES.includes((data.status || '').toUpperCase())) {
                                     setCurrentOrder(data as Transaction);
                                 } else {
-                                    alert("Pembayaran belum terdeteksi. Silakan selesaikan transfer di aplikasi m-Banking atau E-Wallet Anda terlebih dahulu.");
+                                    setStatusCheckMsg({
+                                      type: 'warn',
+                                      text: 'Pembayaran belum terdeteksi di server. Jika baru saja transfer, tunggu beberapa detik lalu tekan Cek Status lagi.'
+                                    });
                                 }
                             } catch (e) {
                                 console.error(e);
+                                setStatusCheckMsg({ type: 'warn', text: 'Gagal memeriksa status ke server. Silakan coba lagi.' });
                             } finally {
                                 setIsProcessing(false);
                             }
                         }}
                         className="text-[11px] font-bold text-orange-600 hover:text-orange-700 flex items-center gap-1 shrink-0 cursor-pointer"
                       >
-                        <RefreshCw className="w-3 h-3" />
+                        <RefreshCw className={`w-3 h-3 ${isProcessing ? 'animate-spin' : ''}`} />
                         <span>Cek Status</span>
                       </button>
                     )}
                   </div>
+                  {statusCheckMsg && (
+                    <p className="mt-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium text-center">
+                      {statusCheckMsg.text}
+                    </p>
+                  )}
                </div>
 
             </div>

@@ -1660,26 +1660,52 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
         setShowExtraBillModal(false);
     };
 
-    const handleToggleNoExtension = async (kost: any, nextFlag: boolean) => {
+    const [noExtModalTarget, setNoExtModalTarget] = useState<{ kost: any; nextFlag: boolean } | null>(null);
+    const [noExtReason, setNoExtReason] = useState<string>('Tidak berencana memperpanjang sewa setelah jatuh tempo');
+    const [noExtSubmitting, setNoExtSubmitting] = useState<boolean>(false);
+    const [toastMsg, setToastMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+    const triggerToast = (type: 'success' | 'error', text: string) => {
+        setToastMsg({ type, text });
+        setTimeout(() => setToastMsg(prev => (prev?.text === text ? null : prev)), 5000);
+    };
+
+    const handleToggleNoExtension = (kost: any, nextFlag: boolean) => {
+        setNoExtReason(nextFlag ? 'Tidak berencana memperpanjang sewa setelah jatuh tempo' : '');
+        setNoExtModalTarget({ kost, nextFlag });
+    };
+
+    const submitNoExtensionModal = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!noExtModalTarget) return;
+        const { kost, nextFlag } = noExtModalTarget;
         const resId = kost.residentStatusId || kost.id;
         if (!resId) return;
-        const msg = nextFlag
-            ? `Konfirmasi bahwa Anda TIDAK berencana memperpanjang sewa di ${kost.kostName} setelah jatuh tempo (${FORMAT_DATE(kost.endDate)})? Pemilik/Admin akan menerima pemberitahuan rencana check-out Anda.`
-            : `Batalkan konfirmasi Tidak Perpanjang untuk ${kost.kostName}? Anda dapat melakukan perpanjangan sewa kembali kapan saja sebelum jatuh tempo.`;
-        if (!window.confirm(msg)) return;
 
-        const result = await markTenantNoExtension({
-            residentId: resId,
-            noExtension: nextFlag,
-            plannedCheckoutDate: kost.endDate,
-            reason: nextFlag ? 'Dikonfirmasi oleh penyewa via halaman Kost Saya' : undefined,
-            actor: 'tenant'
-        });
+        setNoExtSubmitting(true);
+        try {
+            const result = await markTenantNoExtension({
+                residentId: resId,
+                noExtension: nextFlag,
+                plannedCheckoutDate: kost.endDate,
+                reason: nextFlag ? (noExtReason.trim() || 'Dikonfirmasi oleh penyewa via halaman Kost Saya') : undefined,
+                actor: 'tenant'
+            });
 
-        if (result.success) {
-            await fetchMyKosts();
-        } else {
-            alert('Gagal memperbarui status perpanjangan: ' + (result.error || 'Terjadi kesalahan'));
+            if (result.success) {
+                setNoExtModalTarget(null);
+                await fetchMyKosts();
+                triggerToast(
+                    'success',
+                    nextFlag
+                        ? `Konfirmasi Tidak Perpanjang tercatat. Rencana keluar: ${FORMAT_DATE(kost.endDate)}.`
+                        : 'Status perpanjangan diaktifkan kembali. Anda dapat memperpanjang kapan saja sebelum jatuh tempo.'
+                );
+            } else {
+                triggerToast('error', 'Gagal memperbarui status: ' + (result.error || 'Terjadi kesalahan'));
+            }
+        } finally {
+            setNoExtSubmitting(false);
         }
     };
 
@@ -2888,6 +2914,46 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                                                 </div>
                                             )}
 
+                                            {/* Interactive 4-Step Order Tracker untuk Pengajuan */}
+                                            {!isPaid && !isExpiredBooking && ['PENDING_APPROVAL', 'AWAITING_PAYMENT', 'PENDING'].includes((kost.status || '').toUpperCase()) && (() => {
+                                                const stUpper = (kost.status || '').toUpperCase();
+                                                const stepIdx = stUpper === 'PENDING_APPROVAL' ? 2 : 3;
+                                                const trackerSteps = [
+                                                    { num: 1, label: 'Diajukan' },
+                                                    { num: 2, label: kost.isManagedKost ? 'Verifikasi KM' : 'ACC Pemilik' },
+                                                    { num: 3, label: 'Pembayaran' },
+                                                    { num: 4, label: 'Siap Masuk' }
+                                                ];
+                                                return (
+                                                    <div className="bg-slate-50/90 border border-slate-200/80 rounded-2xl p-3 sm:p-4">
+                                                        <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+                                                            {trackerSteps.map(step => {
+                                                                const isDone = step.num < stepIdx;
+                                                                const isCurrent = step.num === stepIdx;
+                                                                return (
+                                                                    <div key={step.num} className="flex flex-col items-center text-center gap-1">
+                                                                        <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black transition-all ${
+                                                                            isDone ? 'bg-emerald-500 text-white' :
+                                                                            isCurrent ? 'bg-orange-500 text-white ring-4 ring-orange-500/20' :
+                                                                            'bg-slate-200 text-slate-500'
+                                                                        }`}>
+                                                                            {isDone ? <Check className="w-3.5 h-3.5" /> : step.num}
+                                                                        </div>
+                                                                        <span className={`text-[9px] sm:text-[10px] font-bold leading-tight ${
+                                                                            isDone ? 'text-emerald-700' :
+                                                                            isCurrent ? 'text-orange-600 font-black' :
+                                                                            'text-slate-400'
+                                                                        }`}>
+                                                                            {step.label}
+                                                                        </span>
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })()}
+
                                             {/* Informational Notice for PENDING_APPROVAL (Sleek Proptech On-Brand) */}
                                             {(kost.status || '').toUpperCase() === 'PENDING_APPROVAL' && (
                                                 <div className="p-3.5 sm:p-4 rounded-xl sm:rounded-2xl bg-amber-50/70 border border-amber-200/70 text-amber-950 flex items-start gap-3 shadow-2xs">
@@ -2896,11 +2962,15 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                                                     </div>
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                                                            <span className="text-[11px] font-bold text-amber-900 tracking-tight">Menunggu Konfirmasi Pemilik Kost</span>
+                                                            <span className="text-[11px] font-bold text-amber-900 tracking-tight">
+                                                                {kost.isManagedKost ? 'Menunggu Verifikasi Tim KostManager' : 'Menunggu Konfirmasi Pemilik Kost'}
+                                                            </span>
                                                             <span className="text-[9.5px] font-semibold text-amber-700/80 bg-amber-100/80 px-2 py-0.5 rounded-md border border-amber-200/50">Estimasi 1x24 Jam</span>
                                                         </div>
                                                         <p className="text-[11.5px] sm:text-xs text-amber-900/85 leading-relaxed">
-                                                            Pemilik kost sedang meninjau ketersediaan kamar. Pembayaran baru dilakukan <strong>setelah</strong> pengajuan Anda disetujui.
+                                                            {kost.isManagedKost
+                                                                ? 'Tim KostManager RuangSinggah sedang memverifikasi kesiapan unit kamar pilihan Anda. Tautan pembayaran akan dikirim segera setelah disetujui.'
+                                                                : <>Pemilik kost sedang meninjau ketersediaan kamar. Pembayaran baru dilakukan <strong>setelah</strong> pengajuan Anda disetujui.</>}
                                                         </p>
                                                     </div>
                                                 </div>
@@ -3038,6 +3108,25 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                                                             </div>
                                                         </div>
                                                     ))}
+                                                </div>
+                                            )}
+
+                                            {/* Ringkasan Selesai Huni / Pasca Check-Out (Tab Riwayat) */}
+                                            {isPaid && (kost.is_checked_out || (kost.status || '').toUpperCase() === 'CHECKED_OUT' || activeTab === 'riwayat') && (
+                                                <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-9 h-9 rounded-xl bg-slate-200/70 text-slate-700 flex items-center justify-center shrink-0">
+                                                            <CheckCircle2 className="w-4 h-4" />
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-[10px] font-black uppercase tracking-wider text-slate-700">
+                                                                {(kost.status || '').toUpperCase() === 'CHECKED_OUT' || kost.is_checked_out ? 'Masa Huni Selesai (Check-Out)' : 'Periode Sewa Telah Berakhir'}
+                                                            </p>
+                                                            <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                                                                Total tinggal: <strong className="text-slate-800">{kost.total_months || 1} Bulan</strong> • Seluruh kwitansi resmi tersimpan di Riwayat Bayar.
+                                                            </p>
+                                                        </div>
+                                                    </div>
                                                 </div>
                                             )}
 
@@ -3299,30 +3388,32 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                                             ) : (
                                                 <>
                                                     {/* Rute Ke Kost (For Paid / Active / Other States) */}
-                                                    <button
-                                                        onClick={() => {
-                                                            if (kost.location?.lat && kost.location?.lng) {
-                                                                window.open(`https://www.google.com/maps/dir/?api=1&destination=${kost.location.lat},${kost.location.lng}`, '_blank');
-                                                            } else if (kost.locationUrl) {
-                                                                window.open(kost.locationUrl, '_blank');
-                                                            } else if (kost.address) {
-                                                                window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(kost.address)}`, '_blank');
-                                                            } else {
-                                                                alert('Lokasi belum tersedia');
-                                                            }
-                                                        }}
-                                                        className="w-full bg-gray-900 hover:bg-black text-white px-4 sm:px-5 py-3 sm:py-3.5 rounded-xl sm:rounded-2xl font-black flex items-center justify-center gap-2 sm:gap-2.5 transition-all text-[9.5px] sm:text-[10px] uppercase tracking-widest shadow-md active:scale-[0.98] group/btn cursor-pointer"
-                                                    >
-                                                        <MapPin className="w-4 h-4 text-orange-500 group-hover:scale-110 transition-transform" /> Rute Ke Kost
-                                                    </button>
+                                                    {/* Quick Grid: Rute & Hubungi Pengelola/Pemilik (Ringkas 2 Kolom) */}
+                                                    <div className="grid grid-cols-2 gap-2 w-full">
+                                                        <button
+                                                            onClick={() => {
+                                                                if (kost.location?.lat && kost.location?.lng) {
+                                                                    window.open(`https://www.google.com/maps/dir/?api=1&destination=${kost.location.lat},${kost.location.lng}`, '_blank');
+                                                                } else if (kost.locationUrl) {
+                                                                    window.open(kost.locationUrl, '_blank');
+                                                                } else if (kost.address) {
+                                                                    window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(kost.address)}`, '_blank');
+                                                                } else {
+                                                                    triggerToast('error', 'Koordinat lokasi kost belum tersedia.');
+                                                                }
+                                                            }}
+                                                            className="bg-gray-900 hover:bg-black text-white px-3 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl font-black flex items-center justify-center gap-1.5 transition-all text-[9px] uppercase tracking-wider shadow-sm active:scale-[0.98] group/btn cursor-pointer"
+                                                        >
+                                                            <MapPin className="w-3.5 h-3.5 text-orange-400 shrink-0 group-hover/btn:scale-110 transition-transform" /> <span className="truncate">Rute Kost</span>
+                                                        </button>
 
-                                                    {/* Hubungi Pengelola / Pemilik */}
-                                                    <button
-                                                        onClick={() => handleOpenChat(kost)}
-                                                        className="w-full bg-white hover:bg-emerald-50 text-emerald-600 border-2 border-emerald-100 px-4 sm:px-5 py-3 sm:py-3.5 rounded-xl sm:rounded-2xl font-black flex items-center justify-center gap-2 sm:gap-2.5 transition-all text-[9.5px] sm:text-[10px] uppercase tracking-widest active:scale-[0.98] cursor-pointer"
-                                                    >
-                                                        <Smartphone className="w-4 h-4" /> {kost.isManagedKost ? 'Bantuan KostManager' : 'Hubungi Pemilik'}
-                                                    </button>
+                                                        <button
+                                                            onClick={() => handleOpenChat(kost)}
+                                                            className="bg-white hover:bg-emerald-50 text-emerald-600 border-2 border-emerald-100 px-3 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl font-black flex items-center justify-center gap-1.5 transition-all text-[9px] uppercase tracking-wider active:scale-[0.98] cursor-pointer"
+                                                        >
+                                                            <Smartphone className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{kost.isManagedKost ? 'Bantuan KM' : 'Chat Pemilik'}</span>
+                                                        </button>
+                                                    </div>
 
                                                     {/* Lapor Kendala Fasilitas Kamar (Hanya aktif setelah serah terima kunci) */}
                                                     {isPaid && !kost.is_checked_out && (
@@ -6304,6 +6395,67 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                             </button>
                         </div>
                     </div>
+                </div>
+            )}
+
+            {/* Modal Terstruktur: Konfirmasi Tidak Perpanjang / Batalkan Rencana Keluar */}
+            {noExtModalTarget && (
+                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-gray-900/75 backdrop-blur-sm animate-in fade-in" onClick={() => !noExtSubmitting && setNoExtModalTarget(null)}>
+                    <form onSubmit={submitNoExtensionModal} onClick={e => e.stopPropagation()} className="bg-white w-full max-w-md rounded-[2rem] shadow-2xl overflow-hidden animate-in zoom-in-95 border border-gray-100">
+                        <div className={`p-6 border-b flex items-center justify-between ${noExtModalTarget.nextFlag ? 'bg-rose-50/70 border-rose-100' : 'bg-emerald-50/70 border-emerald-100'}`}>
+                            <div>
+                                <h3 className="text-base font-black text-gray-900 uppercase tracking-tight">
+                                    {noExtModalTarget.nextFlag ? 'Konfirmasi Tidak Perpanjang' : 'Batalkan Rencana Keluar'}
+                                </h3>
+                                <p className="text-[11px] font-bold text-gray-500 mt-0.5">{noExtModalTarget.kost.kostName}</p>
+                            </div>
+                            <button type="button" onClick={() => setNoExtModalTarget(null)} className="p-2 rounded-full text-gray-400 hover:bg-white cursor-pointer">
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+                        <div className="p-6 space-y-4">
+                            <p className="text-xs text-gray-600 leading-relaxed">
+                                {noExtModalTarget.nextFlag
+                                    ? <>Anda mengonfirmasi tidak akan memperpanjang sewa setelah jatuh tempo <strong>{FORMAT_DATE(noExtModalTarget.kost.endDate)}</strong>. Pemilik/Pengelola akan diberitahu terkait rencana check-out Anda.</>
+                                    : <>Anda akan membatalkan status <strong>Tidak Perpanjang</strong> sehingga dapat memperpanjang sewa kembali kapan saja sebelum jatuh tempo.</>}
+                            </p>
+                            {noExtModalTarget.nextFlag && (
+                                <div>
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Alasan / Keterangan</label>
+                                    <textarea
+                                        value={noExtReason}
+                                        onChange={e => setNoExtReason(e.target.value)}
+                                        rows={2}
+                                        className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs font-medium text-gray-900 focus:outline-none focus:border-rose-500 resize-none"
+                                    />
+                                </div>
+                            )}
+                        </div>
+                        <div className="p-6 pt-0 flex gap-2">
+                            <button type="button" onClick={() => setNoExtModalTarget(null)} className="flex-1 py-3 rounded-xl border border-gray-200 text-xs font-black text-gray-500 uppercase tracking-wider hover:bg-gray-50 cursor-pointer">
+                                Kembali
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={noExtSubmitting}
+                                className={`flex-[2] py-3 rounded-xl text-white text-xs font-black uppercase tracking-wider shadow-md cursor-pointer disabled:opacity-50 ${
+                                    noExtModalTarget.nextFlag ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                                }`}
+                            >
+                                {noExtSubmitting ? 'Menyimpan...' : (noExtModalTarget.nextFlag ? 'Konfirmasi Tidak Perpanjang' : 'Ya, Batalkan')}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* Non-Blocking Toast Banner */}
+            {toastMsg && (
+                <div className={`fixed bottom-20 sm:bottom-6 right-4 sm:right-6 z-[150] max-w-sm px-5 py-3.5 rounded-2xl shadow-xl border text-xs font-bold flex items-center gap-2.5 animate-in slide-in-from-bottom-4 duration-200 ${
+                    toastMsg.type === 'success' ? 'bg-slate-900 text-white border-slate-700' : 'bg-rose-600 text-white border-rose-500'
+                }`}>
+                    <CheckCircle2 className={`w-4 h-4 shrink-0 ${toastMsg.type === 'success' ? 'text-emerald-400' : 'text-white'}`} />
+                    <span>{toastMsg.text}</span>
                 </div>
             )}
 

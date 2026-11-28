@@ -9,21 +9,25 @@ import { FORMAT_CURRENCY } from '../constants';
 interface BookingModalProps {
   kost: Kost;
   variant: RoomType;
+  roomNumberLabel?: string;
   initialPeriod?: PricingPeriod;
   onClose: () => void;
   onConfirm: (data: any) => void;
 }
 
-const BookingModal: React.FC<BookingModalProps> = ({ kost, variant, initialPeriod, onClose, onConfirm }) => {
+const BookingModal: React.FC<BookingModalProps> = ({ kost, variant, roomNumberLabel, initialPeriod, onClose, onConfirm }) => {
   const maxOccupants = variant.maxOccupants || 1;
   const additionalCostPerPerson = variant.additionalCostPerPerson || variant.additional_cost_per_person || variant.extra_person_fee || 0;
   const hasFlexiblePricing = variant.pricing && variant.pricing.length > 0;
+  const isManagedKost = Boolean(kost.isManaged || (kost as any).is_managed);
   
   const [occupants, setOccupants] = useState<number>(1);
   const [selectedPeriod, setSelectedPeriod] = useState<PricingPeriod>(
     initialPeriod || (hasFlexiblePricing ? variant.pricing![0].period : 'bulanan')
   );
   const [startDate, setStartDate] = useState('');
+  const [dateError, setDateError] = useState<string | null>(null);
+  const [bookingNotes, setBookingNotes] = useState('');
   const [checkInEta, setCheckInEta] = useState('14:00 - 16:00 WIB (Normal Siang)');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [imgError, setImgError] = useState(false);
@@ -153,9 +157,12 @@ const BookingModal: React.FC<BookingModalProps> = ({ kost, variant, initialPerio
 
   const handleBooking = () => {
     if (!startDate) {
-      alert('Silakan pilih tanggal masuk terlebih dahulu.');
+      setDateError('Silakan pilih tanggal rencana masuk terlebih dahulu.');
+      const el = document.getElementById('booking-start-date-input');
+      if (el) el.focus();
       return;
     }
+    setDateError(null);
     setIsSubmitting(true);
     setTimeout(() => {
       // Calculate breakdown for onConfirm
@@ -200,7 +207,8 @@ const BookingModal: React.FC<BookingModalProps> = ({ kost, variant, initialPerio
         occupants: occupants,
         basePrice,
         extraPersonFee,
-        facilityFee
+        facilityFee,
+        tenantNotes: bookingNotes.trim() || null
       });
       setIsSubmitting(false);
     }, 1200);
@@ -250,7 +258,12 @@ const BookingModal: React.FC<BookingModalProps> = ({ kost, variant, initialPerio
               <h2 className="text-sm sm:text-base font-black text-gray-900 tracking-tight truncate capitalize leading-tight">
                 {kost.title}
               </h2>
-              <div className="flex items-center gap-1.5 text-xs text-gray-500 font-medium mt-0.5 truncate">
+              <div className="flex items-center gap-1.5 text-xs text-gray-500 font-medium mt-0.5 truncate flex-wrap">
+                {roomNumberLabel && (
+                  <span className="font-black text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wider border border-indigo-100">
+                    {roomNumberLabel}
+                  </span>
+                )}
                 <span className="font-bold text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wider">
                   Tipe {roomDisplayName}
                 </span>
@@ -287,12 +300,12 @@ const BookingModal: React.FC<BookingModalProps> = ({ kost, variant, initialPerio
 
             <ChevronRight className="w-3.5 h-3.5 text-gray-300 shrink-0" />
 
-            {/* Step 2: Konfirmasi Pemilik */}
+            {/* Step 2: Konfirmasi Pemilik / Verifikasi KostManager */}
             <div className="flex items-center gap-1.5 text-gray-500 font-semibold">
               <span className="w-4 h-4 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center text-[9px] font-bold shrink-0">
                 2
               </span>
-              <span className="truncate">Konfirmasi Pemilik</span>
+              <span className="truncate">{isManagedKost ? 'Verifikasi KostManager' : 'Konfirmasi Pemilik'}</span>
             </div>
 
             <ChevronRight className="w-3.5 h-3.5 text-gray-300 shrink-0" />
@@ -313,7 +326,9 @@ const BookingModal: React.FC<BookingModalProps> = ({ kost, variant, initialPerio
             <ShieldCheck className="w-3.5 h-3.5 text-orange-600 shrink-0" />
             <span>Pengajuan Bebas Biaya</span>
           </div>
-          <span className="text-gray-500 text-[10px] font-medium">Bisa bayar setelah di-ACC pemilik</span>
+          <span className="text-gray-500 text-[10px] font-medium">
+            {isManagedKost ? 'Diverifikasi resmi Tim KostManager' : 'Bisa bayar setelah di-ACC pemilik'}
+          </span>
         </div>
 
         {/* Konten Scrollable */}
@@ -379,13 +394,24 @@ const BookingModal: React.FC<BookingModalProps> = ({ kost, variant, initialPerio
                 </span>
               </div>
               <input 
+                id="booking-start-date-input"
                 type="date" 
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  if (dateError) setDateError(null);
+                }}
                 min={todayStr}
                 max={maxBookingDateStr}
-                className="w-full bg-gray-50 border border-gray-200/90 rounded-xl px-3.5 py-2.5 text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 cursor-pointer"
+                className={`w-full bg-gray-50 border rounded-xl px-3.5 py-2.5 text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 cursor-pointer ${
+                  dateError ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500 bg-rose-50/40' : 'border-gray-200/90 focus:ring-orange-500/20 focus:border-orange-500'
+                }`}
               />
+              {dateError && (
+                <p className="text-[10px] font-bold text-rose-600 flex items-center gap-1 mt-1">
+                  <AlertCircle className="w-3 h-3 shrink-0" /> {dateError}
+                </p>
+              )}
             </div>
 
             {/* Jumlah Tamu (Tampil jika kapasitas > 1) */}
@@ -498,9 +524,23 @@ const BookingModal: React.FC<BookingModalProps> = ({ kost, variant, initialPerio
           </div>
 
           {/* Garansi Keamanan Transaksi 100% */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold text-gray-600 block">
+              Catatan Tambahan (Opsional)
+            </label>
+            <input
+              type="text"
+              value={bookingNotes}
+              onChange={(e) => setBookingNotes(e.target.value)}
+              maxLength={140}
+              placeholder={isManagedKost ? 'Misal: Rencana tiba sore jam 16.00 WIB...' : 'Misal: Bawa motor / rencana tiba jam 16.00...'}
+              className="w-full bg-gray-50 border border-gray-200/90 rounded-xl px-3.5 py-2 text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 placeholder:text-gray-400"
+            />
+          </div>
+
           <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-100 flex items-center gap-2 text-[10px] font-semibold text-emerald-800">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>Garansi uang kembali 100% jika kamar tidak sesuai atau dibatalkan oleh pemilik kost.</span>
+            <span>Garansi uang kembali 100% jika kamar tidak sesuai atau dibatalkan sebelum masuk.</span>
           </div>
         </div>
 
@@ -523,7 +563,7 @@ const BookingModal: React.FC<BookingModalProps> = ({ kost, variant, initialPerio
           <button 
             type="button"
             onClick={handleBooking}
-            disabled={isSubmitting || !startDate}
+            disabled={isSubmitting}
             className={`px-5 sm:px-6 py-3.5 bg-orange-500 hover:bg-orange-600 text-white rounded-2xl font-black text-xs uppercase tracking-wider shadow-lg shadow-orange-500/25 active:scale-95 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none shrink-0`}
           >
             {isSubmitting ? (

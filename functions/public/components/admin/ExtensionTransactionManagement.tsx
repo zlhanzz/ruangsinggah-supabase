@@ -370,7 +370,7 @@ const ExtensionTransactionManagement: React.FC<ExtensionTransactionManagementPro
                                                 <div className="flex items-center gap-3">
                                                     <h3 className="text-2xl font-black text-gray-900 uppercase tracking-tight">{trx.item}</h3>
                                                     <div className="px-3 py-1 bg-blue-50 text-blue-600 rounded-lg text-[10px] font-black uppercase flex items-center gap-1">
-                                                        👥 {trx.occupantsCount} ORANG
+                                                        {trx.occupantsCount} Orang
                                                     </div>
                                                 </div>
                                                 <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mt-2 flex items-center gap-2">
@@ -384,9 +384,9 @@ const ExtensionTransactionManagement: React.FC<ExtensionTransactionManagementPro
                                                 <p className="text-3xl font-black text-[#F17336] tracking-tighter">Rp {trx.amount.toLocaleString('id-ID')}</p>
                                                 <button 
                                                     onClick={() => setViewingInvoice(trx)}
-                                                    className="mt-2 text-[10px] font-black text-blue-500 hover:text-blue-600 flex items-center gap-2 justify-end uppercase tracking-widest"
+                                                    className="mt-2 text-[10px] font-black text-blue-500 hover:text-blue-600 flex items-center gap-1.5 justify-end uppercase tracking-widest cursor-pointer"
                                                 >
-                                                    📜 LIHAT INVOICE
+                                                    <FileText size={13} /> LIHAT INVOICE
                                                 </button>
                                             </div>
                                         </div>
