@@ -86,9 +86,9 @@ const Navbar: React.FC<NavbarProps> = ({ activePage, onPageChange, user, onLogou
       : 'U';
   };
 
-  const handleNavClick = (pageId: Page) => {
+  const handleNavClick = (pageId: Page | string) => {
     // No dynamic restrictions here; page-level logic handles auth where needed
-    onPageChange(pageId);
+    onPageChange(pageId as Page);
   };
 
   return (

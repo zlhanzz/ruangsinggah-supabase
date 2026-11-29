@@ -10,6 +10,7 @@ import { createKostSlug, extractKostId } from './utils/slugUtils';
 import { syncGuestFavoritesToUser } from './favoriteService';
 import { GlobalFeedbackHost, showToast } from './utils/uiFeedback';
 import ErrorBoundary from './components/common/ErrorBoundary';
+import { installGlobalErrorTelemetry } from './utils/errorTelemetry';
 
 // Code splitting: semua page selain Home dimuat on-demand (lazy)
 const Listings = lazy(() => import('./pages/Listings'));
@@ -499,6 +500,7 @@ const App: React.FC = () => {
         window.location.reload();
       }
     };
+    const cleanupTelemetry = installGlobalErrorTelemetry();
     window.addEventListener('storage', handleStorageChange);
 
     // 2. BroadcastChannel Listener (Instant sync for active tabs)
@@ -516,6 +518,7 @@ const App: React.FC = () => {
     }
 
     return () => {
+      cleanupTelemetry();
       window.removeEventListener('storage', handleStorageChange);
       if (channel) channel.close();
     };

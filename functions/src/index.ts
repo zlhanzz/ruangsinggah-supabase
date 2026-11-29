@@ -10,7 +10,8 @@ import {
   requireVerifiedAdmin,
   resolveAuthoritativePaymentAmount,
   buildVerifiedItemDetails,
-  isValidUuid
+  isValidUuid,
+  validateWithdrawalTransition
 } from './securityHelpers.js';
 // Heavy imports (admin, Storage, googleDriveUtils) are lazy-loaded below to avoid deployment timeouts
 
@@ -3885,5 +3886,115 @@ export const triggerAutoExpireKostManager = functions.https.onRequest({ cors: tr
       success: false,
       error: err.message
     });
+  }
+});
+
+/**
+ * processWithdrawalAction: Endpoint Admin terautentikasi JWT untuk memproses
+ * pencairan dana Mitra/Agen secara atomik (hanya dari status 'pending') guna mencegah double-payout.
+ */
+export const processWithdrawalAction = functions.https.onRequest({ cors: true }, async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).send({ success: false, message: 'Method Not Allowed' });
+    return;
+  }
+
+  const supabase = getSupabase();
+  const adminUser = await requireVerifiedAdmin(req, res, supabase);
+  if (!adminUser) return;
+
+  const { withdrawalId, action, transferReference, rejectionReason } = req.body || {};
+  if (!withdrawalId || !action) {
+    res.status(400).send({ success: false, message: 'withdrawalId dan action wajib diisi.' });
+    return;
+  }
+
+  try {
+    const { data: currentRow, error: fetchErr } = await supabase
+      .from('withdrawal_requests')
+      .select('*')
+      .eq('id', withdrawalId)
+      .maybeSingle();
+
+    if (fetchErr || !currentRow) {
+      res.status(404).send({ success: false, message: 'Pengajuan penarikan tidak ditemukan.' });
+      return;
+    }
+
+    const guard = validateWithdrawalTransition({
+      currentStatus: currentRow.status,
+      nextStatus: action,
+      transferReference,
+      rejectionReason
+    });
+
+    if (!guard.valid) {
+      res.status(409).send({ success: false, message: guard.reason });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const trimmedRef = String(transferReference || '').trim();
+    const trimmedReason = String(rejectionReason || '').trim();
+
+    const auditPayload: Record<string, any> = {
+      status: action,
+      updated_at: nowIso,
+      processed_by: adminUser.id,
+      processed_at: nowIso,
+      transfer_reference: action === 'approved' ? trimmedRef : null,
+      rejection_reason: action === 'rejected' ? trimmedReason : null
+    };
+
+    let updateRes = await supabase
+      .from('withdrawal_requests')
+      .update(auditPayload)
+      .eq('id', withdrawalId)
+      .eq('status', 'pending')
+      .select('*')
+      .maybeSingle();
+
+    // Fallback bila kolom audit belum ditambahkan melalui MIGRATION_OPERATIONAL_COMMERCIAL.sql
+    if (updateRes.error && /column .* does not exist|Could not find the/i.test(updateRes.error.message || '')) {
+      updateRes = await supabase
+        .from('withdrawal_requests')
+        .update({ status: action, updated_at: nowIso })
+        .eq('id', withdrawalId)
+        .eq('status', 'pending')
+        .select('*')
+        .maybeSingle();
+    }
+
+    if (updateRes.error) {
+      res.status(500).send({ success: false, message: updateRes.error.message });
+      return;
+    }
+
+    if (!updateRes.data) {
+      res.status(409).send({ success: false, message: 'Pengajuan penarikan sudah diproses oleh admin lain.' });
+      return;
+    }
+
+    if (currentRow.agent_id) {
+      await supabase.from('notifications').insert({
+        user_id: currentRow.agent_id,
+        title: action === 'approved' ? 'Penarikan Dana Disetujui' : 'Penarikan Dana Ditolak',
+        message: action === 'approved'
+          ? `Dana sebesar Rp ${Number(currentRow.amount || 0).toLocaleString('id-ID')} telah ditransfer ke ${currentRow.bank_name} (${currentRow.bank_account}). Ref: ${trimmedRef}.`
+          : `Pengajuan penarikan sebesar Rp ${Number(currentRow.amount || 0).toLocaleString('id-ID')} ditolak. Alasan: ${trimmedReason}.`,
+        type: action === 'approved' ? 'success' : 'warning',
+        metadata: {
+          withdrawal_id: withdrawalId,
+          status: action,
+          transfer_reference: action === 'approved' ? trimmedRef : undefined,
+          rejection_reason: action === 'rejected' ? trimmedReason : undefined
+        }
+      });
+    }
+
+    res.status(200).send({ success: true, data: updateRes.data });
+  } catch (err: any) {
+    console.error('processWithdrawalAction error:', err);
+    res.status(500).send({ success: false, message: err?.message || 'Gagal memproses pencairan.' });
   }
 });

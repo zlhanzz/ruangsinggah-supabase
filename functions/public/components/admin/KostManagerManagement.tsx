@@ -483,10 +483,12 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
                                         .from('properties')
                                         .update({ campuses: enrichedCampuses })
                                         .eq('id', reviewProperty.id)
-                                        .then(() => {
-                                            console.log('[GoogleMaps Auto-Save] ✅ Data durasi Google Maps disimpan permanen ke tabel properties');
-                                        })
-                                        .catch((e: any) => console.warn('[GoogleMaps Auto-Save] Warning:', e));
+                                        .then(
+                                            () => {
+                                                console.log('[GoogleMaps Auto-Save] ✅ Data durasi Google Maps disimpan permanen ke tabel properties');
+                                            },
+                                            (e: any) => console.warn('[GoogleMaps Auto-Save] Warning:', e)
+                                        );
                                 }
 
                                 if (reviewRequest?.id) {
@@ -495,8 +497,7 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
                                         .from('kostmanager_requests')
                                         .update({ metadata: { ...prevMeta, campuses: enrichedCampuses } })
                                         .eq('id', reviewRequest.id)
-                                        .then(() => {})
-                                        .catch(() => {});
+                                        .then(() => {}, () => {});
                                 }
                             }
                         }).catch((err) => {

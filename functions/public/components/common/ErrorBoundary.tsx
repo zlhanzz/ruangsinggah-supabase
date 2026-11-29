@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
+import { reportClientError } from '../../utils/errorTelemetry';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -15,6 +16,8 @@ interface ErrorBoundaryState {
  * when an unexpected runtime rendering error occurs in production.
  */
 class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  declare props: Readonly<ErrorBoundaryProps>;
+
   public state: ErrorBoundaryState = {
     hasError: false,
     errorMessage: ''
@@ -29,6 +32,12 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('[RuangSinggah ErrorBoundary] Caught runtime error:', error, errorInfo);
+    void reportClientError({
+      source: 'ErrorBoundary',
+      severity: 'critical',
+      message: error?.message || 'React runtime render failure',
+      stack: [error?.stack, errorInfo?.componentStack].filter(Boolean).join('\n--- Component Stack ---\n')
+    });
   }
 
   private handleReload = () => {

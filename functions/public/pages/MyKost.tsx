@@ -1125,7 +1125,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                 'rejected': 1, 'cancelled': 1
             };
 
-            const uniqueKosts = Object.values(kostsData.reduce((acc: Record<string, any>, curr: any) => {
+            const uniqueKosts: any[] = Object.values(kostsData.reduce((acc: Record<string, any>, curr: any) => {
                 const statusLower = (curr.status || '').toLowerCase();
                 const isInFlight = ['pending_approval', 'awaiting_payment', 'pending'].includes(statusLower);
 
@@ -2031,12 +2031,9 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                     if (targetPhone) {
                         const { sendWaTenantComplaintNotification } = await import('../whatsappService');
                         await sendWaTenantComplaintNotification(targetPhone, {
-                            kostName: selectedKost.kostName || propData?.title || propData?.name || 'Properti Kost',
+                            propertyName: selectedKost.kostName || propData?.title || propData?.name || 'Properti Kost',
                             roomNumber: selectedKost.roomNumber || selectedKost.room_number || selectedKost.roomType || '-',
-                            tenantName: user.name || user.displayName || 'Penyewa',
                             category: complaintCategory,
-                            urgency: complaintUrgency,
-                            title: complaintTitle.trim(),
                             description: complaintDesc.trim()
                         });
                     }
@@ -2431,7 +2428,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
         return (statusOrder[sA] || 99) - (statusOrder[sB] || 99);
     });
 
-    const groupedSurveyOrders = Object.values(surveyRequests.reduce((acc, s) => {
+    const groupedSurveyOrders: any[][] = Object.values(surveyRequests.reduce((acc, s) => {
         const key = s.transaction_id || s.id;
         if (!acc[key]) acc[key] = [];
         acc[key].push(s);

@@ -45,6 +45,7 @@ import ManualBillManagement from '../components/admin/ManualBillManagement';
 import ReferralManagement from '../components/admin/ReferralManagement';
 import KostManagerManagement from '../components/admin/KostManagerManagement';
 import KostManagerPortal from '../components/admin/KostManagerPortal';
+import SystemErrorLogs from '../components/admin/SystemErrorLogs';
 
 import {
     AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
@@ -52,7 +53,7 @@ import {
 } from 'recharts';
 import {
     Zap, Eye, Clock, Calendar, RefreshCcw, ArrowRight, ShieldCheck, CheckCircle2, Building, ExternalLink, MapPin, CreditCard, FileText, X as CloseIcon, User as UserIcon,
-    BarChart3, Home, Database, ClipboardList, Wallet, ShoppingCart, PlusCircle, Package, FileCheck, Banknote, Users, Handshake, ShieldAlert, Gift, Image, BookOpen, Receipt, Wrench, Landmark
+    BarChart3, Home, Database, ClipboardList, Wallet, ShoppingCart, PlusCircle, Package, FileCheck, Banknote, Users, Handshake, ShieldAlert, Gift, Image, BookOpen, Receipt, Wrench, Landmark, AlertOctagon
 } from 'lucide-react';
 import { showToast, showConfirm } from '../utils/uiFeedback';
 import { getCurrentDate, setMockDate, getMockDateStr } from '../utils/timeUtils';
@@ -233,7 +234,7 @@ const LocationPicker: React.FC<{ lat: number; lng: number; onLocationChange: (la
 
 
 
-type DashboardMenu = 'analytics' | 'overview' | 'properties' | 'databases' | 'transactions_rent' | 'transactions_extension' | 'transactions_db' | 'transactions_survey' | 'mitra' | 'verification' | 'complaints' | 'verifikasi' | 'my_surveys' | 'agent_wallet' | 'wallet' | 'tenants' | 'active_tenants' | 'agent_verification' | 'banners' | 'articles' | 'withdrawals' | 'manual_bill' | 'referral_rewards' | 'kostmanager' | 'km_overview' | 'km_properties' | 'km_bookings' | 'km_chats' | 'km_tenants' | 'km_billing' | 'km_packages';
+type DashboardMenu = 'analytics' | 'overview' | 'properties' | 'databases' | 'transactions_rent' | 'transactions_extension' | 'transactions_db' | 'transactions_survey' | 'mitra' | 'verification' | 'complaints' | 'verifikasi' | 'my_surveys' | 'agent_wallet' | 'wallet' | 'tenants' | 'active_tenants' | 'agent_verification' | 'banners' | 'articles' | 'withdrawals' | 'manual_bill' | 'referral_rewards' | 'kostmanager' | 'km_overview' | 'km_properties' | 'km_bookings' | 'km_chats' | 'km_tenants' | 'km_billing' | 'km_packages' | 'km_complaints' | 'system_errors';
 
 const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, onLogout, listings = [], onAdd, onEdit, onDelete, onRefreshListings, verificationStatus }) => {
     const isAdmin = role === 'admin';
@@ -2235,6 +2236,7 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
                         <SidebarItem icon={<Image size={17} />} label="Banner Promo" isActive={activeMenu === 'banners'} onClick={() => handleMenuChange('banners')} />
                         <SidebarItem icon={<BookOpen size={17} />} label="Kelola Artikel" isActive={activeMenu === 'articles'} onClick={() => handleMenuChange('articles')} />
                         <SidebarItem icon={<Receipt size={17} />} label="Buat Tagihan" isActive={activeMenu === 'manual_bill'} onClick={() => handleMenuChange('manual_bill')} />
+                        <SidebarItem icon={<AlertOctagon size={17} />} label="Log Error Sistem" isActive={activeMenu === 'system_errors'} onClick={() => handleMenuChange('system_errors')} />
                     </>
                 )}
 
@@ -2966,6 +2968,9 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
                                      )}
                                      {activeMenu === 'withdrawals' && isAdmin && (
                                          <WithdrawalManagement />
+                                     )}
+                                     {activeMenu === 'system_errors' && isAdmin && (
+                                         <SystemErrorLogs />
                                      )}
                                     {activeMenu === 'tenants' && isAdmin && (
                                         <UserManagement

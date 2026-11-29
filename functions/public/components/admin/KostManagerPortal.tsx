@@ -897,8 +897,11 @@ interface ManagedProperty {
     rules?: string[];
     metadata?: any;
     province?: string;
+    total_rooms?: number;
     publicParkingFacilities?: string[];
     public_parking_facilities?: string[];
+    public_kitchen_facilities?: string[];
+    public_bathroom_facilities?: string[];
 }
 
 interface TenantRecord {
@@ -906,6 +909,7 @@ interface TenantRecord {
     user_id: string;
     kost_id: string;
     room_type: string;
+    room_number?: string;
     start_date: string;
     end_date: string;
     status: string;
@@ -1131,12 +1135,12 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
     const activeTab = (() => {
         if (!activeMenu) return 'overview';
         if (activeMenu.startsWith('km_')) {
-            return activeMenu.substring(3) as 'overview' | 'properties' | 'bookings' | 'tenants' | 'billing' | 'packages' | 'chats';
+            return activeMenu.substring(3) as 'overview' | 'properties' | 'bookings' | 'tenants' | 'billing' | 'packages' | 'chats' | 'complaints';
         }
         return 'overview';
     })();
 
-    const setActiveTab = (tab: 'overview' | 'properties' | 'bookings' | 'tenants' | 'billing' | 'packages' | 'chats') => {
+    const setActiveTab = (tab: 'overview' | 'properties' | 'bookings' | 'tenants' | 'billing' | 'packages' | 'chats' | 'complaints') => {
         if (onMenuChange) {
             onMenuChange('km_' + tab);
         }
@@ -1938,7 +1942,9 @@ const KostManagerPortal: React.FC<KostManagerPortalProps> = ({ isAdmin, activeMe
 
             // Gabungkan invoice manual dan transaksi online (deduplikasi per ID unik)
             const combinedInvoicesMap = new Map<string, InvoiceRecord>();
-            (rentInvoices || []).forEach(inv => combinedInvoicesMap.set(inv.id, inv));
+            (rentInvoices || []).forEach(inv => {
+                if (inv.id) combinedInvoicesMap.set(inv.id, inv as InvoiceRecord);
+            });
             (onlineInvoices || []).forEach(inv => {
                 if (!combinedInvoicesMap.has(inv.id)) {
                     combinedInvoicesMap.set(inv.id, inv);

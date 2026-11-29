@@ -196,14 +196,16 @@ const Profile: React.FC<ProfileProps> = ({ user, onLogout, onSaveSuccess, forceE
       .from('resident_status')
       .select('id, end_date')
       .eq('user_id', user.uid)
-      .then(({ data }) => {
-        if (data) {
-          const now = new Date();
-          const active = data.filter((r: any) => !r.end_date || new Date(r.end_date) >= now).length;
-          setActiveKostCount(active);
-        }
-      })
-      .catch(() => {});
+      .then(
+        ({ data }) => {
+          if (data) {
+            const now = new Date();
+            const active = data.filter((r: any) => !r.end_date || new Date(r.end_date) >= now).length;
+            setActiveKostCount(active);
+          }
+        },
+        () => {}
+      );
   }, [user]);
 
   const loadFavoriteList = async () => {

@@ -92,9 +92,11 @@ export interface Kost {
   area: string;
   type: 'Putra' | 'Putri' | 'Campur';
   isVerified: boolean;
-  isManaged: boolean;
+  isManaged?: boolean;
   rating: number;
   rules: string[];
+  kostCategory?: string;
+  metadata?: Record<string, any>;
 
   // Arrays for locations and facilities
   campuses?: { name: string; distance: string; transportMode?: 'walk' | 'motorcycle' | 'car' | 'transit'; lat?: number; lng?: number; walkDuration?: string; motoDuration?: string; carDuration?: string; isLiveGoogleApi?: boolean }[];
@@ -157,10 +159,10 @@ export interface DatabaseProduct {
     file?: string;
     link?: string;
   };
-  fileType: 'link' | 'upload'; // Google Drive Link or Direct Upload
+  fileType?: 'link' | 'upload'; // Google Drive Link or Direct Upload
   fileName?: string; // Original filename if upload
-  status: 'available' | 'archived';
-  createdAt: string;
+  status?: 'available' | 'archived';
+  createdAt?: string;
   updatedAt?: string;
 }
 
@@ -179,6 +181,8 @@ export interface Transaction {
   metadata?: any;
   createdAt: string;
   updatedAt: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export enum Page {
@@ -267,7 +271,9 @@ export interface SurveyRequest {
     metadata?: any;
   };
   user?: {
+    id?: string;
     name: string;
+    full_name?: string;
     email: string;
     phone: string;
     photo_url?: string;
@@ -298,7 +304,9 @@ export interface KostManagerRequest {
     created_at?: string;
   };
   user?: {
+    id?: string;
     name: string;
+    full_name?: string;
     email: string;
     phone: string;
     photo_url?: string;

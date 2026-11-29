@@ -13,7 +13,7 @@ import {
 } from './autoSensorService';
 
 // ---- TYPE DEF ----
-export interface BasicPropertyInfo extends Partial<Kost> {
+export interface BasicPropertyInfo extends Omit<Partial<Kost>, 'status' | 'imageUrls' | 'videoUrls'> {
   id: string;
   namaKost: string;
   status: 'draft' | 'published' | 'suspended' | string;
@@ -679,9 +679,9 @@ export async function getResidentStatus(filters?: { ownerUid?: string; userId?: 
         trxIds.length > 0 ? supabase.from('transactions').select('id, amount, status, payment_method, pakasir_order_id, metadata, product_type').in('id', trxIds.filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))) : { data: [] }
     ]);
 
-    const userMap = new Map(usersRes.data?.map(u => [u.id, u]) || []);
-    const propMap = new Map((propsRes.data || propertiesForExtraction).map(p => [p.id, p]));
-    const trxMap = new Map(trxsRes.data?.map(t => [t.id, t]) || []);
+    const userMap = new Map(usersRes.data?.map((u: any): [string, any] => [u.id, u]) || []);
+    const propMap = new Map((propsRes.data || propertiesForExtraction).map((p: any): [string, any] => [p.id, p]));
+    const trxMap = new Map(trxsRes.data?.map((t: any): [string, any] => [t.id, t]) || []);
 
     // 4. Assemble online records
     const mappedData = onlineResidents.map(r => {

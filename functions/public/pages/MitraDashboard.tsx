@@ -1016,17 +1016,50 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
         }
         setIsWithdrawing(true);
         try {
-            const { error } = await supabase
+            // Re-verify fresh pending withdrawals in DB to prevent duplicate/concurrent withdrawal race conditions
+            const { data: freshWds, error: freshErr } = await supabase
                 .from('withdrawal_requests')
-                .insert([{
-                    agent_id: uid,
-                    amount: requestedAmount,
-                    bank_name: withdrawalAccount.bank_name,
-                    bank_account: withdrawalAccount.bank_account,
-                    bank_account_name: withdrawalAccount.bank_account_name,
-                    status: 'pending'
-                }]);
-            if (error) throw error;
+                .select('id, status, amount')
+                .eq('agent_id', uid);
+            if (freshErr) throw freshErr;
+
+            const hasPending = (freshWds || []).some((w: any) => String(w.status || '').toLowerCase() === 'pending');
+            if (hasPending) {
+                showToast.warning('Masih ada pengajuan penarikan berstatus Menunggu yang sedang diproses Admin.');
+                await loadData(true);
+                return;
+            }
+
+            const committedAmount = (freshWds || [])
+                .filter((w: any) => String(w.status || '').toLowerCase() !== 'rejected')
+                .reduce((acc: number, w: any) => acc + Number(w.amount || 0), 0);
+            const allTimeRevenue = (bookings || [])
+                .filter((b: any) => ['PAID', 'COMPLETED'].includes((b.status || '').toUpperCase()))
+                .reduce((acc: number, b: any) => acc + Number(b.amount || 0), 0);
+            const freshAvailable = Math.max(0, allTimeRevenue - committedAmount);
+            if (requestedAmount > freshAvailable) {
+                showToast.warning(`Saldo tersedia terbaru (${FORMAT_CURRENCY(freshAvailable)}) tidak mencukupi untuk penarikan ini.`);
+                await loadData(true);
+                return;
+            }
+
+            const basePayload = {
+                agent_id: uid,
+                amount: requestedAmount,
+                bank_name: withdrawalAccount.bank_name,
+                bank_account: withdrawalAccount.bank_account,
+                bank_account_name: withdrawalAccount.bank_account_name,
+                status: 'pending'
+            };
+            const idempotencyKey = `wd-mitra-${uid.slice(0, 8)}-${Date.now()}`;
+            let insertRes = await supabase
+                .from('withdrawal_requests')
+                .insert([{ ...basePayload, idempotency_key: idempotencyKey }]);
+
+            if (insertRes.error && /column .* does not exist|Could not find the/i.test(insertRes.error.message || '')) {
+                insertRes = await supabase.from('withdrawal_requests').insert([basePayload]);
+            }
+            if (insertRes.error) throw insertRes.error;
 
             showToast.success(`Pengajuan penarikan dana sebesar ${FORMAT_CURRENCY(requestedAmount)} berhasil dikirim! Diproses maksimal 1x24 jam kerja.`);
             setShowWithdrawConfirm(false);

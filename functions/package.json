@@ -3,6 +3,7 @@
   "scripts": {
     "lint": "echo \"Skipping lint for deploy\"",
     "build": "tsc",
+    "test": "npm run build && node --test tests/*.test.mjs",
     "serve": "npm run build && firebase emulators:start --only functions",
     "shell": "npm run build && firebase functions:shell",
     "start": "npm run shell",

@@ -1,63 +1,44 @@
-# WALKTHROUGH: Pembersihan Total Pakasir (Midtrans-Only) & Hardening Keamanan Pra-Komersial
+# WALKTHROUGH: Penguatan Operasional Payout, Observabilitas Error, Zero-TS-Error & Automated Testing
 
-Seluruh rencana implementasi pada **Fase 2** `IMPLEMENTATION_PLAN.md` telah selesai dikerjakan secara bertahap, terverifikasi lulus kompilasi backend & frontend tanpa error, serta lolos 12/12 assertion pengujian unit keamanan.
+Seluruh pekerjaan pada **Fase 2** `IMPLEMENTATION_PLAN.md` lanjutan telah selesai diimplementasikan, terverifikasi lulus uji otomatis serta kompilasi penuh backend maupun frontend (`0` TypeScript errors), dan siap untuk tahap deploy oleh User.
 
 ---
 
 ## 1. Daftar Perubahan Mendetail
 
-### A. Pembersihan Total Pakasir (100% Midtrans-Only)
-1. **`functions/src/index.ts`**:
-   - Menghapus parameter `pakasirApiKeyParam` dan `activeGatewayParam`.
-   - Menghapus fungsi Cloud Functions `createPakasirPayment` dan `pakasirWebhook`, serta helper `sendEmailWithAttachment` dan `generatePDFBuffer` yang sudah tidak terpakai.
-   - Mengunci endpoint `getPaymentConfig` agar selalu mengembalikan `activeGateway: 'MIDTRANS'`.
-2. **`functions/public/components/PaymentGateway.tsx`** & **`functions/public/pages/SurveyService.tsx`**:
-   - Mengunci `selectedGateway` dan endpoint checkout strictly ke `createmidtranspayment-hzxlewhsuq-uc.a.run.app`, menghapus seluruh percabangan/payload Pakasir.
-   - Kompatibilitas skema database **tetap dijaga 100%**: pembacaan dan penulisan kolom historis `transactions.pakasir_order_id` dan `transactions.pakasir_link` untuk ID/tautan Snap Midtrans tetap utuh.
+### A. Proteksi Anti-*Double-Payout* (`withdrawal_requests`) & RLS
+1. **`functions/public/WITHDRAWAL_REQUESTS_DDL.sql`** (*Baru*) & **`functions/public/MIGRATION_OPERATIONAL_COMMERCIAL.sql`** (*Baru*):
+   - Menambahkan kolom audit (`transfer_reference`, `rejection_reason`, `processed_by`, `processed_at`, `idempotency_key`), RLS ketat (`withdrawal_select_own_or_admin`, `withdrawal_insert_own_pending`, `withdrawal_update_admin_only`, `withdrawal_delete_admin_only`), dan trigger PostgreSQL `guard_withdrawal_state_transition()` yang memblokir transisi status berulang.
+   - Mendefinisikan tabel `public.client_error_logs` beserta kebijakan RLS.
+2. **`functions/src/securityHelpers.ts`** & **`functions/src/index.ts`**:
+   - Menambahkan helper `validateWithdrawalRequestEligibility` dan `validateWithdrawalTransition` serta endpoint `processWithdrawalAction` (JWT Admin + `.eq('status', 'pending')` + notifikasi).
+3. **`functions/public/components/admin/WithdrawalManagement.tsx`**, **`MitraDashboard.tsx`**, & **`AgentDashboard.tsx`**:
+   - Modal konfirmasi terstruktur (*Nomor Referensi Transfer* / *Alasan Penolakan*), `showToast`, ikon SVG `lucide-react`, penguncian `.eq('status', 'pending')`, dan pengecekan pending/saldo terbaru pra-insert.
 
-### B. Keamanan Pembayaran, Webhook Signature, & Otorisasi Endpoint
-1. **`functions/src/securityHelpers.ts`** (*Baru*):
-   - `verifyMidtransSignature`: Memvalidasi `signature_key` SHA-512 (`order_id + status_code + gross_amount + serverKey`) menggunakan `crypto.timingSafeEqual`.
-   - `verifyWebhookAmountMatch`: Mencocokkan nominal `gross_amount` notifikasi Midtrans terhadap total tagihan di database (termasuk anak transaksi bundling).
-   - `resolveAuthoritativePaymentAmount` & `buildVerifiedItemDetails`: Mengambil tarif otoritatif langsung dari tabel database (`available_databases`, `kostmanager_packages`, `app_settings` + validasi riwayat transaksi `database` untuk diskon member survey 30%, `properties`, `resident_status`, `transactions`) serta menolak upaya *underpayment* pada `kost_booking` / `perpanjangan_sewa`.
-   - `requireVerifiedAdmin`: Memverifikasi `Authorization: Bearer <token>` lewat `supabase.auth.getUser(token)` dan memeriksa hak akses admin di tabel `public.users`.
-2. **`functions/src/index.ts`** & **`functions/public/adminService.ts`**:
-   - `createMidtransPayment`: Menggunakan `resolveAuthoritativePaymentAmount`, tidak menimpa nominal order eksisting dengan `req.body.amount`, memicu `syncSurveyRequestsBackend` saat `productType === 'survey'`, dan mengirim `verifiedItemDetails` ke Midtrans.
-   - `midtransWebhook`: Menolak signature tidak sah (`403`) dan nominal tidak cocok (`400`).
-   - `simulatePaymentSuccess`: Dinonaktifkan otomatis bila `MIDTRANS_IS_PRODUCTION === true` (`403`) dan wajib melewati `requireVerifiedAdmin`.
-   - `manualCreateSurveyFolder`, `testEmailNotification`, `triggerCleanExpiredDrafts`, `triggerAutoActivateTenancies`, `triggerAutoExpireTenancies`, dan `triggerAutoExpireKostManager` kini dilindungi `requireVerifiedAdmin`; `generateManualDriveFolder` di `adminService.ts` otomatis menyertakan Bearer token sesi admin.
+### B. Telemetri & Observabilitas Error Produksi
+- **`functions/public/utils/errorTelemetry.ts`** (*Baru*), **`ErrorBoundary.tsx`**, **`App.tsx`**, **`PaymentGateway.tsx`**, **`SystemErrorLogs.tsx`** (*Baru*), & **`Dashboard.tsx`**:
+  - Melaporkan error runtime terdeduplikasi ke `client_error_logs` dan menampilkannya pada tab Admin **Log Error Sistem**.
 
-### C. Ketahanan Frontend & Hardening RLS Supabase
-1. **`functions/public/components/common/ErrorBoundary.tsx`** (*Baru*) & **`functions/public/App.tsx`**:
-   - Membungkus `<Routes>` dengan `<ErrorBoundary>` menggunakan ikon vektor `lucide-react` (`AlertTriangle`, `RefreshCw`, `Home`) untuk mencegah *white screen* saat error runtime.
-2. **`functions/public/components/PaymentGateway.tsx`**:
-   - Mengganti 4 pemanggilan `alert()` menjadi `showToast(...)`, menyertakan Bearer token pada simulasi admin sandbox, dan menyembunyikan tombol simulasi bila `midtransEnv === 'PRODUCTION'`.
-3. **`functions/public/COMPLAINTS_DDL.sql`**, **`functions/public/PROPERTY_REPORTS_DDL.sql`**, & **`functions/public/MIGRATION_SECURITY_RLS.sql`** (*Baru*):
-   - Menghapus seluruh kebijakan `USING (true)` / `WITH CHECK (true)` dan membatasi akses berdasarkan kepemilikan `auth.uid()` serta `public.is_admin()`.
+### C. Pembersihan Total Error TypeScript Frontend (`107 -> 0 Error`)
+- Memperbaiki **`tsconfig.json`**, **`vite-env.d.ts`**, **`types.ts`**, **`KostFormMitra.tsx`**, **`SurveyManagement.tsx`** (termasuk bug `uploadSurveyPhoto` & path `../../supabase`), **`KostManagerPortal.tsx`**, **`MyKost.tsx`**, **`adminService.ts`**, **`KostManagerManagement.tsx`**, **`Profile.tsx`**, **`ErrorBoundary.tsx`**, dan **`Navbar.tsx`**.
+
+### D. Automated Contract Tests
+- **`functions/tests/commercial_contracts.test.mjs`** (*Baru*) & **`functions/package.json`**: Menambahkan `npm test` (`tsc && node --test tests/*.test.mjs`).
 
 ---
 
-## 2. Hasil Pengujian & Verifikasi
+## 2. Hasil Pengujian & Verifikasi Aktual
 
-1. **Kompilasi TypeScript Cloud Functions** (`npm.cmd --prefix functions run build`):
-   - **Lulus** (`Exit Code 0`, `0` error `tsc` dengan strict & `noUnusedLocals`).
-2. **Build Produksi Vite Frontend** (`npm.cmd --prefix functions/public run build`):
-   - **Lulus** (`Exit Code 0`, `✓ 2517 modules transformed.`, `✓ built in 40.38s`).
-3. **Audit Kode `git grep`**:
-   - **0** sisa endpoint atau logika aktif Pakasir (`createPakasirPayment`, `pakasirWebhook`, switch UI).
-   - **0** klausa `USING (true)` / `WITH CHECK (true)` pada `COMPLAINTS_DDL.sql`, `PROPERTY_REPORTS_DDL.sql`, dan `MIGRATION_SECURITY_RLS.sql`.
-4. **Simulasi Unit Keamanan (`functions/lib/securityHelpers.js`)**:
-   - **12/12 assertion lulus (`ALL_SECURITY_ASSERTIONS_PASSED: 12/12 assertions passed cleanly`)**.
+1. **`npm.cmd --prefix functions test`**: **Lulus (`Exit Code 0`)** — `tsc` 0 error dan **5/5 unit/contract tests lulus (`pass 5, fail 0, skipped 0`)**.
+2. **`npm.cmd --prefix functions/public run lint` (`tsc --noEmit`)**: **Lulus (`Exit Code 0`)** — **0 error TypeScript**.
+3. **`npm.cmd --prefix functions/public run build`**: **Lulus (`Exit Code 0`)** — `✓ 2519 modules transformed.`, `✓ built in 24.78s`.
 
 ---
 
 ## 3. Panduan Verifikasi & Deploy Manual (Khusus User)
 
-1. **Jalankan Migrasi RLS di Supabase Dashboard**:
-   - Buka **Supabase Dashboard → SQL Editor → New Query**, salin dan eksekusi isi `functions/public/MIGRATION_SECURITY_RLS.sql`.
-2. **Deploy Produksi Firebase Functions & Hosting** *(Saat siap ke Production)*:
+1. Eksekusi `functions/public/MIGRATION_OPERATIONAL_COMMERCIAL.sql` di **Supabase Dashboard → SQL Editor**.
+2. Saat siap ke production, jalankan:
    ```powershell
    firebase deploy --only functions,hosting
    ```
-3. **Sinkronisasi Webhook URL di Midtrans Dashboard**:
-   - Pastikan Notification URL Midtrans mengarah ke endpoint `midtranswebhook`.

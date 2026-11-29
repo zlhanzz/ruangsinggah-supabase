@@ -29,6 +29,7 @@ import { notifyAdminStatusUpdate, notifyAdminTransaction } from '../emailService
 import { syncResidentStatus, syncSurveyRequest, syncKostManagerRequest } from '../adminService';
 import { Transaction } from '../types';
 import { showToast } from '../utils/uiFeedback';
+import { reportClientError } from '../utils/errorTelemetry';
 
 interface PaymentGatewayProps {
   amount: number;
@@ -51,7 +52,7 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
   productId, 
   productType, 
   userId, 
-  metadata = {},
+  metadata = {} as Record<string, any>,
   existingOrderId,
   isAdmin: isAdminProp,
   onPaymentSuccess, 
@@ -281,7 +282,7 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
         'postgres_changes',
         { event: '*', schema: 'public', table: 'transactions', filter: `id=eq.${orderId}` },
         (payload) => {
-          const newStatus = payload.new.status?.toUpperCase() || '';
+          const newStatus = (payload.new as any)?.status?.toUpperCase() || '';
           if (PAID_STATUSES.includes(newStatus)) {
             setCurrentOrder(payload.new as Transaction);
           }
@@ -430,7 +431,15 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
           window.snap.pay(result.token, {
             onSuccess: (res: any) => onPaymentSuccess(result.orderId),
             onPending: (res: any) => { showToast.info('Pembayaran tertunda. Anda dapat melanjutkan pembayaran sebelum batas waktu berakhir.'); onCancel(); },
-            onError: (res: any) => setError('Pembayaran gagal.'),
+            onError: (res: any) => {
+              setError('Pembayaran gagal.');
+              void reportClientError({
+                source: 'PaymentGateway.snap',
+                severity: 'error',
+                message: res?.status_message || 'Midtrans Snap onError callback',
+                metadata: { orderId: result.orderId || orderId, productType }
+              });
+            },
             onClose: () => setIsProcessing(false)
           });
           setIsProcessing(false);
@@ -443,6 +452,13 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
       }
     } catch (err: any) {
       console.error(`${selectedGateway} Error:`, err);
+      void reportClientError({
+        source: 'PaymentGateway.create',
+        severity: 'error',
+        message: err?.message || 'Gagal memulai sesi pembayaran Midtrans',
+        stack: err?.stack,
+        metadata: { orderId, productType, amount }
+      });
       setIsProcessing(false);
       setError(err.message);
     }

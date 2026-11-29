@@ -2,6 +2,28 @@
 
 ## Fitur Selesai (Completed Features)
 
+### 504. Penguatan Operasional Payout Anti-Double-Payout, Telemetri Error Produksi, Zero-TS-Error Frontend (`107 -> 0`), & Automated Contract Test Suite (`WITHDRAWAL_REQUESTS_DDL.sql`, `MIGRATION_OPERATIONAL_COMMERCIAL.sql`, `securityHelpers.ts`, `index.ts`, `WithdrawalManagement.tsx`, `MitraDashboard.tsx`, `AgentDashboard.tsx`, `errorTelemetry.ts`, `SystemErrorLogs.tsx`, `ErrorBoundary.tsx`, `App.tsx`, `PaymentGateway.tsx`, `Dashboard.tsx`, `tsconfig.json`, `vite-env.d.ts`, `types.ts`, `KostFormMitra.tsx`, `SurveyManagement.tsx`, `KostManagerPortal.tsx`, `MyKost.tsx`, `adminService.ts`, `Profile.tsx`, `Navbar.tsx`, `KostManagerManagement.tsx`, `commercial_contracts.test.mjs`) (November 2026)
+- **Permintaan & Tujuan**:
+  - Menutup 4 celah operasional & kualitas rekayasa lanjutan sebelum *Open Commercial Launch*: pencegahan pencairan ganda (*double-payout*) pada `withdrawal_requests`, pengadaan observabilitas error produksi, pembersihan total **107 error TypeScript frontend (`tsc --noEmit`)**, serta penyediaan *automated test suite* kontrak bisnis kritis.
+- **Perbaikan Kritis yang Diimplementasikan**:
+  1. **Pencairan Saldo Mitra & Agen Anti-Double-Payout (`WITHDRAWAL_REQUESTS_DDL.sql`, `MIGRATION_OPERATIONAL_COMMERCIAL.sql`, `securityHelpers.ts`, `index.ts`, `WithdrawalManagement.tsx`, `MitraDashboard.tsx`, `AgentDashboard.tsx`)**:
+     - Menambahkan kolom audit (`transfer_reference`, `rejection_reason`, `processed_by`, `processed_at`, `idempotency_key`), kebijakan RLS ketat berbasis `auth.uid()` dan `public.is_admin()`, serta PostgreSQL trigger `guard_withdrawal_state_transition` untuk memblokir transisi status dua kali (`pending -> approved/rejected` satu arah).
+     - Menambahkan helper `validateWithdrawalRequestEligibility` & `validateWithdrawalTransition` di `securityHelpers.ts` serta endpoint backend terproteksi JWT `processWithdrawalAction` di `functions/src/index.ts`.
+     - Meng-upgrade `WithdrawalManagement.tsx`: penguncian atomik `.eq('id', id).eq('status', 'pending')` (dengan fallback kompatibel sebelum migrasi DB), modal terstruktur input **Nomor Referensi Mutasi Transfer** / **Alasan Penolakan**, pengiriman notifikasi ke pemohon, penghapusan `window.confirm`/`alert`/emoji menjadi `showToast` + ikon SVG murni `lucide-react`.
+     - Menambahkan pengecekan pengajuan `pending` eksisting & saldo terbaru di `MitraDashboard.tsx` dan `AgentDashboard.tsx` sebelum insert ke database.
+  2. **Telemetri & Observabilitas Error Produksi (`errorTelemetry.ts`, `ErrorBoundary.tsx`, `App.tsx`, `PaymentGateway.tsx`, `SystemErrorLogs.tsx`, `Dashboard.tsx`)**:
+     - Membuat tabel `public.client_error_logs` (+ RLS) dan utility `reportClientError` / `installGlobalErrorTelemetry()` dengan deduplikasi & pembatasan laju sesi.
+     - Menghubungkan pelaporan error ke `<ErrorBoundary>`, `window.onerror` / `unhandledrejection`, serta gagal inisialisasi/callback Snap di `PaymentGateway.tsx`.
+     - Menambahkan panel Admin **`Log Error Sistem`** (`SystemErrorLogs.tsx`) di `Dashboard.tsx`.
+  3. **Pembersihan Total TypeScript Frontend (`107 -> 0 Error`) & Penambalan Bug Riil**:
+     - Menambahkan `vite-env.d.ts`, mengecualikan skrip CLI/Deno dari `functions/public/tsconfig.json`, melengkapi `types.ts` (`Kost`, `DatabaseProduct`, `Transaction`, `SurveyRequest`), serta memperbaiki deklarasi props/PromiseLike/typing pada `KostFormMitra.tsx` (duplikasi `KostFormMitraProps`), `PaymentGateway.tsx`, `MyKost.tsx`, `KostManagerPortal.tsx` (termasuk memperbaiki bug union tab `'complaints'`), `adminService.ts`, `Profile.tsx`, `Navbar.tsx`, `KostManagerManagement.tsx`, `ErrorBoundary.tsx`, dan **menemukan serta memperbaiki bug pemanggilan argumen terbalik `uploadSurveyPhoto(file, id)` & path import `../../supabase` di `SurveyManagement.tsx`**.
+  4. **Automated Commercial Contract Tests (`functions/tests/commercial_contracts.test.mjs`, `functions/package.json`)**:
+     - Menambahkan skrip `npm test` berbasis `node --test` menguji verifikasi SHA-512 Midtrans, rekonsiliasi webhook, proteksi manipulasi harga seluruh produk, elijibilitas pengajuan WD, serta state-machine anti-double-payout.
+- **Verifikasi**:
+  - Cloud Functions Build & Test (`npm.cmd --prefix functions test`): `tsc` lulus (`0` error) + **5/5 suite test lulus 100% (`pass 5, fail 0, skipped 0`)**.
+  - Frontend TypeScript Lint (`npm.cmd --prefix functions/public run lint`): **Exit Code `0` (`0` error, turun dari 107 error)**.
+  - Vite Production Build (`npm.cmd --prefix functions/public run build`): **Exit Code `0` (`✓ 2519 modules transformed.`, `✓ built in 24.78s`)**.
+
 ### 503. Pembersihan Total Pakasir (Midtrans-Only), Authoritative Server-Side Pricing, Verifikasi Signature Webhook Midtrans, & Pengetatan Keamanan Pra-Komersial (`functions/src/index.ts`, `functions/src/securityHelpers.ts`, `PaymentGateway.tsx`, `ErrorBoundary.tsx`, `App.tsx`, `adminService.ts`, `SurveyService.tsx`, `COMPLAINTS_DDL.sql`, `PROPERTY_REPORTS_DDL.sql`, `MIGRATION_SECURITY_RLS.sql`) (November 2026)
 - **Permintaan & Tujuan**:
   - Menghentikan penggunaan payment gateway Pakasir secara penuh (fokus **100% Midtrans-Only**) sembari tetap menjaga kompatibilitas kolom database historis `transactions.pakasir_order_id` dan `transactions.pakasir_link` yang digunakan untuk menyimpan ID/link Midtrans.

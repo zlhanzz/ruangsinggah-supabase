@@ -498,3 +498,104 @@ export function buildVerifiedItemDetails(params: {
   ];
 }
 
+export interface WithdrawalEligibilityInput {
+  requestedAmount: number;
+  totalEarnings: number;
+  existingWithdrawals: Array<{ status?: string; amount?: number | string }>;
+  minimumWithdrawal?: number;
+  allowMultiplePending?: boolean;
+}
+
+export function validateWithdrawalRequestEligibility(params: WithdrawalEligibilityInput): {
+  valid: boolean;
+  availableBalance: number;
+  hasPendingRequest: boolean;
+  reason?: string;
+} {
+  const minAmt = params.minimumWithdrawal ?? 10000;
+  const reqAmt = Math.round(Number(params.requestedAmount || 0));
+  const earnings = Math.round(Number(params.totalEarnings || 0));
+  const list = Array.isArray(params.existingWithdrawals) ? params.existingWithdrawals : [];
+
+  const hasPendingRequest = list.some(w => String(w?.status || '').toLowerCase() === 'pending');
+  const committedAmount = list
+    .filter(w => String(w?.status || '').toLowerCase() !== 'rejected')
+    .reduce((sum, w) => sum + Math.round(Number(w?.amount || 0)), 0);
+
+  const availableBalance = Math.max(0, earnings - committedAmount);
+
+  if (!Number.isFinite(reqAmt) || reqAmt < minAmt) {
+    return {
+      valid: false,
+      availableBalance,
+      hasPendingRequest,
+      reason: `Nominal penarikan minimal adalah Rp ${minAmt.toLocaleString('id-ID')}.`
+    };
+  }
+
+  if (!params.allowMultiplePending && hasPendingRequest) {
+    return {
+      valid: false,
+      availableBalance,
+      hasPendingRequest,
+      reason: 'Masih ada pengajuan penarikan berstatus Menunggu yang belum selesai diproses Admin.'
+    };
+  }
+
+  if (reqAmt > availableBalance) {
+    return {
+      valid: false,
+      availableBalance,
+      hasPendingRequest,
+      reason: `Nominal penarikan (Rp ${reqAmt.toLocaleString('id-ID')}) melebihi saldo tersedia (Rp ${availableBalance.toLocaleString('id-ID')}).`
+    };
+  }
+
+  return {
+    valid: true,
+    availableBalance,
+    hasPendingRequest
+  };
+}
+
+export function validateWithdrawalTransition(params: {
+  currentStatus: string;
+  nextStatus: string;
+  transferReference?: string;
+  rejectionReason?: string;
+}): { valid: boolean; reason?: string } {
+  const cur = String(params.currentStatus || '').toLowerCase();
+  const next = String(params.nextStatus || '').toLowerCase();
+
+  if (cur !== 'pending') {
+    return {
+      valid: false,
+      reason: `Pengajuan penarikan sudah berstatus "${cur}" dan tidak dapat diproses ulang.`
+    };
+  }
+
+  if (next !== 'approved' && next !== 'rejected') {
+    return {
+      valid: false,
+      reason: `Status tujuan tidak valid: ${params.nextStatus}`
+    };
+  }
+
+  if (next === 'approved' && !String(params.transferReference || '').trim()) {
+    return {
+      valid: false,
+      reason: 'Nomor referensi / bukti transfer wajib diisi sebelum menyetujui pencairan.'
+    };
+  }
+
+  if (next === 'rejected' && !String(params.rejectionReason || '').trim()) {
+    return {
+      valid: false,
+      reason: 'Alasan penolakan wajib diisi agar pemohon mengetahui tindak lanjutnya.'
+    };
+  }
+
+  return { valid: true };
+}
+
+

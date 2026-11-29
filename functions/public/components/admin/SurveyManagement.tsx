@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { SurveyRequest } from '../../types';
 import { FORMAT_CURRENCY } from '../../constants';
-import { supabase } from '../../supabaseClient';
+import { supabase } from '../../supabase';
 import { 
     updateSurveyRequest, 
     deleteSurveyRequest, 
@@ -303,7 +303,7 @@ const SurveyManagement: React.FC<SurveyManagementProps> = ({
         if (!isEditingSurvey || !files || files.length === 0) return;
         setIsUploadingSurveyPhoto(fieldId);
         try {
-            const uploads = Array.from(files).map(file => uploadSurveyPhoto(isEditingSurvey.id, fieldId, file));
+            const uploads = Array.from(files).map(file => uploadSurveyPhoto(file, isEditingSurvey.id));
             const urls = await Promise.all(uploads);
             
             const photoField = `${fieldId}_photos`;

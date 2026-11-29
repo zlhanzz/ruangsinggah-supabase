@@ -23,6 +23,7 @@ interface KostFormMitraProps {
     editingKost?: Partial<Kost> | null;
     onClose: () => void;
     onSuccess: () => void;
+    freshStart?: boolean;
 }
 
 // ── constants ──────────────────────────────────────────────────────────────────
@@ -2347,14 +2348,6 @@ const sanitizeLoadedForm = (formObj: Partial<Kost>): Partial<Kost> => {
     }
     return loadedForm;
 };
-
-interface KostFormMitraProps {
-    user: User | null;
-    editingKost: Kost | null;
-    onClose: () => void;
-    onSuccess: () => void;
-    freshStart?: boolean;
-}
 
 const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClose, onSuccess, freshStart = false }) => {
     const isEditing = Boolean(editingKost);
