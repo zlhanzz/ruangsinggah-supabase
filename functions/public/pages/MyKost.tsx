@@ -754,7 +754,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                 .eq('id', c.kost_id)
                 .maybeSingle();
 
-            const isManaged = Boolean(selectedKost.isManagedKost || propData?.is_managed);
+            const isManaged = propData ? Boolean(propData.is_managed) : Boolean(selectedKost.isManagedKost);
             const targetOwnerId = isManaged ? SYSTEM_ADMIN_ID : (propData?.owner_uid || SYSTEM_ADMIN_ID);
 
             const session = await getOrCreateChatSession(
@@ -828,7 +828,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                 console.warn('Property query warning in Supabase for chat:', propError);
             }
 
-            const isManaged = Boolean(kost.isManagedKost || propData?.is_managed);
+            const isManaged = propData ? Boolean(propData.is_managed) : Boolean(kost.isManagedKost);
             const targetOwnerId = isManaged ? SYSTEM_ADMIN_ID : (propData?.owner_uid || SYSTEM_ADMIN_ID);
 
             const session = await getOrCreateChatSession(
@@ -1024,7 +1024,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                         }
 
                         const prop = propMap[doc.product_id || doc.kost_id];
-                        const isKm = prop?.is_managed === true || doc.is_managed_kost === true || metadata.is_managed_kost === true || metadata.isManaged === true || metadata.managed_by === 'kostmanager';
+                        const isKm = prop ? Boolean(prop.is_managed) : (doc.is_managed_kost === true || metadata.is_managed_kost === true || metadata.isManaged === true || metadata.managed_by === 'kostmanager');
                         const rawType = (doc.room_type || metadata.room_type || metadata.roomType || metadata.variantName || 'Standard').trim();
                         const rawRoomNum = (metadata.assigned_room_number || metadata.roomNumber || (isKm ? doc.room_number : '') || '').trim();
                         const cleanRoomNum = (rawRoomNum && rawRoomNum.toLowerCase() !== rawType.toLowerCase()) ? rawRoomNum : null;
@@ -1055,7 +1055,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                             roomFacilities: currentRoom?.roomFacilities || currentRoom?.facilities || [],
                             bathroomType: currentRoom?.bathroomType || (currentRoom?.bathroomFacilities?.length ? 'Kamar Mandi Dalam' : 'Kamar Mandi Luar'),
                             roomPhotos: roomPhotos,
-                            isManagedKost: prop?.is_managed === true || doc.is_managed_kost === true || metadata.is_managed_kost === true || metadata.isManaged === true || metadata.managed_by === 'kostmanager',
+                            isManagedKost: isKm,
                             rating: Number(prop?.rating || 0),
                             reviewsCount: Array.isArray(prop?.reviews) ? prop.reviews.length : Number(prop?.metadata?.reviewsCount || (prop?.reviews ? 1 : 0)),
                             address: prop?.address || doc.address || metadata.address || '',
@@ -1213,8 +1213,8 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                 const lastTrxMeta = (r.last_transaction || {}).metadata || {};
                 const combinedMeta = { ...lastTrxMeta, ...rMeta };
 
-                // Extract room information and photos
-                const isKm = prop.is_managed === true || combinedMeta.is_managed_kost === true || combinedMeta.isManaged === true || combinedMeta.managed_by === 'kostmanager';
+                // Extract room information and photos (Source of Truth = status is_managed properti saat ini)
+                const isKm = Boolean(prop.is_managed);
                 const rawType = (r.room_type || combinedMeta.room_type || combinedMeta.roomType || combinedMeta.variantName || 'Standard').trim();
                 const rawRoomNum = (rMeta.assigned_room_number || combinedMeta.assigned_room_number || rMeta.roomNumber || combinedMeta.roomNumber || (isKm ? r.room_number : '') || '').trim();
                 const cleanRoomNum = (rawRoomNum && rawRoomNum.toLowerCase() !== rawType.toLowerCase()) ? rawRoomNum : null;
@@ -1348,7 +1348,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                     roomFacilities: currentRoom?.roomFacilities || currentRoom?.facilities || [],
                     bathroomType: currentRoom?.bathroomType || (currentRoom?.bathroomFacilities?.length ? 'Kamar Mandi Dalam' : 'Kamar Mandi Luar'),
                     roomPhotos: roomPhotos,
-                    isManagedKost: prop.is_managed === true || combinedMeta.is_managed_kost === true || combinedMeta.isManaged === true || combinedMeta.managed_by === 'kostmanager',
+                    isManagedKost: Boolean(prop.is_managed),
                     rating: Number(prop.rating || 0),
                     reviewsCount: Array.isArray(prop.reviews) ? prop.reviews.length : Number(prop.metadata?.reviewsCount || (prop.reviews ? 1 : 0)),
                     address: prop.address || combinedMeta.address || '',

@@ -4525,6 +4525,9 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
                 }
             });
 
+            const hadRevision = Boolean((editingKost?.metadata as any)?.revision_notes || (editingKost as any)?.revisionNotes);
+            const neededSelfSetup = Boolean((editingKost?.metadata as any)?.km_requires_self_setup);
+
             const data = { 
                 ...form, 
                 ...contactUpdates, 
@@ -4532,7 +4535,14 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
                 photoCategories: allPhotoCategories,
                 categorizedPhotos: categorizedPhotosMap,
                 price: finalPrice, 
-                managed_by: managementOption 
+                managed_by: managementOption,
+                metadata: {
+                    ...((editingKost?.metadata as any) || {}),
+                    ...((form as any).metadata || {}),
+                    revision_notes: null,
+                    revision_requested_at: null,
+                    km_requires_self_setup: false
+                }
             };
             
             if (isEditing && editingKost?.id) {
@@ -4552,7 +4562,28 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
                     window.dispatchEvent(new Event('kost_draft_updated'));
                 } catch {}
 
-                alert('Perubahan berhasil disimpan! Data kost Anda telah diperbarui dan langsung aktif tayang pada listing publik.');
+                if (hadRevision || neededSelfSetup) {
+                    const coverPhoto = allImagesList[0]?.url || allImagesList[0]?.original || '';
+                    notifyAdminPropertyReview({
+                        propertyId: editingKost.id,
+                        propertyName: form.title || editingKost.title || 'Kost Mitra',
+                        propertyCity: `${form.city || ''}${form.area ? ' (' + form.area + ')' : ''}`.trim() || undefined,
+                        propertyAddress: form.address || undefined,
+                        propertyPrice: finalPrice,
+                        propertyType: form.type || 'Campur',
+                        ownerName: user?.displayName || user?.name || form.omnichannelContactName || 'Mitra RuangSinggah',
+                        ownerEmail: user?.email || undefined,
+                        ownerPhone: user?.phone || form.omnichannelContactPhone || undefined,
+                        totalRoomTypes: (form.roomTypes || []).length,
+                        totalUnits: (form.roomTypes || []).reduce((sum: number, r: any) => sum + (Number(r.availableRoomCount ?? 1)), 0),
+                        coverPhotoUrl: coverPhoto || undefined,
+                        isResubmission: true
+                    }).catch(() => {});
+                }
+
+                alert(neededSelfSetup
+                    ? 'Data & foto mandiri berhasil dilengkapi! Kost Anda kini aktif tayang sebagai Kost Biasa.'
+                    : 'Perubahan berhasil disimpan! Data kost Anda telah diperbarui dan langsung aktif tayang pada listing publik.');
             } else {
                 // Instant Publish: Listing baru langsung berstatus 'published' dan aktif tayang di katalog publik
                 const newPropertyId = await addPropertyWithMedia({ ...data, status: 'published', isVerified: false }, pendingUploadPayload, []);

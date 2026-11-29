@@ -265,10 +265,38 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
           }
         }
 
-        setUserKosts(props);
-        if (props.length > 0) {
+        // Hanya tampilkan properti milik mitra yang BELUM berstatus KostManager sebagai kandidat Upgrade
+        const upgradeEligibleProps = props.filter(p => !p.is_managed);
+        setUserKosts(upgradeEligibleProps);
+
+        const preselectId = new URLSearchParams(window.location.search).get('propertyId');
+        const matchedPreselect = preselectId ? upgradeEligibleProps.find(k => k.id === preselectId) : null;
+
+        if (matchedPreselect) {
           setIsManualInput(false);
-          const first = props[0];
+          setSelectedKostId(matchedPreselect.id);
+          let totalRoomsCalculated = 0;
+          const rtList = matchedPreselect.room_types || (matchedPreselect as any).roomTypes;
+          if (rtList && Array.isArray(rtList)) {
+            totalRoomsCalculated = rtList.reduce((acc: number, rt: any) => acc + (parseInt(rt.availableRoomCount) || 1), 0);
+          }
+          let mapsLink = '';
+          if (matchedPreselect.location && matchedPreselect.location.lat && matchedPreselect.location.lng) {
+            mapsLink = `https://www.google.com/maps?q=${matchedPreselect.location.lat},${matchedPreselect.location.lng}`;
+            setMapCoords({ lat: Number(matchedPreselect.location.lat), lng: Number(matchedPreselect.location.lng) });
+          }
+          setFormData({
+            kostName: matchedPreselect.title || '',
+            kostType: matchedPreselect.type || '',
+            totalRooms: totalRoomsCalculated > 0 ? String(totalRoomsCalculated) : '10',
+            emptyRooms: '0',
+            address: matchedPreselect.address || '',
+            googleMapsLink: mapsLink
+          });
+          setIsModalOpen(true);
+        } else if (upgradeEligibleProps.length > 0) {
+          setIsManualInput(false);
+          const first = upgradeEligibleProps[0];
           setSelectedKostId(first.id);
           let totalRoomsCalculated = 0;
           const rtList = first.room_types || (first as any).roomTypes;
@@ -289,6 +317,9 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
             address: first.address || '',
             googleMapsLink: mapsLink
           });
+        } else {
+          setIsManualInput(true);
+          setSelectedKostId('NEW');
         }
       } catch (err) {
         console.error("Error loading user properties:", err);
@@ -496,6 +527,9 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
     const tRooms = parseInt(formData.totalRooms) || 0;
     const eRooms = parseInt(formData.emptyRooms) || 0;
 
+    const isNewMode = isManualInput || selectedKostId === 'NEW' || !selectedKostId;
+    const selectedTargetKost = !isNewMode ? userKosts.find(k => k.id === selectedKostId) : null;
+
     const meta: any = {
       userName: user.name || user.displayName || 'Pemilik Kost',
       userEmail: user.email || '',
@@ -506,7 +540,9 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
       emptyRooms: eRooms,
       address: formData.address,
       googleMapsLink: formData.googleMapsLink || '',
-      propertyId: !isManualInput && selectedKostId !== 'NEW' ? selectedKostId : null,
+      onboardingMode: isNewMode ? 'NEW' : 'UPGRADE',
+      propertyId: !isNewMode ? selectedKostId : null,
+      existingPropertyTitle: selectedTargetKost?.title || null,
       location: mapCoords,
       latitude: mapCoords.lat,
       longitude: mapCoords.lng,

@@ -577,25 +577,67 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
         setExpandedStatusSections({});
         try {
             let propData: any = null;
+            const trxMetaRev = req.transaction?.metadata || {};
+            const isExplicitNewReq = trxMetaRev.onboardingMode === 'NEW' || (req.notes || '').toLowerCase().includes('[pendaftaran kost baru]');
+
             // 1. Fetch from properties by property_id
             if (req.property_id) {
                 const { data } = await supabase.from('properties').select('*').eq('id', req.property_id).maybeSingle();
                 if (data) propData = data;
             }
             // 2. Fetch from properties by transaction metadata
-            if (!propData && req.transaction?.metadata?.propertyId) {
-                const { data } = await supabase.from('properties').select('*').eq('id', req.transaction.metadata.propertyId).maybeSingle();
+            if (!propData && trxMetaRev.propertyId) {
+                const { data } = await supabase.from('properties').select('*').eq('id', trxMetaRev.propertyId).maybeSingle();
                 if (data) propData = data;
             }
-            // 3. Fallback to properties by owner_uid / user_id
-            if (!propData && req.user_id) {
-                const { data } = await supabase.from('properties').select('*').eq('owner_uid', req.user_id).order('created_at', { ascending: false }).limit(1).maybeSingle();
-                if (data) propData = data;
+            // 3. Fallback by owner_uid ONLY for legacy/upgrade requests (never grab unrelated kost for explicit NEW KM!)
+            if (!propData && !isExplicitNewReq && req.user_id) {
+                const { data: candidates } = await supabase.from('properties').select('*').eq('owner_uid', req.user_id).order('created_at', { ascending: false });
+                if (candidates && candidates.length > 0) {
+                    propData = candidates.find((c: any) => (c.title || '').trim().toLowerCase() === (req.kost_name || '').trim().toLowerCase()) || candidates[0];
+                }
             }
-            // 4. Fallback from dedicated mitra_kostmanager table
-            if (!propData && req.property_id) {
-                const { data } = await supabase.from('mitra_kostmanager').select('*').eq('property_id', req.property_id).maybeSingle();
-                if (data) propData = data;
+            // 4. Fetch dedicated mitra_kostmanager staging/active row
+            let kmRowData: any = null;
+            if (req.property_id || propData?.id) {
+                const { data } = await supabase.from('mitra_kostmanager').select('*').eq('property_id', req.property_id || propData?.id).maybeSingle();
+                if (data) kmRowData = data;
+                if (!propData && data) propData = data;
+            }
+
+            // Jika onboarding belum ACTIVE dan terdapat payload staging hasil survei agen, utamakan tampilan data survei terbaru untuk di-review Admin
+            if (propData && req.status !== 'ACTIVE') {
+                const staged = propData.metadata?.staged_km_payload;
+                if (staged && typeof staged === 'object') {
+                    propData = {
+                        ...propData,
+                        ...staged,
+                        id: propData.id,
+                        owner_uid: propData.owner_uid || staged.owner_uid,
+                        metadata: {
+                            ...(propData.metadata || {}),
+                            ...(staged.metadata || {})
+                        }
+                    };
+                } else if (kmRowData && (kmRowData.status === 'pending_approval' || kmRowData.status === 'revision_required')) {
+                    propData = {
+                        ...propData,
+                        title: kmRowData.title || propData.title,
+                        description: kmRowData.description || propData.description,
+                        price: kmRowData.price ?? propData.price,
+                        facilities: kmRowData.facilities || propData.facilities,
+                        address: kmRowData.address || propData.address,
+                        city: kmRowData.city || propData.city,
+                        area: kmRowData.area || propData.area,
+                        location: kmRowData.location || propData.location,
+                        rules: kmRowData.rules || propData.rules,
+                        campuses: kmRowData.campuses || propData.campuses,
+                        image_urls: kmRowData.image_urls || propData.image_urls,
+                        room_types: kmRowData.room_types || propData.room_types,
+                        total_rooms: kmRowData.total_rooms || propData.total_rooms,
+                        type: kmRowData.type || propData.type
+                    };
+                }
             }
             setReviewProperty(propData);
 
@@ -641,41 +683,132 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
         if (!window.confirm(`Setujui seluruh hasil pendataan dan aktifkan layanan Auto-Pilot untuk "${req.kost_name}" sekarang?\n\nProperti akan langsung berstatus AKTIF dan tayang di platform pencarian.`)) return;
         setIsSubmitting(true);
         try {
+            const propId = prop?.id || req.property_id;
+            const durationMonths = Math.max(1, Number(req.transaction?.metadata?.duration_months || prop?.metadata?.km_package_duration_months || 1));
+            const startsAtDate = new Date();
+            const expiresAtDate = new Date(startsAtDate);
+            expiresAtDate.setMonth(expiresAtDate.getMonth() + durationMonths);
+            const startsAtIso = startsAtDate.toISOString();
+            const expiresAtIso = expiresAtDate.toISOString();
+            const onboardingMode = req.transaction?.metadata?.onboardingMode || prop?.metadata?.km_onboarding_mode || (prop?.metadata?.has_original_self_listing ? 'UPGRADE' : 'NEW');
+
             // 1. Update kostmanager_requests to ACTIVE
             await supabase.from('kostmanager_requests')
                 .update({ 
                     status: 'ACTIVE',
-                    updated_at: new Date().toISOString()
+                    property_id: propId || req.property_id || null,
+                    updated_at: startsAtIso
                 })
                 .eq('id', req.id);
 
-            // 2. Update properties to published & is_managed = true & sync owner_uid
-            const propId = prop?.id || req.property_id;
-            if (propId) {
-                await supabase.from('properties')
-                    .update({ 
-                        status: 'published',
-                        is_managed: true,
-                        owner_uid: req.user_id || prop?.owner_uid,
-                        updated_at: new Date().toISOString()
+            // Non-blocking: isi kolom lifecycle jika skema migrasi DDL sudah dijalankan di Supabase
+            try {
+                await supabase.from('kostmanager_requests')
+                    .update({
+                        onboarding_mode: onboardingMode,
+                        package_name: req.transaction?.metadata?.item || req.transaction?.metadata?.service_name || null,
+                        package_duration_months: durationMonths,
+                        subscription_starts_at: startsAtIso,
+                        subscription_expires_at: expiresAtIso
                     })
+                    .eq('id', req.id);
+            } catch { /* fallback aman ke properties.metadata bila DDL belum dijalankan */ }
+
+            // 2. Promosikan data staging survei ke tabel properties -> published, is_managed = true, is_verified = true
+            if (propId) {
+                const { data: currentDbProp } = await supabase
+                    .from('properties')
+                    .select('*')
+                    .eq('id', propId)
+                    .maybeSingle();
+
+                const currentMeta = typeof currentDbProp?.metadata === 'string'
+                    ? JSON.parse(currentDbProp.metadata)
+                    : (currentDbProp?.metadata || {});
+                const staged = currentMeta.staged_km_payload && typeof currentMeta.staged_km_payload === 'object'
+                    ? currentMeta.staged_km_payload
+                    : null;
+
+                const mergedMeta: Record<string, any> = {
+                    ...currentMeta,
+                    ...(staged?.metadata || {}),
+                    km_onboarding_mode: onboardingMode,
+                    km_package_duration_months: durationMonths,
+                    km_subscription_starts_at: startsAtIso,
+                    km_subscription_expires_at: expiresAtIso,
+                    km_package_name: req.transaction?.metadata?.item || null,
+                    managed_at: currentMeta.managed_at || startsAtIso,
+                    km_requires_self_setup: false
+                };
+                delete mergedMeta.staged_km_payload;
+                delete mergedMeta.km_onboarding_stage;
+
+                const propUpdatePayload: Record<string, any> = {
+                    status: 'published',
+                    is_managed: true,
+                    is_verified: true,
+                    owner_uid: req.user_id || currentDbProp?.owner_uid || prop?.owner_uid,
+                    metadata: mergedMeta,
+                    updated_at: startsAtIso
+                };
+
+                if (staged) {
+                    if (staged.title !== undefined) propUpdatePayload.title = staged.title;
+                    if (staged.description !== undefined) propUpdatePayload.description = staged.description;
+                    if (staged.address !== undefined) propUpdatePayload.address = staged.address;
+                    if (staged.city !== undefined) propUpdatePayload.city = staged.city;
+                    if (staged.area !== undefined) propUpdatePayload.area = staged.area;
+                    if (staged.type !== undefined) propUpdatePayload.type = staged.type;
+                    if (staged.price !== undefined) propUpdatePayload.price = staged.price;
+                    if (staged.room_types !== undefined) propUpdatePayload.room_types = staged.room_types;
+                    if (staged.total_rooms !== undefined) propUpdatePayload.total_rooms = staged.total_rooms;
+                    if (staged.facilities !== undefined) propUpdatePayload.facilities = staged.facilities;
+                    if (staged.location !== undefined) propUpdatePayload.location = staged.location;
+                    if (staged.rules !== undefined) propUpdatePayload.rules = staged.rules;
+                    if (staged.image_urls !== undefined) propUpdatePayload.image_urls = staged.image_urls;
+                    if (staged.campuses !== undefined) propUpdatePayload.campuses = staged.campuses;
+                    if (staged.public_facilities !== undefined) propUpdatePayload.public_facilities = staged.public_facilities;
+                    if (staged.video_urls !== undefined) propUpdatePayload.video_urls = staged.video_urls;
+                    if (staged.virtual_tour_url !== undefined) propUpdatePayload.virtual_tour_url = staged.virtual_tour_url;
+                    if (staged.instagram_url !== undefined) propUpdatePayload.instagram_url = staged.instagram_url;
+                    if (staged.tiktok_url !== undefined) propUpdatePayload.tiktok_url = staged.tiktok_url;
+                    if (staged.additional_fee_price !== undefined) propUpdatePayload.additional_fee_price = staged.additional_fee_price;
+                    if (staged.additional_fee_name !== undefined) propUpdatePayload.additional_fee_name = staged.additional_fee_name;
+                    if (staged.additional_fee_starts_from !== undefined) propUpdatePayload.additional_fee_starts_from = staged.additional_fee_starts_from;
+                    if (staged.omnichannel_contact_name !== undefined) propUpdatePayload.omnichannel_contact_name = staged.omnichannel_contact_name;
+                    if (staged.omnichannel_contact_phone !== undefined) propUpdatePayload.omnichannel_contact_phone = staged.omnichannel_contact_phone;
+                    if (staged.omnichannel_contact_type !== undefined) propUpdatePayload.omnichannel_contact_type = staged.omnichannel_contact_type;
+                }
+
+                await supabase.from('properties')
+                    .update(propUpdatePayload)
                     .eq('id', propId);
+
+                await supabase.from('mitra_kostmanager')
+                    .update({ status: 'active', updated_at: startsAtIso })
+                    .eq('property_id', propId);
+
                 invalidatePropertiesCache();
             }
 
-            // 3. Ensure mitra subscription_status = 'kostmanager'
+            // 3. Ensure mitra subscription_status = 'kostmanager' & subscription_expires_at
             if (req.user_id) {
                 const { data: existingMitra } = await supabase
                     .from('mitra')
-                    .select('id')
+                    .select('id, subscription_expires_at')
                     .eq('user_id', req.user_id)
                     .maybeSingle();
+
+                const nextAccountExpiry = existingMitra?.subscription_expires_at && new Date(existingMitra.subscription_expires_at) > expiresAtDate
+                    ? existingMitra.subscription_expires_at
+                    : expiresAtIso;
 
                 if (existingMitra) {
                     await supabase.from('mitra')
                         .update({ 
                             subscription_status: 'kostmanager',
-                            updated_at: new Date().toISOString()
+                            subscription_expires_at: nextAccountExpiry,
+                            updated_at: startsAtIso
                         })
                         .eq('user_id', req.user_id);
                 } else {
@@ -684,7 +817,8 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
                             user_id: req.user_id,
                             business_name: req.kost_name || 'Kost',
                             business_address: req.kost_address || '',
-                            subscription_status: 'kostmanager'
+                            subscription_status: 'kostmanager',
+                            subscription_expires_at: nextAccountExpiry
                         });
                 }
             }
@@ -869,6 +1003,35 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
                         updated_at: timestamp
                     })
                     .eq('transaction_id', reviewRequest.transaction_id);
+            }
+
+            // 3b. Pastikan properti staging tidak bocor sebagai published bila Admin meminta revisi sebelum ACC
+            const revPropId = reviewProperty?.id || reviewRequest.property_id;
+            if (revPropId) {
+                const { data: revPropRow } = await supabase
+                    .from('properties')
+                    .select('is_managed, status, metadata')
+                    .eq('id', revPropId)
+                    .maybeSingle();
+
+                if (revPropRow) {
+                    const revMeta = typeof revPropRow.metadata === 'string' ? JSON.parse(revPropRow.metadata) : (revPropRow.metadata || {});
+                    const nextMeta = { ...revMeta, km_onboarding_stage: 'revision_required' };
+                    const propRevPatch: Record<string, any> = {
+                        metadata: nextMeta,
+                        updated_at: timestamp
+                    };
+                    // Bila ini pendaftaran kost KM baru yang belum di-ACC, tahan status di draft & non-managed selama masa revisi agen
+                    if (!revPropRow.is_managed || revMeta.km_onboarding_mode === 'NEW' && reviewRequest.status !== 'ACTIVE') {
+                        propRevPatch.status = revMeta.has_original_self_listing ? revPropRow.status : 'draft';
+                        propRevPatch.is_managed = false;
+                    }
+                    await supabase.from('properties').update(propRevPatch).eq('id', revPropId);
+                }
+
+                await supabase.from('mitra_kostmanager')
+                    .update({ status: 'revision_required', updated_at: timestamp })
+                    .eq('property_id', revPropId);
             }
 
             // 4. Trigger In-App Notification & Email

@@ -407,18 +407,19 @@ export async function sendMessage(
         senderPhone = senderProfile.phone || senderProfile.phone_number || '';
       }
 
-      // Deteksi kelolaan properti KostManager
+      // Deteksi kelolaan properti KostManager: status live `properties.is_managed` sebagai Source of Truth
       let propTitle = (session as any).property?.title;
       let propCity = (session as any).property?.city;
       let propAddress = (session as any).property?.address;
       let propManagedBy = (session as any).property?.managed_by;
       let propIsManaged = (session as any).property?.is_managed;
       let propMeta = (session as any).property?.metadata;
+      let propOwnerUid = (session as any).property?.owner_uid || (session as any).property?.owner_id;
 
-      if (!propTitle && (session as any).property_id) {
+      if ((session as any).property_id && (propIsManaged === undefined || propIsManaged === null || !propTitle)) {
         const { data: propData } = await supabase
           .from('properties')
-          .select('id, title, city, address, managed_by, is_managed, metadata, owner_id')
+          .select('id, title, city, address, managed_by, is_managed, metadata, owner_uid')
           .eq('id', (session as any).property_id)
           .maybeSingle();
         if (propData) {
@@ -428,17 +429,21 @@ export async function sendMessage(
           propManagedBy = propData.managed_by;
           propIsManaged = propData.is_managed;
           propMeta = propData.metadata;
+          propOwnerUid = propData.owner_uid;
         }
       }
 
-      const isKostManager = 
-        session.owner_id === SYSTEM_ADMIN_ID || 
-        !(session as any).owner_id || 
-        propManagedBy === 'kostmanager' || 
-        propIsManaged === true || 
-        propMeta?.managed_by === 'kostmanager' || 
-        propMeta?.is_managed_kost === true || 
-        propMeta?.isKostManager === true;
+      const hasLivePropertyState = propIsManaged !== undefined && propIsManaged !== null;
+      const isKostManager = hasLivePropertyState
+        ? Boolean(propIsManaged)
+        : (
+            session.owner_id === SYSTEM_ADMIN_ID ||
+            !(session as any).owner_id ||
+            propManagedBy === 'kostmanager' ||
+            propMeta?.managed_by === 'kostmanager' ||
+            propMeta?.is_managed_kost === true ||
+            propMeta?.isKostManager === true
+          );
 
       if (isKostManager) {
         // User -> KostManager (Admin): Kirim Notifikasi Email Otomatis ke Seluruh Admin
@@ -463,9 +468,10 @@ export async function sendMessage(
           { sessionId, link: '/dashboard-admin/km_chats' }
         ).catch(err => console.error("Failed to create admin in-app notification:", err));
       } else {
-        // User -> Mitra Reguler: Notify Mitra via WhatsApp
+        // User -> Mitra Reguler: Notify Mitra via WhatsApp (prioritaskan owner_uid properti live bila sebelumnya eks-KM)
+        const targetNotifyOwnerId = (propOwnerUid && propOwnerUid !== SYSTEM_ADMIN_ID) ? propOwnerUid : session.owner_id;
         await notifyMitra({
-          ownerId: session.owner_id,
+          ownerId: targetNotifyOwnerId,
           propertyId: (session as any).property_id,
           type: 'chat',
           details: {

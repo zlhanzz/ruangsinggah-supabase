@@ -37,6 +37,7 @@ import {
     warmUpBannerDetectionEngine
 } from '../autoSensorService';
 import { PhotoSensorModal } from '../components/common/PhotoSensorModal';
+import { KmExtraFieldsSection } from '../components/common/KmExtraFieldsSection';
 import { 
     findNearbyCuratedLandmarks, 
     calculateHaversineDistance,
@@ -1183,7 +1184,16 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
         location: { lat: -5.147665, lng: 119.432731 },
         rules: ['Tidak boleh membawa hewan peliharaan', 'Tamu dilarang menginap'],
         image_urls: [],
-        campuses: []
+        campuses: [],
+        additionalFeePrice: 0,
+        additionalFeeName: '',
+        additionalFeeStartsFrom: 'month_1',
+        videoUrls: [],
+        virtualTourUrl: '',
+        instagramUrl: '',
+        tiktokUrl: '',
+        omnichannelContactName: '',
+        omnichannelContactPhone: ''
     });
     const [kmActiveTab, setKmActiveTab] = useState<'info' | 'rooms'>('info');
     const kmListingFormRef = useRef<any>(kmListingForm);
@@ -2206,7 +2216,16 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
             location: { lat: -5.147665, lng: 119.432731 },
             rules: ['Tidak boleh membawa hewan peliharaan', 'Tamu dilarang menginap'],
             image_urls: [],
-            campuses: []
+            campuses: [],
+            additionalFeePrice: 0,
+            additionalFeeName: '',
+            additionalFeeStartsFrom: 'month_1',
+            videoUrls: [],
+            virtualTourUrl: '',
+            instagramUrl: '',
+            tiktokUrl: '',
+            omnichannelContactName: '',
+            omnichannelContactPhone: ''
         });
         setKmStep(1);
         setTemporaryRoom(null);
@@ -2832,6 +2851,10 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
         let dbPropertyRecord: any = null;
         let dbKmProp: any = null;
         try {
+            const trxMetaOpen = req.transaction?.metadata || {};
+            const reqNotesLowerOpen = (req.notes || '').toLowerCase();
+            const isExplicitNewKm = trxMetaOpen.onboardingMode === 'NEW' || reqNotesLowerOpen.includes('[pendaftaran kost baru]');
+
             // Find propertyId from req.kost_id, transaction metadata, or request properties
             let propertyIdToFetch: string | null = null;
             const uuidPatDraft = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -2839,8 +2862,8 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
             if (req.kost_id && uuidPatDraft.test(req.kost_id)) {
                 propertyIdToFetch = req.kost_id;
                 console.log("openKostManagerListing: resolved propertyIdToFetch from req.kost_id:", propertyIdToFetch);
-            } else if (req.transaction?.metadata?.propertyId && uuidPatDraft.test(req.transaction.metadata.propertyId)) {
-                propertyIdToFetch = req.transaction.metadata.propertyId;
+            } else if (trxMetaOpen.propertyId && uuidPatDraft.test(trxMetaOpen.propertyId)) {
+                propertyIdToFetch = trxMetaOpen.propertyId;
                 console.log("openKostManagerListing: resolved propertyIdToFetch from req.transaction.metadata:", propertyIdToFetch);
             } else if ((req as any).property_id && uuidPatDraft.test((req as any).property_id)) {
                 propertyIdToFetch = (req as any).property_id;
@@ -2864,8 +2887,8 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                 existingProps = data;
             }
             
-            // Fallback search by owner_uid or mitra_id if not found or no propertyId
-            if ((!existingProps || existingProps.length === 0) && req.user_id && uuidPatDraft.test(req.user_id)) {
+            // Fallback search by owner_uid HANYA untuk upgrade/legacy NON-NEW agar pendaftaran kost baru kedua tidak menimpa kost lain milik mitra
+            if ((!existingProps || existingProps.length === 0) && !isExplicitNewKm && req.user_id && uuidPatDraft.test(req.user_id)) {
                 const { data } = await supabase
                     .from('properties')
                     .select('*')
@@ -2873,11 +2896,11 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                 existingProps = data;
             }
 
-            // Find best matching property: by ID, by exact title, by partial title match, or first property
+            // Find best matching property: by ID, by exact title, by partial title match, or (ONLY if not NEW) first property
             const matchedProp = existingProps?.find(p => p.id === propertyIdToFetch)
                 || existingProps?.find(p => p.title && req.kost_name && p.title.trim().toLowerCase() === req.kost_name.trim().toLowerCase())
                 || existingProps?.find(p => p.title && req.kost_name && (p.title.toLowerCase().includes(req.kost_name.toLowerCase()) || req.kost_name.toLowerCase().includes(p.title.toLowerCase())))
-                || existingProps?.[0];
+                || (!isExplicitNewKm ? existingProps?.[0] : undefined);
 
             if (matchedProp) {
                 dbPropertyRecord = matchedProp;
@@ -2891,6 +2914,14 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                     dbKmProp = kmProp;
                     if (kmProp.room_types) {
                         kmRoomTypes = kmProp.room_types;
+                    }
+                } else if (matchedProp.metadata?.staged_km_payload && typeof matchedProp.metadata.staged_km_payload === 'object') {
+                    dbKmProp = {
+                        ...matchedProp.metadata.staged_km_payload,
+                        property_id: matchedProp.id
+                    };
+                    if (dbKmProp.room_types) {
+                        kmRoomTypes = dbKmProp.room_types;
                     }
                 }
             }
@@ -3389,8 +3420,17 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                         publicKitchenFacilities: normalizedDraftFacs.publicKitchenFacilities,
                         publicParkingFacilities: normalizedDraftFacs.publicParkingFacilities,
                         publicBathroomFacilities: normalizedDraftFacs.publicBathroomFacilities,
-                        location: parsed.kmListingForm.location || dbKmProp?.location || dbPropertyRecord?.location || initialCoords,
-                        rules: parsed.kmListingForm.rules || dbKmProp?.rules || dbPropertyRecord?.rules || ['Tidak boleh membawa hewan peliharaan', 'Tamu dilarang menginap']
+                    location: parsed.kmListingForm.location || dbKmProp?.location || dbPropertyRecord?.location || initialCoords,
+                        rules: parsed.kmListingForm.rules || dbKmProp?.rules || dbPropertyRecord?.rules || ['Tidak boleh membawa hewan peliharaan', 'Tamu dilarang menginap'],
+                        additionalFeePrice: Number(parsed.kmListingForm.additionalFeePrice ?? dbKmProp?.additional_fee_price ?? dbPropertyRecord?.additional_fee_price ?? 0),
+                        additionalFeeName: parsed.kmListingForm.additionalFeeName ?? dbKmProp?.additional_fee_name ?? dbPropertyRecord?.additional_fee_name ?? '',
+                        additionalFeeStartsFrom: parsed.kmListingForm.additionalFeeStartsFrom ?? dbKmProp?.additional_fee_starts_from ?? dbPropertyRecord?.additional_fee_starts_from ?? 'month_1',
+                        videoUrls: Array.isArray(parsed.kmListingForm.videoUrls) ? parsed.kmListingForm.videoUrls : (dbKmProp?.video_urls || dbPropertyRecord?.video_urls || []),
+                        virtualTourUrl: parsed.kmListingForm.virtualTourUrl ?? dbKmProp?.virtual_tour_url ?? dbPropertyRecord?.virtual_tour_url ?? '',
+                        instagramUrl: parsed.kmListingForm.instagramUrl ?? dbKmProp?.instagram_url ?? dbPropertyRecord?.instagram_url ?? '',
+                        tiktokUrl: parsed.kmListingForm.tiktokUrl ?? dbKmProp?.tiktok_url ?? dbPropertyRecord?.tiktok_url ?? '',
+                        omnichannelContactName: parsed.kmListingForm.omnichannelContactName ?? dbKmProp?.omnichannel_contact_name ?? dbPropertyRecord?.omnichannel_contact_name ?? '',
+                        omnichannelContactPhone: parsed.kmListingForm.omnichannelContactPhone ?? dbKmProp?.omnichannel_contact_phone ?? dbPropertyRecord?.omnichannel_contact_phone ?? ''
                     };
                     setKmListingForm(mergedForm);
                     setKmStep(parsed.kmStep || 1);
@@ -3532,7 +3572,16 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                     })(),
                     publicBathroomFacilities: normalizedKmFacs.publicBathroomFacilities,
                     publicKitchenFacilities: normalizedKmFacs.publicKitchenFacilities,
-                    publicParkingFacilities: normalizedKmFacs.publicParkingFacilities
+                    publicParkingFacilities: normalizedKmFacs.publicParkingFacilities,
+                    additionalFeePrice: Number(dbKmProp.additional_fee_price ?? dbPropertyRecord?.additional_fee_price ?? 0),
+                    additionalFeeName: dbKmProp.additional_fee_name ?? dbPropertyRecord?.additional_fee_name ?? '',
+                    additionalFeeStartsFrom: dbKmProp.additional_fee_starts_from ?? dbPropertyRecord?.additional_fee_starts_from ?? 'month_1',
+                    videoUrls: dbKmProp.video_urls || dbPropertyRecord?.video_urls || [],
+                    virtualTourUrl: dbKmProp.virtual_tour_url ?? dbPropertyRecord?.virtual_tour_url ?? '',
+                    instagramUrl: dbKmProp.instagram_url ?? dbPropertyRecord?.instagram_url ?? '',
+                    tiktokUrl: dbKmProp.tiktok_url ?? dbPropertyRecord?.tiktok_url ?? '',
+                    omnichannelContactName: dbKmProp.omnichannel_contact_name ?? dbPropertyRecord?.omnichannel_contact_name ?? '',
+                    omnichannelContactPhone: dbKmProp.omnichannel_contact_phone ?? dbPropertyRecord?.omnichannel_contact_phone ?? ''
                 });
                 return;
             }
@@ -3693,7 +3742,16 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                         })(),
                         publicBathroomFacilities: normalizedKmFacs.publicBathroomFacilities,
                         publicKitchenFacilities: normalizedKmFacs.publicKitchenFacilities,
-                        publicParkingFacilities: normalizedKmFacs.publicParkingFacilities
+                        publicParkingFacilities: normalizedKmFacs.publicParkingFacilities,
+                        additionalFeePrice: Number(archivedKm.additional_fee_price ?? dbPropertyRecord.additional_fee_price ?? 0),
+                        additionalFeeName: archivedKm.additional_fee_name ?? dbPropertyRecord.additional_fee_name ?? '',
+                        additionalFeeStartsFrom: archivedKm.additional_fee_starts_from ?? dbPropertyRecord.additional_fee_starts_from ?? 'month_1',
+                        videoUrls: archivedKm.video_urls || dbPropertyRecord.video_urls || [],
+                        virtualTourUrl: archivedKm.virtual_tour_url ?? dbPropertyRecord.virtual_tour_url ?? '',
+                        instagramUrl: archivedKm.instagram_url ?? dbPropertyRecord.instagram_url ?? '',
+                        tiktokUrl: archivedKm.tiktok_url ?? dbPropertyRecord.tiktok_url ?? '',
+                        omnichannelContactName: archivedKm.omnichannel_contact_name ?? dbPropertyRecord.omnichannel_contact_name ?? '',
+                        omnichannelContactPhone: archivedKm.omnichannel_contact_phone ?? dbPropertyRecord.omnichannel_contact_phone ?? ''
                     });
                     return;
                 }
@@ -3788,7 +3846,16 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                     })(),
                     publicBathroomFacilities: normalizedPropFacs.publicBathroomFacilities,
                     publicKitchenFacilities: normalizedPropFacs.publicKitchenFacilities,
-                    publicParkingFacilities: normalizedPropFacs.publicParkingFacilities
+                    publicParkingFacilities: normalizedPropFacs.publicParkingFacilities,
+                    additionalFeePrice: Number(dbPropertyRecord.additional_fee_price ?? 0),
+                    additionalFeeName: dbPropertyRecord.additional_fee_name ?? '',
+                    additionalFeeStartsFrom: dbPropertyRecord.additional_fee_starts_from ?? 'month_1',
+                    videoUrls: dbPropertyRecord.video_urls || [],
+                    virtualTourUrl: dbPropertyRecord.virtual_tour_url ?? '',
+                    instagramUrl: dbPropertyRecord.instagram_url ?? '',
+                    tiktokUrl: dbPropertyRecord.tiktok_url ?? '',
+                    omnichannelContactName: dbPropertyRecord.omnichannel_contact_name ?? '',
+                    omnichannelContactPhone: dbPropertyRecord.omnichannel_contact_phone ?? ''
                 });
                 return;
             }
@@ -3821,7 +3888,16 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
             location: initialCoords,
             rules: ['Tidak boleh membawa hewan peliharaan', 'Tamu dilarang menginap'],
             image_urls: [],
-            campuses: []
+            campuses: [],
+            additionalFeePrice: 0,
+            additionalFeeName: '',
+            additionalFeeStartsFrom: 'month_1',
+            videoUrls: [],
+            virtualTourUrl: '',
+            instagramUrl: '',
+            tiktokUrl: '',
+            omnichannelContactName: '',
+            omnichannelContactPhone: ''
         });
     };
 
@@ -4152,39 +4228,46 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                 return { original: url, url: url, label: label };
             }).filter(Boolean);
 
-            // Find propertyId from transaction metadata if exists
-            let propertyIdToFetch = null;
+            // Ambil metadata transaksi & propertyId spesifik untuk membedakan UPGRADE vs PENDAFTARAN KOST BARU (NEW)
+            const uuidSavePat = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            let propertyIdToFetch: string | null = null;
+            let trxMetaSave: Record<string, any> = isEditingKostManager.transaction?.metadata || {};
+
             if (isEditingKostManager.transaction_id) {
                 const { data: trxData } = await supabase
                     .from('transactions')
                     .select('metadata')
                     .eq('id', isEditingKostManager.transaction_id)
                     .maybeSingle();
-                const rawSavePropId = trxData?.metadata?.propertyId;
-                const uuidSavePat = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-                if (rawSavePropId && uuidSavePat.test(rawSavePropId)) {
-                    propertyIdToFetch = rawSavePropId;
+                if (trxData?.metadata) {
+                    trxMetaSave = trxData.metadata;
                 }
             }
 
-            // Fetch existing property for this user to edit
-            let query = supabase.from('properties').select('*');
-            const uuidSavePat2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-            let canQuerySaveProperties = false;
-            if (propertyIdToFetch) {
-                query = query.eq('id', propertyIdToFetch);
-                canQuerySaveProperties = true;
-            } else if (validOwnerUid && uuidSavePat2.test(validOwnerUid)) {
-                query = query.eq('owner_uid', validOwnerUid);
-                canQuerySaveProperties = true;
+            const candidatePropId = trxMetaSave?.propertyId || (isEditingKostManager as any).property_id || isEditingKostManager.kost_id;
+            if (candidatePropId && uuidSavePat.test(String(candidatePropId))) {
+                propertyIdToFetch = String(candidatePropId);
             }
-            
-            const { data: existingProps } = canQuerySaveProperties
-                ? await query
-                : { data: null };
 
-            // Prioritize is_managed = true, otherwise take the first one found
-            const existingProp = existingProps?.find((p: any) => p.is_managed) || existingProps?.[0];
+            const reqNotesLowerSave = (isEditingKostManager.notes || '').toLowerCase();
+            const isExplicitNewKm = trxMetaSave?.onboardingMode === 'NEW' || reqNotesLowerSave.includes('[pendaftaran kost baru]');
+
+            // Fetch existing property HANYA jika ada propertyIdToFetch atau memang mode Upgrade non-NEW
+            let existingProps: any[] | null = null;
+            if (propertyIdToFetch) {
+                const { data } = await supabase.from('properties').select('*').eq('id', propertyIdToFetch);
+                existingProps = data;
+            } else if (!isExplicitNewKm && validOwnerUid && uuidSavePat.test(validOwnerUid)) {
+                const { data } = await supabase
+                    .from('properties')
+                    .select('*')
+                    .or(`owner_uid.eq.${validOwnerUid},mitra_id.eq.${validOwnerUid}`);
+                existingProps = data;
+            }
+
+            const existingProp = propertyIdToFetch
+                ? (existingProps?.find((p: any) => p.id === propertyIdToFetch) || null)
+                : (!isExplicitNewKm ? (existingProps?.find((p: any) => p.is_managed) || existingProps?.[0] || null) : null);
 
             const effectiveOwnerUid = resolveValidOwnerUid(
                 validOwnerUid,
@@ -4193,31 +4276,60 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                 existingProp?.owner_uid || existingProp?.mitra_id
             );
 
-            // Capture and preserve all original regular Mitra self-listing data (photos, room types, facilities, rules, description)
-            const existingSelfListingImages = existingProp?.metadata?.self_listing_images
-                || (existingProp && !existingProp.is_managed ? existingProp.image_urls : null)
-                || [];
-            const existingSelfListingRoomTypes = existingProp?.metadata?.self_listing_room_types
-                || (existingProp && !existingProp.is_managed ? existingProp.room_types : null)
-                || [];
-            const existingSelfListingFacilities = existingProp?.metadata?.self_listing_facilities
-                || (existingProp && !existingProp.is_managed ? existingProp.facilities : null)
-                || [];
-            const existingSelfListingRules = existingProp?.metadata?.self_listing_rules
-                || (existingProp && !existingProp.is_managed ? existingProp.rules : null)
-                || [];
-            const existingSelfListingDescription = existingProp?.metadata?.self_listing_description
-                || (existingProp && !existingProp.is_managed ? existingProp.description : null)
-                || '';
-            const existingSelfListingPhotosMeta = existingProp?.metadata?.self_listing_photos_meta
-                || (existingProp && !existingProp.is_managed ? existingProp.metadata?.photos_meta : null)
-                || [];
-            const existingSelfListingCategorizedPhotos = existingProp?.metadata?.self_listing_categorized_photos
-                || (existingProp && !existingProp.is_managed ? (existingProp.metadata?.categorized_photos || existingProp.categorized_photos) : null)
-                || {};
-            const existingSelfListingPhotoCategories = existingProp?.metadata?.self_listing_photo_categories
-                || (existingProp && !existingProp.is_managed ? (existingProp.metadata?.photo_categories || existingProp.photo_categories) : null)
-                || [];
+            const existingMeta = typeof existingProp?.metadata === 'string'
+                ? JSON.parse(existingProp.metadata)
+                : (existingProp?.metadata || {});
+
+            const isExistingBrandNewDraft = Boolean(
+                existingProp &&
+                !existingProp.is_managed &&
+                (existingMeta.km_onboarding_mode === 'NEW' || existingMeta.has_original_self_listing === false)
+            );
+            const hasPriorSelfListing = Boolean(
+                existingProp &&
+                !isExistingBrandNewDraft &&
+                (!existingProp.is_managed || existingMeta.has_original_self_listing || (Array.isArray(existingMeta.self_listing_images) && existingMeta.self_listing_images.length > 0))
+            );
+
+            // Capture snapshot LENGKAP versi Self-Listing pra-upgrade hanya jika berasal dari Kost Biasa
+            const pickArr = (snap: any, live: any) => (Array.isArray(snap) && snap.length > 0 ? snap : (Array.isArray(live) ? live : []));
+            const selfListingSnapshot: Record<string, any> = hasPriorSelfListing ? {
+                has_original_self_listing: true,
+                self_listing_title: existingMeta.self_listing_title || existingProp?.title || '',
+                self_listing_description: existingMeta.self_listing_description || existingProp?.description || '',
+                self_listing_price: existingMeta.self_listing_price ?? existingProp?.price ?? 0,
+                self_listing_type: existingMeta.self_listing_type || existingProp?.type || 'Campur',
+                self_listing_address: existingMeta.self_listing_address || existingProp?.address || '',
+                self_listing_city: existingMeta.self_listing_city || existingProp?.city || '',
+                self_listing_area: existingMeta.self_listing_area || existingProp?.area || '',
+                self_listing_province: existingMeta.self_listing_province || existingMeta.province || '',
+                self_listing_location: existingMeta.self_listing_location || existingProp?.location || null,
+                self_listing_campuses: pickArr(existingMeta.self_listing_campuses, existingProp?.campuses),
+                self_listing_public_facilities: pickArr(existingMeta.self_listing_public_facilities, existingProp?.public_facilities),
+                self_listing_additional_fee_price: existingMeta.self_listing_additional_fee_price ?? existingProp?.additional_fee_price ?? null,
+                self_listing_additional_fee_name: existingMeta.self_listing_additional_fee_name ?? existingProp?.additional_fee_name ?? null,
+                self_listing_additional_fee_starts_from: existingMeta.self_listing_additional_fee_starts_from ?? existingProp?.additional_fee_starts_from ?? null,
+                self_listing_omnichannel_contact_name: existingMeta.self_listing_omnichannel_contact_name ?? existingProp?.omnichannel_contact_name ?? '',
+                self_listing_omnichannel_contact_phone: existingMeta.self_listing_omnichannel_contact_phone ?? existingProp?.omnichannel_contact_phone ?? '',
+                self_listing_omnichannel_contact_type: existingMeta.self_listing_omnichannel_contact_type ?? existingProp?.omnichannel_contact_type ?? 'owner',
+                self_listing_total_rooms: existingMeta.self_listing_total_rooms ?? existingProp?.total_rooms ?? null,
+                self_listing_is_verified: existingMeta.self_listing_is_verified ?? existingProp?.is_verified ?? false,
+                self_listing_status: existingMeta.self_listing_status || (existingProp?.status === 'suspended' ? 'suspended' : 'published'),
+                self_listing_images: pickArr(existingMeta.self_listing_images, existingProp?.image_urls),
+                self_listing_room_types: pickArr(existingMeta.self_listing_room_types, existingProp?.room_types),
+                self_listing_facilities: pickArr(existingMeta.self_listing_facilities, existingProp?.facilities),
+                self_listing_rules: pickArr(existingMeta.self_listing_rules, existingProp?.rules),
+                self_listing_photos_meta: pickArr(existingMeta.self_listing_photos_meta, existingMeta.photos_meta),
+                self_listing_categorized_photos: (existingMeta.self_listing_categorized_photos && Object.keys(existingMeta.self_listing_categorized_photos).length > 0)
+                    ? existingMeta.self_listing_categorized_photos
+                    : (existingMeta.categorized_photos || existingProp?.categorized_photos || {}),
+                self_listing_photo_categories: pickArr(existingMeta.self_listing_photo_categories, existingMeta.photo_categories || existingProp?.photo_categories),
+                self_listing_video_urls: pickArr(existingMeta.self_listing_video_urls, existingProp?.video_urls),
+                self_listing_instagram_url: existingMeta.self_listing_instagram_url ?? existingProp?.instagram_url ?? '',
+                self_listing_tiktok_url: existingMeta.self_listing_tiktok_url ?? existingProp?.tiktok_url ?? ''
+            } : {
+                has_original_self_listing: false
+            };
 
             const allLandmarkCandidates = Array.isArray(kmListingForm.campuses) ? kmListingForm.campuses : [];
             const cleanTrueCampuses = allLandmarkCandidates.filter((item: any) => {
@@ -4232,7 +4344,33 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                 return !isCampus && !isInternal;
             });
 
-            const propertyPayload = {
+            const mergedFacilities = Array.from(new Set([
+                ...(kmListingForm.facilities || []),
+                ...(kmListingForm.publicParkingFacilities || []),
+                ...(kmListingForm.publicKitchenFacilities || []),
+                ...(kmListingForm.publicBathroomFacilities || [])
+            ]));
+            const finalImageList = roomPhotosList.length > 0 ? [...roomPhotosList, ...publicPhotosList] : publicPhotosList;
+            const resolvedTotalRooms = Number(kmListingForm.totalRooms || normalizedRoomTypesPayload.length || 1);
+            const kmSurveyMetaBlock: Record<string, any> = {
+                province: kmListingForm.province || '',
+                publicParkingFacilities: kmListingForm.publicParkingFacilities || ['Parkir Motor'],
+                publicKitchenFacilities: kmListingForm.publicKitchenFacilities || [],
+                publicBathroomFacilities: kmListingForm.publicBathroomFacilities || [],
+                addressNotes: kmListingForm.addressNotes || '',
+                totalRooms: resolvedTotalRooms,
+                signature_data: signatureData || null,
+                agreed_to_terms: agreedToTerms,
+                omnichannelContactName: kmListingForm.omnichannelContactName || '',
+                omnichannelContactPhone: kmListingForm.omnichannelContactPhone || '',
+                km_onboarding_mode: hasPriorSelfListing ? 'UPGRADE' : 'NEW',
+                km_package_duration_months: Number(trxMetaSave?.duration_months || existingMeta.km_package_duration_months || 1),
+                km_package_name: trxMetaSave?.item || existingMeta.km_package_name || null,
+                km_onboarding_stage: 'pending_approval',
+                kostmanager_survey_completed_at: new Date().toISOString()
+            };
+
+            const stagedKmPayload: Record<string, any> = {
                 title: kmListingForm.title,
                 description: kmListingForm.description,
                 address: kmListingForm.address,
@@ -4241,71 +4379,105 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                 type: kmListingForm.type,
                 price: finalPrice,
                 owner_uid: effectiveOwnerUid,
-                mitra_id: effectiveOwnerUid, // Add valid mitra_id for not-null DB constraint
+                mitra_id: effectiveOwnerUid,
                 room_types: normalizedRoomTypesPayload,
-                status: 'published',
-                is_managed: true,
-                facilities: Array.from(new Set([
-                    ...(kmListingForm.facilities || []),
-                    ...(kmListingForm.publicParkingFacilities || []),
-                    ...(kmListingForm.publicKitchenFacilities || []),
-                    ...(kmListingForm.publicBathroomFacilities || [])
-                ])),
+                total_rooms: resolvedTotalRooms,
+                facilities: mergedFacilities,
                 location: kmListingForm.location,
                 rules: kmListingForm.rules,
-                image_urls: roomPhotosList.length > 0 ? [...roomPhotosList, ...publicPhotosList] : publicPhotosList,
+                image_urls: finalImageList,
                 campuses: cleanTrueCampuses,
                 public_facilities: cleanTruePublic,
+                video_urls: Array.isArray(kmListingForm.videoUrls) ? kmListingForm.videoUrls : [],
+                virtual_tour_url: kmListingForm.virtualTourUrl || null,
+                instagram_url: kmListingForm.instagramUrl || null,
+                tiktok_url: kmListingForm.tiktokUrl || null,
+                additional_fee_price: Number(kmListingForm.additionalFeePrice || 0) > 0 ? Number(kmListingForm.additionalFeePrice) : null,
+                additional_fee_name: kmListingForm.additionalFeeName || null,
+                additional_fee_starts_from: Number(kmListingForm.additionalFeePrice || 0) > 0 ? (kmListingForm.additionalFeeStartsFrom || 'month_1') : null,
+                omnichannel_contact_name: kmListingForm.omnichannelContactName || null,
+                omnichannel_contact_phone: kmListingForm.omnichannelContactPhone || null,
+                omnichannel_contact_type: (kmListingForm.omnichannelContactName || kmListingForm.omnichannelContactPhone) ? 'caretaker' : 'owner',
+                metadata: kmSurveyMetaBlock
+            };
+
+            const propertyPayload = {
+                ...stagedKmPayload,
+                // KEAMANAN STAGING: Properti baru hasil survey ditahan di 'draft' (non-managed) hingga Super Admin klik ACC
+                status: existingProp?.is_managed ? 'published' : 'draft',
+                is_managed: Boolean(existingProp?.is_managed),
+                is_verified: Boolean(existingProp?.is_verified),
                 metadata: {
-                    ...(existingProp?.metadata || {}),
-                    province: kmListingForm.province || '',
-                    publicParkingFacilities: kmListingForm.publicParkingFacilities || ['Parkir Motor'],
-                    publicKitchenFacilities: kmListingForm.publicKitchenFacilities || [],
-                    publicBathroomFacilities: kmListingForm.publicBathroomFacilities || [],
-                    addressNotes: kmListingForm.addressNotes || '',
-                    signature_data: signatureData || null,
-                    agreed_to_terms: agreedToTerms,
-                    // ISOLATED SELF-LISTING BACKUP (preserved when KostManager subscription is cancelled/downgraded):
-                    self_listing_images: existingSelfListingImages.length > 0 ? existingSelfListingImages : (existingProp?.image_urls || []),
-                    self_listing_room_types: existingSelfListingRoomTypes.length > 0 ? existingSelfListingRoomTypes : (existingProp?.room_types || []),
-                    self_listing_facilities: existingSelfListingFacilities.length > 0 ? existingSelfListingFacilities : (existingProp?.facilities || []),
-                    self_listing_rules: existingSelfListingRules.length > 0 ? existingSelfListingRules : (existingProp?.rules || []),
-                    self_listing_description: existingSelfListingDescription || existingProp?.description || '',
-                    self_listing_photos_meta: existingSelfListingPhotosMeta.length > 0 ? existingSelfListingPhotosMeta : (existingProp?.metadata?.photos_meta || []),
-                    self_listing_categorized_photos: Object.keys(existingSelfListingCategorizedPhotos).length > 0 ? existingSelfListingCategorizedPhotos : (existingProp?.metadata?.categorized_photos || {}),
-                    self_listing_photo_categories: existingSelfListingPhotoCategories.length > 0 ? existingSelfListingPhotoCategories : (existingProp?.metadata?.photo_categories || []),
-                    kostmanager_survey_completed_at: new Date().toISOString()
+                    ...existingMeta,
+                    ...kmSurveyMetaBlock,
+                    ...selfListingSnapshot,
+                    staged_km_payload: stagedKmPayload
                 }
             };
 
             let savedProperty = null;
-            if (existingProp) {
+            if (existingProp && existingProp.is_managed) {
+                // Sudah aktif KostManager (mis. edit/revisi admin) -> perbarui properti KM aktif
+                const { data, error } = await supabase.from('properties').update(propertyPayload).eq('id', existingProp.id).select().maybeSingle();
+                if (error) throw error;
+                savedProperty = data;
+            } else if (existingProp && hasPriorSelfListing) {
+                // Upgrade Self-Listing -> Simpan snapshot awal + staging survei di metadata agar listing Biasa lama tetap aman hingga Admin ACC
+                const stagingOnlyMeta = {
+                    ...existingMeta,
+                    ...selfListingSnapshot,
+                    km_onboarding_mode: 'UPGRADE',
+                    km_onboarding_stage: 'pending_approval',
+                    km_package_duration_months: kmSurveyMetaBlock.km_package_duration_months,
+                    km_package_name: kmSurveyMetaBlock.km_package_name,
+                    signature_data: signatureData || existingMeta.signature_data || null,
+                    agreed_to_terms: agreedToTerms,
+                    kostmanager_survey_completed_at: kmSurveyMetaBlock.kostmanager_survey_completed_at,
+                    staged_km_payload: stagedKmPayload
+                };
+                const { data, error } = await supabase
+                    .from('properties')
+                    .update({
+                        metadata: stagingOnlyMeta,
+                        updated_at: new Date().toISOString()
+                    })
+                    .eq('id', existingProp.id)
+                    .select()
+                    .maybeSingle();
+                if (error) throw error;
+                savedProperty = data;
+            } else if (existingProp) {
+                // Draft kost KM baru yang direvisi sebelum ACC
                 const { data, error } = await supabase.from('properties').update(propertyPayload).eq('id', existingProp.id).select().maybeSingle();
                 if (error) throw error;
                 savedProperty = data;
             } else {
+                // Pendaftaran kost baru manual ke KostManager -> insert baris baru sebagai draft staging
                 const { data, error } = await supabase.from('properties').insert([propertyPayload]).select().maybeSingle();
                 if (error) throw error;
                 savedProperty = data;
             }
 
-            // Save to dedicated mitra_kostmanager table for mitra kost manager listings
+            // Save to dedicated mitra_kostmanager table (pending_approval sebelum Admin ACC)
             if (savedProperty) {
                 const kmPropertyPayload = {
                     property_id: savedProperty.id,
                     owner_uid: effectiveOwnerUid,
-                    title: propertyPayload.title,
-                    description: propertyPayload.description,
-                    price: propertyPayload.price,
-                    facilities: propertyPayload.facilities,
-                    address: propertyPayload.address,
-                    city: propertyPayload.city,
-                    area: propertyPayload.area,
-                    location: propertyPayload.location,
-                    rules: propertyPayload.rules,
-                    campuses: propertyPayload.campuses,
-                    image_urls: propertyPayload.image_urls,
-                    room_types: propertyPayload.room_types
+                    title: stagedKmPayload.title,
+                    description: stagedKmPayload.description,
+                    price: stagedKmPayload.price,
+                    facilities: stagedKmPayload.facilities,
+                    address: stagedKmPayload.address,
+                    city: stagedKmPayload.city,
+                    area: stagedKmPayload.area,
+                    location: stagedKmPayload.location,
+                    rules: stagedKmPayload.rules,
+                    campuses: stagedKmPayload.campuses,
+                    image_urls: stagedKmPayload.image_urls,
+                    room_types: stagedKmPayload.room_types,
+                    total_rooms: resolvedTotalRooms,
+                    type: stagedKmPayload.type,
+                    status: existingProp?.is_managed ? 'active' : 'pending_approval'
                 };
 
                 const { data: existingKmProp } = await supabase
@@ -9540,6 +9712,12 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                     </div>
                                                 </div>
                                             </section>
+
+                                            <KmExtraFieldsSection
+                                                form={kmListingForm}
+                                                onChange={setKmListingForm}
+                                                showCaretaker={true}
+                                            />
                                         </div>
                                 )})()}
 

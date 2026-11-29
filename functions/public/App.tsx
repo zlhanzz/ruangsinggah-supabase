@@ -43,6 +43,21 @@ const PageLoader = () => (
 );
 
 
+const ensureMitraProfileRecord = async (userId: string, referredBy?: string) => {
+  try {
+    const payload: Record<string, any> = {
+      user_id: userId,
+      updated_at: new Date().toISOString()
+    };
+    if (referredBy && referredBy.trim()) {
+      payload.referred_by = referredBy.trim().toUpperCase();
+    }
+    await supabase.from('mitra').upsert(payload, { onConflict: 'user_id' });
+  } catch (err) {
+    console.warn('[ensureMitraProfileRecord] Non-fatal upsert warning:', err);
+  }
+};
+
 // Deteksi redirect dari magic link upgrade role (dibaca dinamis agar akurat pasca loading)
 const getIsUpgradeConfirmation = () => window.location.search.includes('upgrade_to_owner=true');
 const getIsSignupConfirmation = () => {
@@ -85,6 +100,7 @@ if (getIsUpgradeConfirmation()) {
         if (updateErr) {
           console.error('[Pre-Mount Upgrade] DB Update error:', updateErr.message);
         } else {
+          await ensureMitraProfileRecord(session.user.id);
           console.log('[Pre-Mount Upgrade] DB Update success. User role is now OWNER.');
         }
         
@@ -106,6 +122,7 @@ if (getIsUpgradeConfirmation()) {
             
             console.log('[Pre-Mount Upgrade Listener] User signed in, updating role to owner in DB...');
             await supabase.from('users').update({ role: 'owner' }).eq('id', newSession.user.id);
+            await ensureMitraProfileRecord(newSession.user.id);
             await supabase.auth.signOut();
             
             localStorage.removeItem('upgrade_in_progress');
@@ -282,8 +299,53 @@ const App: React.FC = () => {
         else if (normalizedRole === 'survey_agent') role = 'survey_agent';
         else role = 'user';
 
-        // --- AKURASI PORTAL LOGIN PER ROLE (GERBANG SAKRAL DUA ARAH) ---
-        const portalView = localStorage.getItem('portal_view') || (role === 'owner' ? 'owner' : 'user');
+        // --- AKURASI PORTAL LOGIN PER ROLE (GERBANG SAKRAL DUA ARAH & GOOGLE OAUTH OWNER) ---
+        const urlParams = new URLSearchParams(window.location.search);
+        const oauthPortalParam = urlParams.get('oauth_portal');
+        const oauthPendingRole = localStorage.getItem('oauth_pending_role');
+        const oauthPendingMode = localStorage.getItem('oauth_pending_mode');
+        const oauthPendingReferral = localStorage.getItem('oauth_pending_referral') || '';
+
+        const clearOAuthIntent = () => {
+          localStorage.removeItem('oauth_pending_role');
+          localStorage.removeItem('oauth_pending_mode');
+          localStorage.removeItem('oauth_pending_referral');
+          if (oauthPortalParam) {
+            urlParams.delete('oauth_portal');
+            const nextSearch = urlParams.toString();
+            window.history.replaceState({}, document.title, `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`);
+          }
+        };
+
+        const portalView = oauthPortalParam || oauthPendingRole || localStorage.getItem('portal_view') || (role === 'owner' ? 'owner' : 'user');
+        const createdMs = supabaseUser.created_at ? new Date(supabaseUser.created_at).getTime() : 0;
+        const lastSignInMs = supabaseUser.last_sign_in_at ? new Date(supabaseUser.last_sign_in_at).getTime() : 0;
+        const isFreshOAuthSignup = !userRes.data || (createdMs > 0 && lastSignInMs > 0 && Math.abs(lastSignInMs - createdMs) < 5 * 60 * 1000 && (profile.verification_status || 'unverified') === 'unverified');
+        const isExplicitOwnerOAuthRegister = (oauthPortalParam === 'owner' || oauthPendingRole === 'owner') && oauthPendingMode === 'REGISTER' && !profile.is_admin;
+
+        // Provisioning otomatis pendaftar baru Google OAuth via gerbang Pemilik Kost
+        if (portalView === 'owner' && role === 'user' && (oauthPortalParam === 'owner' || oauthPendingRole === 'owner') && (isFreshOAuthSignup || isExplicitOwnerOAuthRegister)) {
+          const displayName = profile.name || supabaseUser.user_metadata?.full_name || supabaseUser.user_metadata?.name || (supabaseUser.email ? supabaseUser.email.split('@')[0] : 'Pemilik Kost');
+          await supabase.from('users').upsert({
+            id: supabaseUser.id,
+            email: supabaseUser.email,
+            full_name: displayName,
+            name: displayName,
+            role: 'owner',
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'id' });
+          await ensureMitraProfileRecord(supabaseUser.id, oauthPendingReferral);
+          role = 'owner';
+          localStorage.setItem('portal_view', 'owner');
+          clearOAuthIntent();
+        } else {
+          clearOAuthIntent();
+        }
+
+        // Pastikan setiap owner/mitra selalu memiliki baris pada tabel public.mitra
+        if (role === 'owner' && !mitraRes?.data) {
+          ensureMitraProfileRecord(supabaseUser.id, oauthPendingReferral || undefined);
+        }
         
         // 1. Gerbang Pemilik Kost (portalView === 'owner'): Hanya untuk role 'owner' atau 'admin'
         if (portalView === 'owner' && role !== 'owner' && role !== 'admin') {
@@ -385,8 +447,9 @@ const App: React.FC = () => {
 
       // Intercept verification redirect (signup)
       if (event === 'SIGNED_IN' && getIsSignupConfirmation()) {
+        const verifiedRole = new URLSearchParams(window.location.search).get('role') || localStorage.getItem('portal_view') || 'user';
         await supabase.auth.signOut();
-        navigate('/login?verified=true', { replace: true });
+        navigate(`/login?verified=true&role=${encodeURIComponent(verifiedRole)}`, { replace: true });
         return;
       }
 

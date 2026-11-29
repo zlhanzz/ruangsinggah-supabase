@@ -2,6 +2,34 @@
 
 ## Fitur Selesai (Completed Features)
 
+### 502. Audit & Penyempurnaan End-to-End Siklus Hidup Pemilik Kost & Properti (`Auth/Google OAuth + KYC`, `Self-Listing`, `KostManager Manual Baru vs Upgrade`, `Agen Survey <-> Admin Staging/Revisi`, `Downgrade Engine Isolasi IP`, & `Booking/Chat Continuity`) (`Login.tsx`, `App.tsx`, `MitraProfile.tsx`, `MitraDashboard.tsx`, `KostFormMitra.tsx`, `KostManagerLanding.tsx`, `KmExtraFieldsSection.tsx`, `AgentDashboard.tsx`, `KostManagerManagement.tsx`, `KostManagerPropertyFormModal.tsx`, `adminService.ts`, `userService.ts`, `MyKost.tsx`, `chatService.ts`, `functions/src/index.ts`, `MIGRATION_KM_LIFECYCLE_DDL.sql`) (November 2026)
+- **Permintaan & Tujuan**:
+  - Mengaudit dan menutup seluruh celah fungsional, data, keamanan, paritas form, isolasi hak cipta aset survei (IP), dan kesinambungan booking/perpanjangan/chat lintas 6 aktor (*Pemilik Kost/Mitra, Agen Survey, Super Admin, Dashboard KostManager, User/Penyewa, dan Auth/KYC*) sepanjang siklus registrasi mitra hingga transisi `Biasa <-> KostManager -> Biasa`.
+- **Perbaikan Kritis yang Diimplementasikan**:
+  1. **Google OAuth Pemilik Kost, Auto-Provisioning `mitra`, & Keamanan KYC (`Login.tsx`, `App.tsx`, `MitraProfile.tsx`)**:
+     - Memperbaiki kegagalan `role_mismatch` saat pendaftar baru Pemilik Kost login pertama kali via Google OAuth (`oauth_portal=owner` + `ensureMitraProfileRecord` di `App.tsx`).
+     - Menutup celah *client-side auto-verify* KYC di `MitraProfile.tsx`: setiap pengajuan KTP wajib masuk status `pending` ke antrean tinjauan Super Admin (`MitraManagement.tsx`), serta mengganti `.update()` ke `.upsert()` pada tabel `mitra`.
+  2. **Pemisahan Multi-Kost (`NEW` vs `UPGRADE`), Staging Survei Pra-ACC & Guard Admin (`KostManagerLanding.tsx`, `MitraDashboard.tsx`, `AgentDashboard.tsx`, `KostManagerManagement.tsx`, `KostManagerPropertyFormModal.tsx`)**:
+     - Menutup bug kritis *multi-property overwrite* saat mitra yang sudah memiliki Kost A (Biasa) mendaftarkan Kost B berbeda secara manual ke KostManager (`onboardingMode: 'NEW'` tidak lagi melakukan fallback `existingProps[0]`).
+     - Menghapus aktivasi prematur `mitra.subscription_status = 'kostmanager'` di `syncKostManagerRequest` sebelum ACC Admin.
+     - Menerapkan *staging* hasil survey agen (`properties.status = 'draft'` untuk KM baru, `metadata.staged_km_payload` + `mitra_kostmanager.status = 'pending_approval'` untuk upgrade) sehingga properti tidak tampil/tertimpa di publik sebelum Super Admin ACC; mengaktifkan `is_verified = true`, `mitra_kostmanager.status = 'active'`, serta `subscription_starts_at` / `subscription_expires_at` saat ACC; dan menahan publikasi saat Admin meminta revisi.
+     - Melindungi `properties.metadata` di `KostManagerPropertyFormModal.tsx` agar edit Admin tidak lagi menghapus snapshot cadangan `self_listing_*`.
+  3. **Paritas Input Uploader & Kelengkapan Self-Listing (`KmExtraFieldsSection.tsx`, `KostFormMitra.tsx`)**:
+     - Membuat komponen bersama `KmExtraFieldsSection.tsx` (100% `lucide-react` bebas FOUT) untuk menyamakan input **Biaya Tambahan Bulanan**, **Video Tour / Virtual Tour 360 / IG / TikTok**, dan **Kontak PIC / Penjaga Lapangan** pada form Agen Survey dan Admin KM.
+     - Membersihkan flag `revision_notes` dan `km_requires_self_setup` saat Mitra mengirim ulang atau melengkapi kost di `KostFormMitra.tsx`.
+  4. **Engine Deaktivasi / Non-Renewal KM Ketat (Skenario A vs B) & Auto-Expiry Cron (`adminService.ts`, `userService.ts`, `functions/src/index.ts`, `MIGRATION_KM_LIFECYCLE_DDL.sql`)**:
+     - **Skenario A (Kost Baru KM berhenti memperpanjang)**: Menarik 100% seluruh foto, unit kamar, fasilitas, peraturan, deskripsi, dan media eksklusif Agen Survey, mengembalikan status listing ke `'draft'` (`km_requires_self_setup = true`) hingga Mitra melengkapi versinya sendiri (arsip KM tetap terisolasi di `archived_kostmanager_data` dan terblokir di `userService.ts`).
+     - **Skenario B (Kost hasil Upgrade Self-Listing berhenti memperpanjang)**: Memulihkan 100% seluruh setting pra-upgrade Mitra (`title`, `price`, `type`, `address`, `images`, `room_types`, `facilities` tanpa kebocoran sub-fasilitas KM, `rules`, `description`, `additional_fee_*`, `video_urls`).
+     - Menambahkan `autoExpireKostManagerCore`, `scheduledAutoExpireKostManager` (cron tiap 60 menit dengan pengingat H-3 dan *grace period* 3 hari), dan `triggerAutoExpireKostManager` pada `functions/src/index.ts`, plus skrip migrasi `MIGRATION_KM_LIFECYCLE_DDL.sql`.
+  5. **Kesinambungan Booking, Perpanjangan & Chat Lintas Transisi (`MyKost.tsx`, `chatService.ts`, `functions/src/index.ts`, `adminService.ts`)**:
+     - Menjadikan status live `properties.is_managed` sebagai *Single Source of Truth* pada `MyKost.tsx` dan `chatService.ts` agar pasca-downgrade (`KM -> Biasa`) chat, label, dan perpanjangan penghuni eksisting langsung terarah ke Mitra pemilik baru (bukan `SYSTEM_ADMIN_ID`).
+     - Menambahkan *cross-schema room fallback* (kategori <-> unit fisik) pada webhook `SYNC_RESIDENT`, cron `autoExpireTenanciesCore`, dan `adjustPropertyRoomInventory`.
+- **Verifikasi**:
+  - Vite Production Build (`npm.cmd --prefix functions/public run build`): Lulus (`✓ 2514 modules transformed.`, `✓ built in 38.20s`, 0 error).
+  - Cloud Functions TypeScript Build (`npm.cmd --prefix functions run build`): Lulus (`tsc`, 0 error).
+  - Simulasi & Assertion Suite (`verify_onboarding_lifecycle.mjs`): **8/8 skenario lulus 100%**.
+  - Audit FOUT Ikon: **0 penggunaan `material-symbols`/`material-icons`** di seluruh file terubah/baru.
+
 ### 501. Upgrade End-to-End UI/UX, Informasi Interaktif & Konsistensi Logika (Chatting → Booking → Payment → Sewa Berjalan → Perpanjangan → Checkout) Berbasis Standar Industri (`KostDetail.tsx`, `Chat.tsx`, `ChatWindow.tsx`, `BookingModal.tsx`, `PaymentGateway.tsx`, `OrderPaymentStatus.tsx`, `MyKost.tsx`, `MitraDashboard.tsx`, `MitraTenantManagement.tsx`, `ActiveTenantsManagement.tsx`, `RentTransactionManagement.tsx`, `KostManagerPortal.tsx`, `ExtensionTransactionManagement.tsx`) (November 2026)
 - **Permintaan & Tujuan**:
   - Melakukan audit UI/UX, aksi fungsional, informasi interaktif, dan konsistensi logika lintas User, Mitra, KostManager, dan Super Admin dari awal chat hingga sewa berakhir/checkout dengan standar industri proptech.

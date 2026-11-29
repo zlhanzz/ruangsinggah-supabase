@@ -2403,15 +2403,32 @@ export async function syncResidentStatus(trxId: string, options: { overrideMasaS
         if (propRow && Array.isArray(propRow.room_types)) {
           let roomMatched = false;
           const isManaged = Boolean(propRow.is_managed);
-          const updatedRoomTypes = propRow.room_types.map((rm: any) => {
+          const fallbackCategoryName = (metadata.roomType || metadata.variantName || resident?.room_type || '').trim();
+          const hasExactUnitMatch = propRow.room_types.some((rm: any) => {
             const curRoomNum = (rm.name || rm.roomNumber || '').trim();
+            const curNorm = curRoomNum.replace(/^kamar\s*/i, '').toLowerCase();
+            const tgtNorm = targetRoomName.replace(/^kamar\s*/i, '').toLowerCase();
+            return curRoomNum.toLowerCase() === targetRoomName.toLowerCase() || (curNorm && tgtNorm && curNorm === tgtNorm);
+          });
+
+          const updatedRoomTypes = propRow.room_types.map((rm: any) => {
+            if (roomMatched) return rm;
+            const curRoomNum = (rm.name || rm.roomNumber || '').trim();
+            const curTypeName = (rm.type || rm.roomTypeName || rm.name || '').trim();
             const curRoomNumNorm = curRoomNum.replace(/^kamar\s*/i, '').toLowerCase();
             const targetRoomNumNorm = targetRoomName.replace(/^kamar\s*/i, '').toLowerCase();
 
-            const isMatch = (
+            const exactMatch = (
               curRoomNum.toLowerCase() === targetRoomName.toLowerCase() ||
               (curRoomNumNorm && targetRoomNumNorm && curRoomNumNorm === targetRoomNumNorm)
             );
+            // Cross-schema fallback saat properti berubah status (Biasa <-> KM)
+            const crossSchemaMatch = !hasExactUnitMatch && (
+              isManaged
+                ? (fallbackCategoryName && curTypeName.toLowerCase() === fallbackCategoryName.toLowerCase() && (rm.isAvailable !== false && (rm.status || '').toLowerCase() !== 'terisi'))
+                : (fallbackCategoryName && curTypeName.toLowerCase() === fallbackCategoryName.toLowerCase())
+            );
+            const isMatch = exactMatch || crossSchemaMatch;
 
             if (isMatch) {
               if (isManaged) {
@@ -3832,16 +3849,32 @@ export async function autoExpireTenanciesCore() {
       if (!updErr) {
         checkedOutIds.push(r.id);
 
-        // Lepas kamar di properties.room_types & mitra_kostmanager
+        // Lepas kamar di properties.room_types & mitra_kostmanager (mendukung lintasan skema Biasa <-> KM)
         const targetRoom = (meta.roomNumber || meta.variantName || meta.roomName || r.room_type || '').trim();
-        if (propRow && Array.isArray(propRow.room_types) && targetRoom && targetRoom !== '-') {
+        const fallbackCategory = (meta.roomType || meta.variantName || r.room_type || '').trim();
+        const tenantNameLower = (meta.tenantName || meta.userName || '').trim().toLowerCase();
+        if (propRow && Array.isArray(propRow.room_types) && (targetRoom || fallbackCategory) && targetRoom !== '-') {
           let roomMatched = false;
-          const updatedRooms = propRow.room_types.map((rm: any) => {
+          const hasExactUnit = propRow.room_types.some((rm: any) => {
             const curNum = (rm.name || rm.roomNumber || '').trim();
             const curNorm = curNum.replace(/^kamar\s*/i, '').toLowerCase();
             const tgtNorm = targetRoom.replace(/^kamar\s*/i, '').toLowerCase();
-            const matched = curNum.toLowerCase() === targetRoom.toLowerCase() || (curNorm && tgtNorm && curNorm === tgtNorm);
-            if (!matched) return rm;
+            return curNum.toLowerCase() === targetRoom.toLowerCase() || (curNorm && tgtNorm && curNorm === tgtNorm);
+          });
+
+          const updatedRooms = propRow.room_types.map((rm: any) => {
+            if (roomMatched) return rm;
+            const curNum = (rm.name || rm.roomNumber || '').trim();
+            const curType = (rm.type || rm.roomTypeName || rm.name || '').trim();
+            const curNorm = curNum.replace(/^kamar\s*/i, '').toLowerCase();
+            const tgtNorm = targetRoom.replace(/^kamar\s*/i, '').toLowerCase();
+            const exactMatched = curNum.toLowerCase() === targetRoom.toLowerCase() || (curNorm && tgtNorm && curNorm === tgtNorm);
+            const crossMatched = !hasExactUnit && (
+              isManaged
+                ? ((tenantNameLower && (rm.residentName || '').trim().toLowerCase() === tenantNameLower) || (fallbackCategory && curType.toLowerCase() === fallbackCategory.toLowerCase() && (rm.isAvailable === false || (rm.status || '').toLowerCase() === 'terisi')))
+                : (fallbackCategory && curType.toLowerCase() === fallbackCategory.toLowerCase())
+            );
+            if (!exactMatched && !crossMatched) return rm;
 
             roomMatched = true;
             if (isManaged) {
@@ -3954,6 +3987,275 @@ export const triggerAutoExpireTenancies = functions.https.onRequest({ cors: true
     });
   } catch (err: any) {
     console.error('triggerAutoExpireTenancies error:', err);
+    res.status(500).send({
+      success: false,
+      error: err.message
+    });
+  }
+});
+
+/**
+ * autoExpireKostManagerCore: Memeriksa masa aktif langganan KostManager per properti.
+ * - Mengirim notifikasi pengingat H-3 / saat jatuh tempo.
+ * - Setelah melewati grace period 3 hari dari `subscription_expires_at`, otomatis menonaktifkan status KostManager:
+ *   - Skenario A (Kost baru KM): Reset menjadi 'draft' dengan aset Agen ditarik 100%.
+ *   - Skenario B (Kost hasil upgrade Self-Listing): Kembalikan seluruh konten pra-upgrade asli Mitra.
+ */
+export async function autoExpireKostManagerCore() {
+  const supabase = getSupabase();
+  if (!supabase) {
+    throw new Error('Supabase client is not initialized.');
+  }
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const todayWibStr = new Date(now.getTime() + 7 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const GRACE_DAYS = 3;
+
+  const { data: managedProps, error: propErr } = await supabase
+    .from('properties')
+    .select('*')
+    .eq('is_managed', true);
+
+  if (propErr) throw propErr;
+
+  const { data: activeKmReqs } = await supabase
+    .from('kostmanager_requests')
+    .select('*')
+    .eq('status', 'ACTIVE');
+
+  const reqByPropId = new Map<string, any>();
+  (activeKmReqs || []).forEach((r: any) => {
+    if (r.property_id) reqByPropId.set(r.property_id, r);
+  });
+
+  const downgradedIds: string[] = [];
+  const remindedIds: string[] = [];
+
+  for (const prop of (managedProps || [])) {
+    const meta = typeof prop.metadata === 'string' ? JSON.parse(prop.metadata) : (prop.metadata || {});
+    const linkedReq = reqByPropId.get(prop.id);
+    const expiryIso = linkedReq?.subscription_expires_at || meta.km_subscription_expires_at;
+    if (!expiryIso) continue;
+
+    const expiryDate = new Date(expiryIso);
+    if (isNaN(expiryDate.getTime())) continue;
+
+    const diffDays = Math.ceil((expiryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    const graceDeadline = new Date(expiryDate.getTime() + GRACE_DAYS * 24 * 60 * 60 * 1000);
+
+    // 1. Pengingat H-3 s.d. H+3 sebelum auto-downgrade
+    if (now <= graceDeadline && diffDays <= 3 && meta.km_expiry_reminded_date !== todayWibStr) {
+      await supabase
+        .from('properties')
+        .update({
+          metadata: { ...meta, km_expiry_reminded_date: todayWibStr },
+          updated_at: nowIso
+        })
+        .eq('id', prop.id);
+      remindedIds.push(prop.id);
+
+      if (prop.owner_uid) {
+        const expLabel = expiryDate.toISOString().split('T')[0];
+        await supabase.from('notifications').insert([{
+          user_id: prop.owner_uid,
+          title: diffDays >= 0 ? 'Masa Langganan KostManager Akan Berakhir' : 'Masa Tenggang KostManager — Segera Perpanjang',
+          message: `Layanan Auto-Pilot KostManager untuk "${prop.title}" berakhir pada ${expLabel}. Perpanjang sebelum ${graceDeadline.toISOString().split('T')[0]} agar pengelolaan dan aset foto surveyor tetap aktif.`,
+          type: 'warning',
+          action_url: '/kostmanager',
+          is_read: false,
+          created_at: nowIso
+        }]);
+      }
+      continue;
+    }
+
+    // 2. Lewat Grace Period -> Auto Downgrade dengan isolasi IP ketat
+    if (now > graceDeadline) {
+      const hasSnapImages = Array.isArray(meta.self_listing_images) && meta.self_listing_images.length > 0;
+      const hasSnapRooms = Array.isArray(meta.self_listing_room_types) && meta.self_listing_room_types.length > 0;
+      const hasOriginalSelfListing =
+        meta.has_original_self_listing === true ||
+        (meta.has_original_self_listing !== false && meta.km_onboarding_mode !== 'NEW' && (hasSnapImages || hasSnapRooms));
+
+      const archivedKostManagerData = {
+        title: prop.title || '',
+        room_types: Array.isArray(prop.room_types) ? prop.room_types : [],
+        image_urls: Array.isArray(prop.image_urls) ? prop.image_urls : [],
+        facilities: Array.isArray(prop.facilities) ? prop.facilities : [],
+        rules: Array.isArray(prop.rules) ? prop.rules : [],
+        description: prop.description || '',
+        price: prop.price || 0,
+        location: prop.location || null,
+        campuses: prop.campuses || [],
+        public_facilities: prop.public_facilities || [],
+        total_rooms: prop.total_rooms || meta.totalRooms || 0,
+        video_urls: prop.video_urls || [],
+        virtual_tour_url: prop.virtual_tour_url || null,
+        instagram_url: prop.instagram_url || null,
+        tiktok_url: prop.tiktok_url || null,
+        archived_at: nowIso
+      };
+
+      const cleanMeta: Record<string, any> = {
+        ...meta,
+        archived_kostmanager_data: archivedKostManagerData,
+        km_deactivated_at: nowIso,
+        km_auto_downgraded_at: nowIso
+      };
+      [
+        'publicParkingFacilities', 'publicKitchenFacilities', 'publicBathroomFacilities',
+        'addressNotes', 'signature_data', 'agreed_to_terms', 'kostmanager_survey_completed_at',
+        'managed_at', 'staged_km_payload', 'km_onboarding_stage',
+        'km_subscription_starts_at', 'km_subscription_expires_at',
+        'km_package_duration_months', 'km_package_name'
+      ].forEach((k) => delete cleanMeta[k]);
+
+      let propPatch: Record<string, any>;
+      if (hasOriginalSelfListing) {
+        const restoredImgs = Array.isArray(meta.self_listing_images) ? meta.self_listing_images : [];
+        const restoredRooms = Array.isArray(meta.self_listing_room_types) ? meta.self_listing_room_types : [];
+        cleanMeta.categorized_photos = meta.self_listing_categorized_photos || {};
+        cleanMeta.photo_categories = meta.self_listing_photo_categories || [];
+        cleanMeta.photos_meta = meta.self_listing_photos_meta || restoredImgs;
+        cleanMeta.km_requires_self_setup = false;
+
+        propPatch = {
+          is_managed: false,
+          is_verified: Boolean(meta.self_listing_is_verified ?? false),
+          status: meta.self_listing_status === 'suspended' ? 'suspended' : (restoredImgs.length >= 3 && restoredRooms.length > 0 ? 'published' : 'draft'),
+          title: meta.self_listing_title || prop.title,
+          type: meta.self_listing_type || prop.type,
+          price: meta.self_listing_price ?? prop.price,
+          address: meta.self_listing_address || prop.address,
+          city: meta.self_listing_city || prop.city,
+          area: meta.self_listing_area || prop.area,
+          location: meta.self_listing_location || prop.location,
+          total_rooms: meta.self_listing_total_rooms ?? prop.total_rooms,
+          image_urls: restoredImgs,
+          room_types: restoredRooms,
+          facilities: Array.isArray(meta.self_listing_facilities) ? meta.self_listing_facilities : [],
+          campuses: Array.isArray(meta.self_listing_campuses) ? meta.self_listing_campuses : (prop.campuses || []),
+          public_facilities: Array.isArray(meta.self_listing_public_facilities) ? meta.self_listing_public_facilities : (prop.public_facilities || []),
+          rules: Array.isArray(meta.self_listing_rules) ? meta.self_listing_rules : [],
+          description: typeof meta.self_listing_description === 'string' ? meta.self_listing_description : '',
+          video_urls: Array.isArray(meta.self_listing_video_urls) ? meta.self_listing_video_urls : [],
+          virtual_tour_url: null,
+          instagram_url: meta.self_listing_instagram_url || null,
+          tiktok_url: meta.self_listing_tiktok_url || null,
+          additional_fee_price: meta.self_listing_additional_fee_price ?? prop.additional_fee_price ?? null,
+          additional_fee_name: meta.self_listing_additional_fee_name ?? prop.additional_fee_name ?? null,
+          additional_fee_starts_from: meta.self_listing_additional_fee_starts_from ?? prop.additional_fee_starts_from ?? null,
+          omnichannel_contact_name: meta.self_listing_omnichannel_contact_name || null,
+          omnichannel_contact_phone: meta.self_listing_omnichannel_contact_phone || null,
+          omnichannel_contact_type: meta.self_listing_omnichannel_contact_type || 'owner',
+          metadata: cleanMeta,
+          updated_at: nowIso
+        };
+      } else {
+        cleanMeta.categorized_photos = {};
+        cleanMeta.photo_categories = [];
+        cleanMeta.photos_meta = [];
+        cleanMeta.km_requires_self_setup = true;
+        cleanMeta.has_original_self_listing = false;
+
+        propPatch = {
+          is_managed: false,
+          is_verified: false,
+          status: 'draft',
+          description: '',
+          image_urls: [],
+          room_types: [],
+          facilities: [],
+          rules: [],
+          campuses: [],
+          public_facilities: [],
+          video_urls: [],
+          virtual_tour_url: null,
+          instagram_url: null,
+          tiktok_url: null,
+          additional_fee_price: null,
+          additional_fee_name: null,
+          additional_fee_starts_from: null,
+          omnichannel_contact_name: null,
+          omnichannel_contact_phone: null,
+          omnichannel_contact_type: 'owner',
+          metadata: cleanMeta,
+          updated_at: nowIso
+        };
+      }
+
+      await supabase.from('properties').update(propPatch).eq('id', prop.id);
+      await supabase.from('mitra_kostmanager').delete().eq('property_id', prop.id);
+      if (linkedReq) {
+        await supabase.from('kostmanager_requests').update({
+          status: 'INACTIVE',
+          notes: (linkedReq.notes ? linkedReq.notes + '\n' : '') + `[Auto-Downgrade masa langganan habis pada ${todayWibStr}]`,
+          updated_at: nowIso
+        }).eq('id', linkedReq.id);
+      }
+
+      if (prop.owner_uid) {
+        const { data: otherManaged } = await supabase
+          .from('properties')
+          .select('id')
+          .eq('owner_uid', prop.owner_uid)
+          .eq('is_managed', true)
+          .neq('id', prop.id);
+        if (!otherManaged || otherManaged.length === 0) {
+          await supabase.from('mitra').update({ subscription_status: 'reguler', updated_at: nowIso }).eq('user_id', prop.owner_uid);
+        }
+        await supabase.from('notifications').insert([{
+          user_id: prop.owner_uid,
+          title: 'Layanan KostManager Berakhir — Beralih ke Kost Biasa',
+          message: hasOriginalSelfListing
+            ? `Masa berlangganan KostManager "${prop.title}" berakhir. Properti telah dikembalikan ke setelan Self-Listing asli Anda.`
+            : `Masa berlangganan KostManager "${prop.title}" berakhir. Aset tim surveyor ditarik dan kost berstatus Draf; silakan lengkapi data & foto versi Anda di Dashboard Mitra.`,
+          type: 'warning',
+          action_url: '/dashboard-mitra/properties',
+          is_read: false,
+          created_at: nowIso
+        }]);
+      }
+
+      downgradedIds.push(prop.id);
+    }
+  }
+
+  return {
+    scannedCount: managedProps?.length || 0,
+    remindedCount: remindedIds.length,
+    downgradedCount: downgradedIds.length,
+    remindedIds,
+    downgradedIds
+  };
+}
+
+/**
+ * scheduledAutoExpireKostManager: Berjalan setiap 60 menit mengecek langganan KM habis.
+ */
+export const scheduledAutoExpireKostManager = onSchedule('every 60 minutes', async () => {
+  try {
+    const result = await autoExpireKostManagerCore();
+    console.log('CF_LOG: scheduledAutoExpireKostManager finished:', result);
+  } catch (err) {
+    console.error('CF_LOG: scheduledAutoExpireKostManager failed:', err);
+  }
+});
+
+/**
+ * triggerAutoExpireKostManager: HTTP trigger manual audit/admin.
+ */
+export const triggerAutoExpireKostManager = functions.https.onRequest({ cors: true }, async (_req, res) => {
+  try {
+    const result = await autoExpireKostManagerCore();
+    res.status(200).send({
+      success: true,
+      message: 'Auto-expire KostManager check executed successfully.',
+      result
+    });
+  } catch (err: any) {
+    console.error('triggerAutoExpireKostManager error:', err);
     res.status(500).send({
       success: false,
       error: err.message

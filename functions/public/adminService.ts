@@ -1687,7 +1687,7 @@ export async function syncKostManagerRequest(transactionId: string, transactionO
 
         const mockDriveLink = `https://drive.google.com/drive/folders/mock-${transactionId.slice(0, 8)}`;
 
-        const isUpgrade = !!meta.propertyId;
+        const isUpgrade = meta.onboardingMode === 'UPGRADE' || (meta.onboardingMode !== 'NEW' && Boolean(meta.propertyId));
         const onboardingType = isUpgrade ? 'Upgrade Mitra Biasa' : 'Pendaftaran Kost Baru';
 
         const payload: any = {
@@ -1740,19 +1740,13 @@ export async function syncKostManagerRequest(transactionId: string, transactionO
             if (insertErr) console.error(`SYNC_KOSTMANAGER: Insert error:`, insertErr);
         }
 
-        // Sync to survey_requests and mark property/mitra as managed if PAID
+        // Sync to survey_requests without prematurely flipping mitra.subscription_status before Admin ACC
         if (isPaid) {
-            // 1. If an existing property was selected, link it (is_managed will be set to true when admin activates Auto-Pilot)
-            if (meta.propertyId) {
-                console.log(`SYNC_KOSTMANAGER: [DEBUG] Existing property linked: ${meta.propertyId}. (Will set is_managed = true upon Auto-Pilot activation)`);
+            if (isUpgrade && meta.propertyId) {
+                console.log(`SYNC_KOSTMANAGER: [DEBUG] Existing property linked for upgrade: ${meta.propertyId}. (is_managed & mitra subscription will activate upon Admin approval)`);
+            } else {
+                console.log(`SYNC_KOSTMANAGER: [DEBUG] Brand-new manual KostManager onboarding queued (onboardingMode=NEW).`);
             }
-            
-            // 2. Set subscription_status to 'kostmanager' in the mitra table for the owner
-            console.log(`SYNC_KOSTMANAGER: [DEBUG] Upgrading subscription_status to 'kostmanager' for user ${trx.user_id}`);
-            await supabase
-                .from('mitra')
-                .update({ subscription_status: 'kostmanager' })
-                .eq('user_id', trx.user_id);
 
             const surveyId = generateDeterministicUuid(transactionId, 999);
             const { data: existingSurvey } = await supabase
@@ -4353,116 +4347,20 @@ export async function deactivateKostManagerAndRestoreSelfListing(propertyId: str
 
   if (propErr || !prop) throw new Error('Properti tidak ditemukan: ' + (propErr?.message || ''));
 
-  const meta = prop.metadata || {};
+  const meta = typeof prop.metadata === 'string' ? JSON.parse(prop.metadata) : (prop.metadata || {});
+  const nowIso = new Date().toISOString();
 
-  // 2. Pulihkan Foto Mandiri Mitra (Terpartisi & Terkurasi, hindari penumpukan file duplikat)
-  let restoredImages: any[] = [];
-  if (Array.isArray(meta.self_listing_images) && meta.self_listing_images.length > 0) {
-    const seen = new Set<string>();
-    restoredImages = meta.self_listing_images.filter((img: any) => {
-      const url = typeof img === 'string' ? img : (img?.url || img?.original || '');
-      const canon = url.split('?')[0].toLowerCase().trim();
-      if (!canon || seen.has(canon)) return false;
-      seen.add(canon);
-      return true;
-    });
-  } else {
-    // Fallback cerdas: cari foto mandiri di bucket storage drafts milik owner_uid
-    if (prop.owner_uid) {
-      try {
-        const { data: draftFiles } = await supabase.storage
-          .from('properties')
-          .list(`drafts/${prop.owner_uid}`);
-        if (draftFiles && draftFiles.length > 0) {
-          const { data: { publicUrl } } = supabase.storage
-            .from('properties')
-            .getPublicUrl(`drafts/${prop.owner_uid}`);
-          
-          // Kurasi foto: ambil maksimal 7 foto properti berformat gambar valid
-          const validFiles = draftFiles.filter(f => f.name.match(/\.(webp|jpg|jpeg|png)$/i));
-          restoredImages = validFiles
-            .slice(0, 7)
-            .map(f => ({
-              url: `${publicUrl}/${f.name}`,
-              original: `${publicUrl}/${f.name}`,
-              label: 'Foto Properti'
-            }));
-        }
-      } catch (e) {
-        console.warn('Fallback storage drafts lookup failed:', e);
-      }
-    }
-    // Jika masih kosong, ambil foto saat ini tapi singkirkan foto hasil survey agen (kostmanager/drafts)
-    if (restoredImages.length === 0 && Array.isArray(prop.image_urls)) {
-      restoredImages = prop.image_urls.filter((img: any) => {
-        const urlStr = typeof img === 'string' ? img : (img?.url || img?.original || '');
-        return !urlStr.includes('/kostmanager/drafts/') && !urlStr.includes('/survey/');
-      });
-    }
-  }
+  // Tentukan apakah properti ini dulunya adalah hasil UPGRADE dari Self-Listing Mitra Biasa vs Kost Baru KM sejak awal
+  const hasSnapImages = Array.isArray(meta.self_listing_images) && meta.self_listing_images.length > 0;
+  const hasSnapRooms = Array.isArray(meta.self_listing_room_types) && meta.self_listing_room_types.length > 0;
+  const hasOriginalSelfListing =
+    meta.has_original_self_listing === true ||
+    (meta.has_original_self_listing !== false && meta.km_onboarding_mode !== 'NEW' && (hasSnapImages || hasSnapRooms));
 
-  // 3. Pulihkan Tipe Kamar Mandiri Mitra
-  let restoredRoomTypes: any[] = [];
-  if (Array.isArray(meta.self_listing_room_types) && meta.self_listing_room_types.length > 0) {
-    restoredRoomTypes = meta.self_listing_room_types;
-  } else {
-    // Reconstruct tipe kamar ringkas dari tipe unit kamar yang ada
-    const distinctTypes = Array.from(new Set(
-      (prop.room_types || []).map((r: any) => r.type?.trim() || r.roomTypeName?.trim() || r.name?.trim() || 'Standard')
-    ));
-    if (distinctTypes.length > 0) {
-      restoredRoomTypes = distinctTypes.map((tName: any) => {
-        const matchingRooms = (prop.room_types || []).filter((r: any) => (r.type?.trim() || r.roomTypeName?.trim() || r.name?.trim()) === tName);
-        const sampleRoom = matchingRooms[0] || {};
-        // Batasi foto kamar maksimal 2-3 foto per tipe agar tidak berlebihan
-        const sampleImages = Array.isArray(sampleRoom.images) ? sampleRoom.images.slice(0, 3) : [];
-        return {
-          name: tName,
-          type: tName,
-          roomTypeName: tName,
-          size: sampleRoom.size || '3x3',
-          price: sampleRoom.price || prop.price || 800000,
-          isAvailable: true,
-          availableRoomCount: matchingRooms.filter((r: any) => r.isAvailable !== false && r.status?.toLowerCase() !== 'terisi').length || 1,
-          features: sampleRoom.features || ['Kamar Mandi Dalam', 'Kasur', 'Lemari'],
-          roomFacilities: sampleRoom.roomFacilities || ['Kasur', 'Lemari'],
-          bathroomFacilities: sampleRoom.bathroomFacilities || ['Kloset Duduk', 'Shower'],
-          images: sampleImages
-        };
-      });
-    } else {
-      restoredRoomTypes = [{
-        name: 'Standard',
-        type: 'Standard',
-        roomTypeName: 'Standard',
-        size: '3x3',
-        price: prop.price || 800000,
-        isAvailable: true,
-        availableRoomCount: 1,
-        features: ['Kamar Mandi Dalam', 'Kasur', 'Lemari'],
-        roomFacilities: ['Kasur', 'Lemari'],
-        bathroomFacilities: ['Kloset Duduk', 'Shower'],
-        images: []
-      }];
-    }
-  }
-
-  // 4. Pulihkan Fasilitas, Aturan, dan Deskripsi
-  const restoredFacilities = (Array.isArray(meta.self_listing_facilities) && meta.self_listing_facilities.length > 0)
-    ? meta.self_listing_facilities
-    : (prop.facilities || ['WiFi', 'Area Parkir', 'Kamar Mandi Dalam']);
-
-  const restoredRules = (Array.isArray(meta.self_listing_rules) && meta.self_listing_rules.length > 0)
-    ? meta.self_listing_rules
-    : (prop.rules || ['Akses 24 Jam', 'Dilarang Merokok di Dalam Kamar']);
-
-  const restoredDescription = meta.self_listing_description || prop.description || '';
-
-  // 5. Simpan Snapshot Arsip KostManager Lengkap untuk Re-Onboarding di Masa Depan
-  // Menyimpan seluruh unit kamar individual, foto survei, fasilitas, aturan, dan spesifikasi
-  // sehingga jika suatu saat kost diajukan kembali ke KostManager, data ini langsung terpasang kembali
-  // dan surveyor hanya perlu melakukan penyesuaian ulang di lapangan tanpa input dari nol.
+  // 2. Simpan Snapshot Arsip KostManager Lengkap untuk Re-Onboarding Tim KM di Masa Depan
+  // Data ini TERISOLASI di metadata.archived_kostmanager_data dan tidak pernah bocor ke Self-Listing maupun User.
   const archivedKostManagerData = {
+    title: prop.title || '',
     room_types: Array.isArray(prop.room_types) ? prop.room_types : [],
     image_urls: Array.isArray(prop.image_urls) ? prop.image_urls : [],
     facilities: Array.isArray(prop.facilities) ? prop.facilities : [],
@@ -4471,7 +4369,17 @@ export async function deactivateKostManagerAndRestoreSelfListing(propertyId: str
     price: prop.price || 0,
     location: prop.location || null,
     campuses: prop.campuses || [],
+    public_facilities: prop.public_facilities || [],
     total_rooms: prop.total_rooms || meta.totalRooms || 0,
+    video_urls: prop.video_urls || [],
+    virtual_tour_url: prop.virtual_tour_url || null,
+    instagram_url: prop.instagram_url || null,
+    tiktok_url: prop.tiktok_url || null,
+    additional_fee_price: prop.additional_fee_price ?? null,
+    additional_fee_name: prop.additional_fee_name ?? null,
+    additional_fee_starts_from: prop.additional_fee_starts_from ?? null,
+    omnichannel_contact_name: prop.omnichannel_contact_name ?? null,
+    omnichannel_contact_phone: prop.omnichannel_contact_phone ?? null,
     metadata: {
       totalRooms: meta.totalRooms || prop.total_rooms || 0,
       categorized_photos: meta.categorized_photos || {},
@@ -4483,74 +4391,148 @@ export async function deactivateKostManagerAndRestoreSelfListing(propertyId: str
       addressNotes: meta.addressNotes || '',
       signature_data: meta.signature_data || null,
       agreed_to_terms: meta.agreed_to_terms || false,
-      surveyed_at: meta.kostmanager_survey_completed_at || meta.managed_at || new Date().toISOString()
+      surveyed_at: meta.kostmanager_survey_completed_at || meta.managed_at || nowIso
     },
-    archived_at: new Date().toISOString()
+    archived_at: nowIso
   };
 
-  // 6. Bersihkan Metadata dari Flag KostManager Aktif (kembalikan ke data mandiri mitra)
-  const cleanMetadata = { ...meta };
+  // 3. Bersihkan Metadata dari Seluruh Atribut & Flag Eksklusif KostManager
+  const cleanMetadata: Record<string, any> = { ...meta };
   cleanMetadata.archived_kostmanager_data = archivedKostManagerData;
-  if (meta.self_listing_categorized_photos) {
-    cleanMetadata.categorized_photos = meta.self_listing_categorized_photos;
-  }
-  if (meta.self_listing_photo_categories) {
-    cleanMetadata.photo_categories = meta.self_listing_photo_categories;
-  }
-  if (meta.self_listing_photos_meta) {
-    cleanMetadata.photos_meta = meta.self_listing_photos_meta;
-  }
+  cleanMetadata.km_deactivated_at = nowIso;
+  const kmExclusiveKeys = [
+    'publicParkingFacilities',
+    'publicKitchenFacilities',
+    'publicBathroomFacilities',
+    'addressNotes',
+    'signature_data',
+    'agreed_to_terms',
+    'kostmanager_survey_completed_at',
+    'managed_at',
+    'staged_km_payload',
+    'km_onboarding_stage',
+    'km_subscription_starts_at',
+    'km_subscription_expires_at',
+    'km_package_duration_months',
+    'km_package_name'
+  ];
+  kmExclusiveKeys.forEach((k) => delete cleanMetadata[k]);
   if (cleanMetadata.omnichannelContactName?.includes('KostManager')) {
     delete cleanMetadata.omnichannelContactName;
     delete cleanMetadata.omnichannelContactPhone;
   }
-  cleanMetadata.km_deactivated_at = new Date().toISOString();
 
-  // 6b. Pastikan campuses dan public_facilities tersegregasi bersih
-  const rawCampuses = Array.isArray(prop.campuses) ? prop.campuses : [];
-  const rawPubFacs = Array.isArray(prop.public_facilities) ? prop.public_facilities : [];
-  const allLandmarks = [...rawCampuses, ...rawPubFacs];
-  
-  const trueCampuses = allLandmarks.filter((item: any) => {
-    if (!item || typeof item !== 'object') return false;
-    const cat = (item.category || '').toLowerCase();
-    const name = (item.name || '').toLowerCase();
-    return cat === 'campus' || ((name.includes('universitas') || name.includes('institut') || name.includes('politeknik')) && !name.includes('rsup') && !name.includes('mall'));
-  });
-  const truePublic = allLandmarks.filter((item: any) => {
-    if (!item || typeof item !== 'object') return false;
-    const name = (item.name || '').toLowerCase();
-    const isCamp = trueCampuses.some((c: any) => c.name.toLowerCase() === name);
-    const isInternal = ['parkir motor', 'kompor', 'wastafel cuci piring'].includes(name) && !item.lat;
-    return !isCamp && !isInternal && (item.distance || item.lat);
-  });
+  let propertyUpdatePayload: Record<string, any>;
+
+  if (hasOriginalSelfListing) {
+    // SKENARIO B: Kost hasil UPGRADE Self-Listing -> Pulihkan 100% versi Self-Listing asli pra-upgrade (TANPA menyisakan aset/fasilitas Agen Survey KM)
+    const seenImgs = new Set<string>();
+    const restoredImages = (Array.isArray(meta.self_listing_images) ? meta.self_listing_images : []).filter((img: any) => {
+      const url = typeof img === 'string' ? img : (img?.url || img?.original || '');
+      const canon = url.split('?')[0].toLowerCase().trim();
+      if (!canon || seenImgs.has(canon)) return false;
+      seenImgs.add(canon);
+      return true;
+    });
+
+    const restoredRoomTypes = Array.isArray(meta.self_listing_room_types) && meta.self_listing_room_types.length > 0
+      ? meta.self_listing_room_types
+      : [];
+    const restoredFacilities = Array.isArray(meta.self_listing_facilities) ? meta.self_listing_facilities : [];
+    const restoredRules = Array.isArray(meta.self_listing_rules) ? meta.self_listing_rules : [];
+    const restoredDescription = typeof meta.self_listing_description === 'string' ? meta.self_listing_description : '';
+
+    if (meta.self_listing_categorized_photos) cleanMetadata.categorized_photos = meta.self_listing_categorized_photos;
+    else delete cleanMetadata.categorized_photos;
+
+    if (meta.self_listing_photo_categories) cleanMetadata.photo_categories = meta.self_listing_photo_categories;
+    else delete cleanMetadata.photo_categories;
+
+    if (meta.self_listing_photos_meta) cleanMetadata.photos_meta = meta.self_listing_photos_meta;
+    else cleanMetadata.photos_meta = restoredImages;
+
+    if (meta.self_listing_province) cleanMetadata.province = meta.self_listing_province;
+    cleanMetadata.km_requires_self_setup = false;
+
+    const restoredCampuses = Array.isArray(meta.self_listing_campuses) ? meta.self_listing_campuses : (prop.campuses || []);
+    const restoredPubFacilities = Array.isArray(meta.self_listing_public_facilities) ? meta.self_listing_public_facilities : (prop.public_facilities || []);
+
+    propertyUpdatePayload = {
+      is_managed: false,
+      is_verified: Boolean(meta.self_listing_is_verified ?? false),
+      status: meta.self_listing_status === 'suspended' ? 'suspended' : (restoredImages.length >= 3 && restoredRoomTypes.length > 0 ? 'published' : 'draft'),
+      title: meta.self_listing_title || prop.title,
+      type: meta.self_listing_type || prop.type,
+      price: meta.self_listing_price ?? prop.price,
+      address: meta.self_listing_address || prop.address,
+      city: meta.self_listing_city || prop.city,
+      area: meta.self_listing_area || prop.area,
+      location: meta.self_listing_location || prop.location,
+      total_rooms: meta.self_listing_total_rooms ?? prop.total_rooms,
+      image_urls: restoredImages,
+      room_types: restoredRoomTypes,
+      facilities: restoredFacilities,
+      campuses: restoredCampuses,
+      public_facilities: restoredPubFacilities,
+      rules: restoredRules,
+      description: restoredDescription,
+      video_urls: Array.isArray(meta.self_listing_video_urls) ? meta.self_listing_video_urls : [],
+      virtual_tour_url: null,
+      instagram_url: meta.self_listing_instagram_url || null,
+      tiktok_url: meta.self_listing_tiktok_url || null,
+      additional_fee_price: meta.self_listing_additional_fee_price ?? prop.additional_fee_price ?? null,
+      additional_fee_name: meta.self_listing_additional_fee_name ?? prop.additional_fee_name ?? null,
+      additional_fee_starts_from: meta.self_listing_additional_fee_starts_from ?? prop.additional_fee_starts_from ?? null,
+      omnichannel_contact_name: meta.self_listing_omnichannel_contact_name || null,
+      omnichannel_contact_phone: meta.self_listing_omnichannel_contact_phone || null,
+      omnichannel_contact_type: meta.self_listing_omnichannel_contact_type || 'owner',
+      metadata: cleanMetadata,
+      updated_at: nowIso
+    };
+  } else {
+    // SKENARIO A: Kost Baru KM sejak awal -> Tarik 100% seluruh aset, foto, deskripsi, fasilitas, peraturan & media Agen Survey!
+    // Kost dikembalikan ke status 'draft' non-aktif agar Mitra mengisi sendiri seluruh informasi & foto versinya bila ingin tayang sebagai Kost Biasa.
+    cleanMetadata.categorized_photos = {};
+    cleanMetadata.photo_categories = [];
+    cleanMetadata.photos_meta = [];
+    cleanMetadata.km_requires_self_setup = true;
+    cleanMetadata.has_original_self_listing = false;
+
+    propertyUpdatePayload = {
+      is_managed: false,
+      is_verified: false,
+      status: 'draft',
+      description: '',
+      image_urls: [],
+      room_types: [],
+      facilities: [],
+      rules: [],
+      campuses: [],
+      public_facilities: [],
+      video_urls: [],
+      virtual_tour_url: null,
+      instagram_url: null,
+      tiktok_url: null,
+      additional_fee_price: null,
+      additional_fee_name: null,
+      additional_fee_starts_from: null,
+      omnichannel_contact_name: null,
+      omnichannel_contact_phone: null,
+      omnichannel_contact_type: 'owner',
+      metadata: cleanMetadata,
+      updated_at: nowIso
+    };
+  }
 
   // 7. Update Tabel `properties` ke Self-Listing Non-Managed
   const { error: updatePropErr } = await supabase
     .from('properties')
-    .update({
-      is_managed: false,
-      status: 'published', // Properti langsung tayang normal sebagai listing mitra biasa
-      image_urls: restoredImages,
-      room_types: restoredRoomTypes,
-      facilities: Array.from(new Set([
-        ...restoredFacilities,
-        ...(meta.publicParkingFacilities || []),
-        ...(meta.publicKitchenFacilities || []),
-        ...(meta.publicBathroomFacilities || [])
-      ])),
-      campuses: trueCampuses.length > 0 ? trueCampuses : (prop.campuses || []),
-      public_facilities: truePublic.length > 0 ? truePublic : (prop.public_facilities || []),
-      rules: restoredRules,
-      description: restoredDescription,
-      metadata: cleanMetadata,
-      updated_at: new Date().toISOString()
-    })
+    .update(propertyUpdatePayload)
     .eq('id', propertyId);
 
   if (updatePropErr) throw updatePropErr;
 
-  // 7. Hapus dari Tabel Dedicated `mitra_kostmanager`
+  // 8. Hapus dari Tabel Dedicated `mitra_kostmanager`
   try {
     await supabase
       .from('mitra_kostmanager')
@@ -4560,21 +4542,21 @@ export async function deactivateKostManagerAndRestoreSelfListing(propertyId: str
     console.warn('Warning: gagal hapus dari mitra_kostmanager:', mkmErr);
   }
 
-  // 8. Update Tiket `kostmanager_requests` Terkait Menjadi INACTIVE
+  // 9. Update Tiket `kostmanager_requests` Terkait Menjadi INACTIVE
   try {
     await supabase
       .from('kostmanager_requests')
       .update({
         status: 'INACTIVE',
-        notes: (meta.notes ? meta.notes + '\n' : '') + `[Dinonaktifkan dari KostManager & Dikembalikan ke Mitra Biasa pada ${new Date().toLocaleString('id-ID')}]`,
-        updated_at: new Date().toISOString()
+        notes: (meta.notes ? meta.notes + '\n' : '') + `[Dinonaktifkan dari KostManager (${hasOriginalSelfListing ? 'Pulihkan Self-Listing Awal' : 'Reset Draft Kosong Mitra'}) pada ${new Date().toLocaleString('id-ID')}]`,
+        updated_at: nowIso
       })
       .or(`property_id.eq.${propertyId},and(user_id.eq.${prop.owner_uid},kost_name.ilike.${prop.title})`);
   } catch (kmReqErr) {
     console.warn('Warning: gagal update status kostmanager_requests:', kmReqErr);
   }
 
-  // 9. Kembalikan `mitra.subscription_status` ke 'reguler' jika tidak ada properti terkelola lain
+  // 10. Kembalikan `mitra.subscription_status` ke 'reguler' jika tidak ada properti terkelola lain
   if (prop.owner_uid) {
     try {
       const { data: otherManaged } = await supabase
@@ -4589,7 +4571,7 @@ export async function deactivateKostManagerAndRestoreSelfListing(propertyId: str
           .from('mitra')
           .update({
             subscription_status: 'reguler',
-            updated_at: new Date().toISOString()
+            updated_at: nowIso
           })
           .eq('user_id', prop.owner_uid);
       }
@@ -4598,12 +4580,14 @@ export async function deactivateKostManagerAndRestoreSelfListing(propertyId: str
     }
   }
 
-  // 10. Bersihkan Cache Properti
+  // 11. Bersihkan Cache Properti
   invalidatePropertiesCache();
 
   return {
     success: true,
-    message: `Properti "${prop.title}" berhasil dinonaktifkan dari KostManager dan dipulihkan sepenuhnya menjadi Mitra Biasa (Self-Listing) beserta seluruh data dan foto aslinya.`
+    message: hasOriginalSelfListing
+      ? `Properti "${prop.title}" berhasil dinonaktifkan dari KostManager dan dipulihkan 100% ke setelan Self-Listing asli mitra sebelum upgrade.`
+      : `Properti "${prop.title}" berhasil dinonaktifkan dari KostManager. Seluruh aset eksklusif tim surveyor telah ditarik dan listing berstatus DRAF agar Mitra dapat melengkapi data versinya sendiri.`
   };
 }
 
@@ -7267,9 +7251,10 @@ export async function adjustPropertyRoomInventory(
     tenantName?: string;
     tenantPhone?: string;
     roomId?: string | null;
+    fallbackCategoryName?: string;
   }
 ): Promise<boolean> {
-  if (!kostId || !roomIdentifier || roomIdentifier === '-') return false;
+  if (!kostId || (!roomIdentifier && !options.fallbackCategoryName) || roomIdentifier === '-') return false;
   try {
     const { data: propRow } = await supabase
       .from('properties')
@@ -7281,17 +7266,42 @@ export async function adjustPropertyRoomInventory(
 
     let roomMatched = false;
     const isManaged = Boolean(propRow.is_managed);
-    const targetNorm = roomIdentifier.trim().replace(/^kamar\s*/i, '').toLowerCase();
+    const targetTrim = (roomIdentifier || '').trim();
+    const targetNorm = targetTrim.replace(/^kamar\s*/i, '').toLowerCase();
+    const fallbackCat = (options.fallbackCategoryName || '').trim().toLowerCase();
+    const tenantLower = (options.tenantName || '').trim().toLowerCase();
+
+    const hasExactUnit = propRow.room_types.some((rm: any) => {
+      const curRoomNum = (rm.name || rm.roomNumber || '').trim();
+      const curNorm = curRoomNum.replace(/^kamar\s*/i, '').toLowerCase();
+      return (
+        curRoomNum.toLowerCase() === targetTrim.toLowerCase() ||
+        (curNorm && targetNorm && curNorm === targetNorm) ||
+        (options.roomId && rm.id && rm.id === options.roomId)
+      );
+    });
 
     const updatedRoomTypes = propRow.room_types.map((rm: any) => {
+      if (roomMatched) return rm;
       const curRoomNum = (rm.name || rm.roomNumber || '').trim();
+      const curRoomType = (rm.type || rm.roomTypeName || rm.name || '').trim().toLowerCase();
       const curRoomNumNorm = curRoomNum.replace(/^kamar\s*/i, '').toLowerCase();
-      const isMatch =
-        curRoomNum.toLowerCase() === roomIdentifier.trim().toLowerCase() ||
+      const exactMatch =
+        curRoomNum.toLowerCase() === targetTrim.toLowerCase() ||
         (curRoomNumNorm && targetNorm && curRoomNumNorm === targetNorm) ||
         (options.roomId && rm.id && rm.id === options.roomId);
 
-      if (!isMatch) return rm;
+      const crossMatch = !hasExactUnit && (
+        options.mode === 'release'
+          ? (isManaged
+              ? ((tenantLower && (rm.residentName || '').trim().toLowerCase() === tenantLower) || (fallbackCat && curRoomType === fallbackCat && (rm.isAvailable === false || (rm.status || '').toLowerCase() === 'terisi')))
+              : (fallbackCat && curRoomType === fallbackCat))
+          : (isManaged
+              ? (fallbackCat && curRoomType === fallbackCat && rm.isAvailable !== false && (rm.status || '').toLowerCase() !== 'terisi')
+              : (fallbackCat && curRoomType === fallbackCat))
+      );
+
+      if (!exactMatch && !crossMatch) return rm;
 
       if (options.mode === 'occupy') {
         if (isManaged) {
@@ -7455,7 +7465,9 @@ export async function processTenantCheckout(payload: {
     if (roomIdentifier && roomIdentifier !== '-') {
       await adjustPropertyRoomInventory(payload.kostId, roomIdentifier, {
         mode: 'release',
-        roomId: targetRes?.room_id || null
+        roomId: targetRes?.room_id || null,
+        tenantName: payload.tenantName || resMeta.residentName || resMeta.tenantName || resMeta.userName || '',
+        fallbackCategoryName: targetRes?.room_type || resMeta.roomType || resMeta.variantName || ''
       });
     }
 

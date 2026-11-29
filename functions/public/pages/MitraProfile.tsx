@@ -514,14 +514,14 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             if (userErr) throw userErr;
 
             if (!hasInitialReferral && formData.referred_by && formData.referred_by.trim() !== '') {
-                const trimmedRef = formData.referred_by.trim();
+                const trimmedRef = formData.referred_by.trim().toUpperCase();
                 const { error: mitraErr } = await supabase
                     .from('mitra')
-                    .update({
+                    .upsert({
+                        user_id: uid,
                         referred_by: trimmedRef,
                         updated_at: new Date().toISOString()
-                    })
-                    .eq('user_id', uid);
+                    }, { onConflict: 'user_id' });
                 
                 if (mitraErr) throw mitraErr;
                 setHasInitialReferral(true);
@@ -975,9 +975,8 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                 updated_at: new Date().toISOString()
             };
 
-            // Evaluasi Kesesuaian Protokol Verifikasi AI & Keamanan
+            // Pengajuan Verifikasi Identitas KTP wajib melalui antrean tinjauan Super Admin (menutup bypass auto-verify client-side)
             let isNewVerificationSubmission = false;
-            let isProtocolPassed = false;
 
             if (formData.ktp_photo_url && formData.ktp_number && formData.verification_status !== 'verified') {
                 isNewVerificationSubmission = true;
@@ -987,14 +986,10 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                 const isNameValid = (formData.display_name || '').trim().length >= 3;
                 const isKtpPhotoReady = Boolean(formData.ktp_photo_url);
 
-                if (isWaVerified && isNikValid && isNameValid && isKtpPhotoReady) {
-                    isProtocolPassed = true;
-                    updates.verification_status = 'verified';
-                    updates.verification_notes = 'Identitas Terverifikasi';
-                } else {
-                    updates.verification_status = 'pending';
-                    updates.verification_notes = 'Menunggu kelengkapan verifikasi admin';
-                }
+                updates.verification_status = 'pending';
+                updates.verification_notes = (isWaVerified && isNikValid && isNameValid && isKtpPhotoReady)
+                    ? 'Dokumen KTP lengkap — menunggu verifikasi identitas oleh Admin'
+                    : 'Menunggu kelengkapan verifikasi Admin';
 
                 const { error: verifErr } = await supabase.from('user_verifications').upsert({
                     user_id: uid,
@@ -1027,16 +1022,16 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                 }).catch(err => console.warn('Failed to notify admin via email:', err));
             }
 
-            // Save referral code to mitra table if not set initially and provided now
+            // Save referral code to mitra table using upsert so upgraded/OAuth owners never fail silently
             if (!hasInitialReferral && formData.referred_by && formData.referred_by.trim() !== '') {
-                const trimmedRef = formData.referred_by.trim();
+                const trimmedRef = formData.referred_by.trim().toUpperCase();
                 const { error: mitraErr } = await supabase
                     .from('mitra')
-                    .update({
+                    .upsert({
+                        user_id: uid,
                         referred_by: trimmedRef,
                         updated_at: new Date().toISOString()
-                    })
-                    .eq('user_id', uid);
+                    }, { onConflict: 'user_id' });
                 
                 if (mitraErr) throw mitraErr;
                 setHasInitialReferral(true);
@@ -1047,10 +1042,8 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             setCurrentStep(1);
             setSearchParams(new URLSearchParams());
 
-            if (isProtocolPassed) {
-                alert('🎉 Verifikasi Identitas Berhasil! Dokumen dan nomor kontak Anda telah sesuai dengan protokol verifikasi RuangSinggah. Akun mitra Anda kini aktif dan siap untuk mempublikasikan unit kost.');
-            } else if (isNewVerificationSubmission) {
-                alert('Data profil dan dokumen verifikasi berhasil disimpan dan sedang ditinjau.');
+            if (isNewVerificationSubmission) {
+                alert('📋 Data profil dan dokumen KTP berhasil dikirim dan berstatus MENUNGGU VERIFIKASI ADMIN. Anda akan menerima notifikasi setelah pengajuan ditinjau.');
             } else {
                 alert('Profil dan data berhasil diperbarui!');
             }

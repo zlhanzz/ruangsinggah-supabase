@@ -245,7 +245,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
       setIsRoleSelected(true);
       setSearchParams({}, { replace: true });
     } else if (error === 'role_mismatch') {
-      setErrorMsg('Akun Anda tidak terdaftar sebagai Pemilik Kost. Silakan login sebagai Pencari Kost.');
+      setErrorMsg('Akun Anda terdaftar sebagai Pencari Kost. Untuk menjadi Pemilik Kost menggunakan email ini, pilih tab Daftar lalu konfirmasi upgrade akun Anda.');
       setActiveRole('user');
       setIsRoleSelected(true);
       setSuccessMsg('');
@@ -569,12 +569,21 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
     setLoading(true);
     setErrorMsg('');
     localStorage.setItem('portal_view', activeRole);
+    try {
+      localStorage.setItem('oauth_pending_role', activeRole);
+      localStorage.setItem('oauth_pending_mode', mode);
+      if (activeRole === 'owner' && referralCode.trim()) {
+        localStorage.setItem('oauth_pending_referral', referralCode.trim().toUpperCase());
+      } else {
+        localStorage.removeItem('oauth_pending_referral');
+      }
+    } catch {}
 
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: `${window.location.origin}/?oauth_portal=${activeRole}`,
         }
       });
       if (error) {

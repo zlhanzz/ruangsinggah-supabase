@@ -211,16 +211,10 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
     // Helper status permohonan KostManager yang telah selesai/inaktif/batal/ditutup
     const CLOSED_KM_STATUSES = useMemo(() => ['COMPLETED', 'ACTIVE', 'INACTIVE', 'CANCELLED', 'REJECTED', 'CLOSED', 'TERMINATED'], []);
 
-    // Cek apakah mitra berstatus KostManager aktif (langganan atau memiliki properti aktif terkelola)
+    // Cek apakah mitra memiliki properti aktif yang dikelola KostManager (per-properti, tidak terpengaruh flag akun lama)
     const isKostManager = useMemo(() => {
-        if (user?.subscription_status === 'kostmanager' || mitraSubscriptionStatus === 'kostmanager' || (user as any)?.is_managed === true || (user as any)?.is_kostmanager === true) {
-            return true;
-        }
-        if (properties.some((p: any) => p.is_managed === true || p.isManaged === true || p.managed_by === 'kostmanager' || p.kost_manager_status === 'ACTIVE' || p.kostManager?.status === 'ACTIVE' || (p as any)?.is_managed_active === true)) {
-            return true;
-        }
-        return false;
-    }, [user, mitraSubscriptionStatus, properties]);
+        return properties.some((p: any) => p.is_managed === true || p.isManaged === true || p.managed_by === 'kostmanager' || p.kost_manager_status === 'ACTIVE' || p.kostManager?.status === 'ACTIVE' || (p as any)?.is_managed_active === true);
+    }, [properties]);
 
     // Cek apakah ada permohonan KostManager yang sedang aktif dalam proses (bukan yang sudah inaktif/ditolak/dibatalkan/selesai)
     const hasPendingKmRequest = useMemo(() => {
@@ -1198,9 +1192,11 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
     };
 
     const renderKostManagerBanner = () => {
-        const hasKmActive = isKostManager || properties.some((p: any) => p.isManaged || p.is_managed || p.managed_by === 'kostmanager');
+        const kmPropsCount = properties.filter((p: any) => p.isManaged || p.is_managed || p.managed_by === 'kostmanager').length;
+        const selfPropsCount = properties.filter((p: any) => !(p.isManaged || p.is_managed || p.managed_by === 'kostmanager')).length;
+        const hasKmActive = kmPropsCount > 0;
 
-        // KASUS 1: PROPERTI AKTIF DIKELOLA KOSTMANAGER
+        // KASUS 1: ADA PROPERTI AKTIF DIKELOLA KOSTMANAGER (Baik penuh maupun campuran dengan Kost Biasa)
         if (hasKmActive) {
             return (
                 <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 rounded-3xl p-5 lg:p-6 relative overflow-hidden shadow-md border border-emerald-500/20 text-white">
@@ -1209,21 +1205,31 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                         <div className="text-left flex-1">
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-white/20 rounded-full mb-2 shadow-sm backdrop-blur-sm">
                                 <Sparkles size={11} className="text-amber-300 animate-pulse" fill="currentColor" />
-                                <span className="text-[9px] font-black uppercase tracking-widest text-amber-200">KostManager Auto-Pilot Aktif</span>
+                                <span className="text-[9px] font-black uppercase tracking-widest text-amber-200">
+                                    {selfPropsCount > 0 ? `${kmPropsCount} Properti Auto-Pilot • ${selfPropsCount} Kost Mandiri` : 'KostManager Auto-Pilot Aktif'}
+                                </span>
                             </div>
                             <h3 className="text-base lg:text-lg font-black tracking-tight leading-tight">
-                                Properti Anda Dikelola Penuh oleh RuangSinggah
+                                {selfPropsCount > 0
+                                    ? 'Properti KostManager Anda Dikelola Penuh oleh RuangSinggah'
+                                    : 'Properti Anda Dikelola Penuh oleh RuangSinggah'}
                             </h3>
                             <p className="text-xs text-emerald-100 leading-relaxed max-w-2xl mt-1 font-medium font-sans">
-                                Status kamar, foto terverifikasi, dan promosi dikelola secara profesional. Pantau okupansi kamar dan ajukan request kapan saja.
+                                Status kamar, foto terverifikasi, dan promosi properti Auto-Pilot dikelola profesional. {selfPropsCount > 0 ? 'Anda juga dapat mengupgrade kost biasa lainnya kapan saja.' : 'Pantau okupansi kamar dan ajukan request kapan saja.'}
                             </p>
                         </div>
-                        <div className="flex gap-2 w-full md:w-auto">
+                        <div className="flex flex-wrap gap-2 w-full md:w-auto">
                             <button
                                 onClick={() => handleMenuChange('properties')}
-                                className="bg-white hover:bg-emerald-50 text-emerald-800 px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-transform active:scale-95 shadow-md shrink-0 flex items-center justify-center gap-1.5 w-full md:w-auto cursor-pointer"
+                                className="bg-white hover:bg-emerald-50 text-emerald-800 px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-transform active:scale-95 shadow-md shrink-0 flex items-center justify-center gap-1.5 flex-1 md:flex-initial cursor-pointer"
                             >
                                 <Eye size={14} /> Pantau Properti
+                            </button>
+                            <button
+                                onClick={() => handlePromoNavigate(Page.KOSTMANAGER)}
+                                className="bg-amber-400 hover:bg-amber-300 text-amber-950 px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-transform active:scale-95 shadow-md shrink-0 flex items-center justify-center gap-1.5 flex-1 md:flex-initial cursor-pointer"
+                            >
+                                <Zap size={13} fill="currentColor" /> {selfPropsCount > 0 ? 'Upgrade Kost Lain' : 'Tambah Kost KM'}
                             </button>
                         </div>
                     </div>
@@ -2178,6 +2184,10 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                                         <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-rose-500 text-white border border-rose-400 shadow-md flex items-center gap-1">
                                                             <AlertCircle size={11} /> Ditangguhkan
                                                         </span>
+                                                    ) : ((p as any).metadata?.km_requires_self_setup === true) ? (
+                                                        <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-slate-800 text-white border border-slate-600 shadow-md flex items-center gap-1">
+                                                            <Edit size={11} /> Perlu Dilengkapi
+                                                        </span>
                                                     ) : ((p as any).revisionNotes || (p as any).metadata?.revision_notes) ? (
                                                         <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-amber-500 text-white border border-amber-400 shadow-md flex items-center gap-1">
                                                             <AlertCircle size={11} /> Perlu Revisi
@@ -2306,8 +2316,22 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                                     </>
                                                 )}
 
-                                                {/* Info Banner Khusus Properti Dalam Tahap Peninjauan / Revisi */}
-                                                {p.status !== 'published' && !(isKm && p.status === 'active') && p.status !== 'suspended' && ((p as any).revisionNotes || (p as any).metadata?.revision_notes) ? (
+                                                {/* Info Banner Khusus Properti Eks-KostManager Baru yang Harus Dilengkapi Sendiri oleh Mitra */}
+                                                {p.status !== 'published' && !isKm && p.status !== 'suspended' && (p as any).metadata?.km_requires_self_setup === true ? (
+                                                    <div className="mt-3.5 p-3.5 bg-slate-50 border border-slate-300 rounded-2xl flex items-start gap-2.5 shadow-xs">
+                                                        <div className="w-7 h-7 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 mt-0.5">
+                                                            <Edit size={15} />
+                                                        </div>
+                                                        <div className="space-y-1">
+                                                            <p className="font-black text-slate-900 text-xs uppercase tracking-wide">
+                                                                Layanan KostManager Berakhir
+                                                            </p>
+                                                            <p className="text-[11px] text-slate-700 font-medium leading-relaxed">
+                                                                Seluruh foto, deskripsi, dan data eksklusif tim surveyor telah ditarik. Klik <strong>Edit</strong> untuk melengkapi profil & foto versi Anda agar dapat tayang kembali sebagai Kost Biasa.
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                ) : p.status !== 'published' && !(isKm && p.status === 'active') && p.status !== 'suspended' && ((p as any).revisionNotes || (p as any).metadata?.revision_notes) ? (
                                                     <div className="mt-3.5 p-3.5 bg-amber-50/90 border border-amber-300 rounded-2xl flex items-start gap-2.5 shadow-xs">
                                                         <div className="w-7 h-7 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 mt-0.5">
                                                             <AlertCircle size={15} />
@@ -2440,6 +2464,19 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                                         >
                                                             <FileText size={14} /> Laporan Keuangan Kost
                                                         </button>
+                                                        {p.status === 'published' && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    if (checkVerification()) {
+                                                                        navigate(`${Page.KOSTMANAGER}?propertyId=${p.id}`);
+                                                                    }
+                                                                }}
+                                                                className="w-full h-9 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 font-black text-[10px] uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 cursor-pointer"
+                                                            >
+                                                                <Zap size={12} fill="currentColor" /> Upgrade ke KostManager
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 )}
                                             </div>

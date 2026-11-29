@@ -12,6 +12,7 @@ import {
     warmUpBannerDetectionEngine
 } from '../../autoSensorService';
 import { PhotoSensorModal } from '../common/PhotoSensorModal';
+import { KmExtraFieldsSection } from '../common/KmExtraFieldsSection';
 import { 
     Zap, Home, ClipboardList, Wallet, User, Users, ShieldCheck, 
     Menu, X, LogOut, Bell, MessageSquare, Search,
@@ -586,7 +587,14 @@ export const KostManagerPropertyFormModal: React.FC<KostManagerPropertyFormModal
             image_urls: Array.isArray(newPropForm.imageUrls) ? newPropForm.imageUrls : (Array.isArray(newPropForm.image_urls) ? newPropForm.image_urls : []),
             campuses: Array.isArray(newPropForm.campuses) ? newPropForm.campuses : [],
             omnichannelContactName: newPropForm.omnichannelContactName || '',
-            omnichannelContactPhone: newPropForm.omnichannelContactPhone || ''
+            omnichannelContactPhone: newPropForm.omnichannelContactPhone || '',
+            additionalFeePrice: Number(newPropForm.additionalFeePrice || (newPropForm as any).additional_fee_price || 0),
+            additionalFeeName: newPropForm.additionalFeeName || (newPropForm as any).additional_fee_name || '',
+            additionalFeeStartsFrom: newPropForm.additionalFeeStartsFrom || (newPropForm as any).additional_fee_starts_from || 'month_1',
+            videoUrls: Array.isArray(newPropForm.videoUrls) ? newPropForm.videoUrls : (Array.isArray((newPropForm as any).video_urls) ? (newPropForm as any).video_urls : []),
+            virtualTourUrl: newPropForm.virtualTourUrl || (newPropForm as any).virtual_tour_url || '',
+            instagramUrl: newPropForm.instagramUrl || (newPropForm as any).instagram_url || '',
+            tiktokUrl: newPropForm.tiktokUrl || (newPropForm as any).tiktok_url || ''
         };
     });
 
@@ -729,7 +737,14 @@ export const KostManagerPropertyFormModal: React.FC<KostManagerPropertyFormModal
             photoCategories: normalizedImgs.map((img: any) => img.label),
             campuses: Array.isArray(newPropForm.campuses) ? newPropForm.campuses : [],
             omnichannelContactName: newPropForm.omnichannelContactName || '',
-            omnichannelContactPhone: newPropForm.omnichannelContactPhone || ''
+            omnichannelContactPhone: newPropForm.omnichannelContactPhone || '',
+            additionalFeePrice: Number(newPropForm.additionalFeePrice || (newPropForm as any).additional_fee_price || 0),
+            additionalFeeName: newPropForm.additionalFeeName || (newPropForm as any).additional_fee_name || '',
+            additionalFeeStartsFrom: newPropForm.additionalFeeStartsFrom || (newPropForm as any).additional_fee_starts_from || 'month_1',
+            videoUrls: Array.isArray(newPropForm.videoUrls) ? newPropForm.videoUrls : (Array.isArray((newPropForm as any).video_urls) ? (newPropForm as any).video_urls : []),
+            virtualTourUrl: newPropForm.virtualTourUrl || (newPropForm as any).virtual_tour_url || '',
+            instagramUrl: newPropForm.instagramUrl || (newPropForm as any).instagram_url || '',
+            tiktokUrl: newPropForm.tiktokUrl || (newPropForm as any).tiktok_url || ''
         });
 
         // Compute dynamic public photo categories including any extra categories from photos
@@ -1401,6 +1416,21 @@ export const KostManagerPropertyFormModal: React.FC<KostManagerPropertyFormModal
                 return !isCampus && !isInternal;
             });
 
+            // Pertahankan seluruh metadata historis (termasuk backup self_listing_* dan masa langganan KM) saat Admin mengedit
+            let existingDbMeta: Record<string, any> = {};
+            if (editingPropertyId) {
+                const { data: existingMetaRow } = await supabase
+                    .from('properties')
+                    .select('metadata')
+                    .eq('id', editingPropertyId)
+                    .maybeSingle();
+                if (existingMetaRow?.metadata && typeof existingMetaRow.metadata === 'object') {
+                    existingDbMeta = existingMetaRow.metadata;
+                } else if ((newPropForm as any)?.metadata && typeof (newPropForm as any).metadata === 'object') {
+                    existingDbMeta = (newPropForm as any).metadata;
+                }
+            }
+
             const propertyPayload: any = {
                 title: kmListingForm.title.trim(),
                 description: kmListingForm.description || '',
@@ -1411,6 +1441,7 @@ export const KostManagerPropertyFormModal: React.FC<KostManagerPropertyFormModal
                 price: finalPrice,
                 owner_uid: validOwnerUid,
                 is_managed: true,
+                is_verified: true,
                 status: 'published',
                 location: kmListingForm.location || { lat: -5.147665, lng: 119.432731 },
                 facilities: Array.from(new Set([
@@ -1423,21 +1454,30 @@ export const KostManagerPropertyFormModal: React.FC<KostManagerPropertyFormModal
                 rules: kmListingForm.rules || [],
                 campuses: cleanTrueCampuses,
                 image_urls: finalImageUrls,
+                video_urls: Array.isArray(kmListingForm.videoUrls) ? kmListingForm.videoUrls : [],
+                virtual_tour_url: kmListingForm.virtualTourUrl || null,
+                instagram_url: kmListingForm.instagramUrl || null,
+                tiktok_url: kmListingForm.tiktokUrl || null,
+                additional_fee_price: Number(kmListingForm.additionalFeePrice || 0) > 0 ? Number(kmListingForm.additionalFeePrice) : null,
+                additional_fee_name: kmListingForm.additionalFeeName || null,
+                additional_fee_starts_from: Number(kmListingForm.additionalFeePrice || 0) > 0 ? (kmListingForm.additionalFeeStartsFrom || 'month_1') : null,
                 room_types: normalizedRoomTypesPayload,
                 total_rooms: kmListingForm.totalRooms || kmListingForm.roomTypes.length,
                 omnichannel_contact_name: kmListingForm.omnichannelContactName || '',
                 omnichannel_contact_phone: kmListingForm.omnichannelContactPhone || '',
                 metadata: {
-                    province: kmListingForm.province || 'Sulawesi Selatan',
+                    ...existingDbMeta,
+                    province: kmListingForm.province || existingDbMeta.province || 'Sulawesi Selatan',
                     publicParkingFacilities: kmListingForm.publicParkingFacilities || [],
                     publicKitchenFacilities: kmListingForm.publicKitchenFacilities || [],
                     publicBathroomFacilities: kmListingForm.publicBathroomFacilities || [],
                     totalRooms: kmListingForm.totalRooms || kmListingForm.roomTypes.length,
-                    signature_data: signatureData || null,
+                    signature_data: signatureData || existingDbMeta.signature_data || null,
                     agreed_to_terms: agreedToTerms,
-                    managed_at: (editingPropertyId && ((newPropForm as any)?.managed_at || (newPropForm as any)?.metadata?.managed_at)) || new Date().toISOString(),
+                    managed_at: existingDbMeta.managed_at || (editingPropertyId && ((newPropForm as any)?.managed_at || (newPropForm as any)?.metadata?.managed_at)) || new Date().toISOString(),
                     omnichannelContactName: kmListingForm.omnichannelContactName || '',
-                    omnichannelContactPhone: kmListingForm.omnichannelContactPhone || ''
+                    omnichannelContactPhone: kmListingForm.omnichannelContactPhone || '',
+                    km_requires_self_setup: false
                 },
                 updated_at: new Date().toISOString()
             };
@@ -1480,7 +1520,10 @@ export const KostManagerPropertyFormModal: React.FC<KostManagerPropertyFormModal
                         rules: propertyPayload.rules,
                         campuses: propertyPayload.campuses,
                         image_urls: propertyPayload.image_urls,
-                        room_types: propertyPayload.room_types
+                        room_types: propertyPayload.room_types,
+                        total_rooms: propertyPayload.total_rooms,
+                        type: propertyPayload.type,
+                        status: 'active'
                     };
                     const { data: existingKm } = await supabase
                         .from('mitra_kostmanager')
@@ -2852,6 +2895,12 @@ export const KostManagerPropertyFormModal: React.FC<KostManagerPropertyFormModal
                                     </div>
                                 </div>
                             </section>
+
+                            <KmExtraFieldsSection
+                                form={kmListingForm}
+                                onChange={setKmListingForm}
+                                showCaretaker={true}
+                            />
                         </div>
                     )}
 

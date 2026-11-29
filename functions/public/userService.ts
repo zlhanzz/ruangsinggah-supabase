@@ -268,43 +268,44 @@ export function sortPropertyImagesWithRoomCover(
 
 export function transformPropertyRow(row: any): Kost {
   const isManaged = Boolean(row.is_managed);
+  const requiresSelfSetup = !isManaged && Boolean(row.metadata?.km_requires_self_setup);
 
-  // If unmanaged (regular mitra or unsubscribed/cancelled from KostManager) or if current data is empty, fall back to backed up self_listing data
-  const fallbackImages = (Array.isArray(row.metadata?.self_listing_images) && row.metadata.self_listing_images.length > 0 && (!isManaged || !row.image_urls || row.image_urls.length === 0))
+  // If unmanaged (regular mitra or unsubscribed/cancelled from KostManager) or if current data is empty, fall back to backed up self_listing data (NEVER leak if requiresSelfSetup)
+  const fallbackImages = (!requiresSelfSetup && Array.isArray(row.metadata?.self_listing_images) && row.metadata.self_listing_images.length > 0 && (!isManaged || !row.image_urls || row.image_urls.length === 0))
     ? row.metadata.self_listing_images
-    : (!isManaged && Array.isArray(row.metadata?.self_listing_images) && row.metadata.self_listing_images.length > 0 ? row.metadata.self_listing_images : null);
-  const fallbackRoomTypes = ((!isManaged || !row.room_types || row.room_types.length === 0) && Array.isArray(row.metadata?.self_listing_room_types) && row.metadata.self_listing_room_types.length > 0)
+    : (!requiresSelfSetup && !isManaged && Array.isArray(row.metadata?.self_listing_images) && row.metadata.self_listing_images.length > 0 ? row.metadata.self_listing_images : null);
+  const fallbackRoomTypes = (!requiresSelfSetup && (!isManaged || !row.room_types || row.room_types.length === 0) && Array.isArray(row.metadata?.self_listing_room_types) && row.metadata.self_listing_room_types.length > 0)
     ? row.metadata.self_listing_room_types
     : null;
-  const fallbackFacilities = ((!isManaged || !row.facilities || row.facilities.length === 0) && Array.isArray(row.metadata?.self_listing_facilities) && row.metadata.self_listing_facilities.length > 0)
+  const fallbackFacilities = (!requiresSelfSetup && (!isManaged || !row.facilities || row.facilities.length === 0) && Array.isArray(row.metadata?.self_listing_facilities) && row.metadata.self_listing_facilities.length > 0)
     ? row.metadata.self_listing_facilities
     : null;
-  const fallbackRules = ((!isManaged || !row.rules || row.rules.length === 0) && Array.isArray(row.metadata?.self_listing_rules) && row.metadata.self_listing_rules.length > 0)
+  const fallbackRules = (!requiresSelfSetup && (!isManaged || !row.rules || row.rules.length === 0) && Array.isArray(row.metadata?.self_listing_rules) && row.metadata.self_listing_rules.length > 0)
     ? row.metadata.self_listing_rules
     : null;
-  const fallbackDescription = ((!isManaged || !row.description) && typeof row.metadata?.self_listing_description === 'string' && row.metadata.self_listing_description)
+  const fallbackDescription = (!requiresSelfSetup && (!isManaged || !row.description) && typeof row.metadata?.self_listing_description === 'string' && row.metadata.self_listing_description)
     ? row.metadata.self_listing_description
     : null;
 
-  const rawImages = fallbackImages || row.image_urls || [];
-  const rawVideos = row.video_urls || [];
+  const rawImages = requiresSelfSetup ? [] : (fallbackImages || row.image_urls || []);
+  const rawVideos = requiresSelfSetup ? [] : (row.video_urls || []);
   const videos = rawVideos.map(getDisplayVideoUrl).filter((u: string) => u !== '');
-  const roomTypes = fallbackRoomTypes || row.room_types || [];
-  const facilities = fallbackFacilities || row.facilities || [];
-  const rules = fallbackRules || row.rules || [];
-  const description = fallbackDescription || row.description || '';
+  const roomTypes = requiresSelfSetup ? [] : (fallbackRoomTypes || row.room_types || []);
+  const facilities = requiresSelfSetup ? [] : (fallbackFacilities || row.facilities || []);
+  const rules = requiresSelfSetup ? [] : (fallbackRules || row.rules || []);
+  const description = requiresSelfSetup ? '' : (fallbackDescription || row.description || '');
 
-  const rawPhotoCategories = (!isManaged && Array.isArray(row.metadata?.self_listing_photo_categories) && row.metadata.self_listing_photo_categories.length > 0)
+  const rawPhotoCategories = requiresSelfSetup ? [] : ((!isManaged && Array.isArray(row.metadata?.self_listing_photo_categories) && row.metadata.self_listing_photo_categories.length > 0)
     ? row.metadata.self_listing_photo_categories
-    : (row.photo_categories || row.photoCategories || (row.metadata && (row.metadata.photo_categories || row.metadata.photoCategories)) || []);
+    : (row.photo_categories || row.photoCategories || (row.metadata && (row.metadata.photo_categories || row.metadata.photoCategories)) || []));
 
-  const rawCategorizedPhotos = (!isManaged && row.metadata?.self_listing_categorized_photos && Object.keys(row.metadata.self_listing_categorized_photos).length > 0)
+  const rawCategorizedPhotos = requiresSelfSetup ? {} : ((!isManaged && row.metadata?.self_listing_categorized_photos && Object.keys(row.metadata.self_listing_categorized_photos).length > 0)
     ? row.metadata.self_listing_categorized_photos
-    : (row.categorized_photos || row.categorizedPhotos || (row.metadata && (row.metadata.categorized_photos || row.metadata.categorizedPhotos)) || {});
+    : (row.categorized_photos || row.categorizedPhotos || (row.metadata && (row.metadata.categorized_photos || row.metadata.categorizedPhotos)) || {}));
 
-  const rawPhotosMeta = (!isManaged && Array.isArray(row.metadata?.self_listing_photos_meta) && row.metadata.self_listing_photos_meta.length > 0)
+  const rawPhotosMeta = requiresSelfSetup ? [] : ((!isManaged && Array.isArray(row.metadata?.self_listing_photos_meta) && row.metadata.self_listing_photos_meta.length > 0)
     ? (row.metadata.self_listing_photos_meta.map(getDisplayImageObject).filter(Boolean) as ImageUrlObject[])
-    : ((row.metadata?.photos_meta || (Array.isArray(row.metadata?.self_listing_photos_meta) && row.metadata.self_listing_photos_meta.length > 0 ? row.metadata.self_listing_photos_meta : rawImages)).map(getDisplayImageObject).filter(Boolean) as ImageUrlObject[]);
+    : ((row.metadata?.photos_meta || (Array.isArray(row.metadata?.self_listing_photos_meta) && row.metadata.self_listing_photos_meta.length > 0 ? row.metadata.self_listing_photos_meta : rawImages)).map(getDisplayImageObject).filter(Boolean) as ImageUrlObject[]));
 
   // 1. Urutkan rawImages dan rawPhotosMeta secara komprehensif (Foto Kamar Termahal di Index 0)
   const sortedRawImages = sortPropertyImagesWithRoomCover(rawImages, roomTypes, rawPhotoCategories, rawCategorizedPhotos, rawPhotosMeta);
@@ -1443,46 +1444,49 @@ export async function getOwnerProperties(ownerUid: string): Promise<Kost[]> {
     if (!allProps || allProps.length === 0) return [];
 
     return allProps.map((row) => {
-      let rawImages = row.image_urls || [];
-      if ((!rawImages || rawImages.length === 0) && Array.isArray(row.metadata?.self_listing_images) && row.metadata.self_listing_images.length > 0) {
+      const isManagedRow = Boolean(row.is_managed);
+      const requiresSelfSetup = !isManagedRow && Boolean(row.metadata?.km_requires_self_setup);
+
+      let rawImages = requiresSelfSetup ? [] : (row.image_urls || []);
+      if (!requiresSelfSetup && (!rawImages || rawImages.length === 0) && Array.isArray(row.metadata?.self_listing_images) && row.metadata.self_listing_images.length > 0) {
         rawImages = row.metadata.self_listing_images;
       }
       const images = rawImages.map(getDisplayImageUrl).filter((u: string) => u !== '');
 
-      let rawPhotosMeta = row.metadata?.photos_meta;
-      if ((!rawPhotosMeta || rawPhotosMeta.length === 0) && Array.isArray(row.metadata?.self_listing_photos_meta) && row.metadata.self_listing_photos_meta.length > 0) {
+      let rawPhotosMeta = requiresSelfSetup ? [] : row.metadata?.photos_meta;
+      if (!requiresSelfSetup && (!rawPhotosMeta || rawPhotosMeta.length === 0) && Array.isArray(row.metadata?.self_listing_photos_meta) && row.metadata.self_listing_photos_meta.length > 0) {
         rawPhotosMeta = row.metadata.self_listing_photos_meta;
       }
-      if (!rawPhotosMeta || rawPhotosMeta.length === 0) {
+      if (!requiresSelfSetup && (!rawPhotosMeta || rawPhotosMeta.length === 0)) {
         rawPhotosMeta = rawImages;
       }
       const photosMeta = (rawPhotosMeta || []).map(getDisplayImageObject).filter(Boolean) as ImageUrlObject[];
 
-      let roomTypes = row.room_types || [];
-      if ((!roomTypes || roomTypes.length === 0) && Array.isArray(row.metadata?.self_listing_room_types) && row.metadata.self_listing_room_types.length > 0) {
+      let roomTypes = requiresSelfSetup ? [] : (row.room_types || []);
+      if (!requiresSelfSetup && (!roomTypes || roomTypes.length === 0) && Array.isArray(row.metadata?.self_listing_room_types) && row.metadata.self_listing_room_types.length > 0) {
         roomTypes = row.metadata.self_listing_room_types;
       }
 
-      let facilities = row.facilities || [];
-      if ((!facilities || facilities.length === 0) && Array.isArray(row.metadata?.self_listing_facilities) && row.metadata.self_listing_facilities.length > 0) {
+      let facilities = requiresSelfSetup ? [] : (row.facilities || []);
+      if (!requiresSelfSetup && (!facilities || facilities.length === 0) && Array.isArray(row.metadata?.self_listing_facilities) && row.metadata.self_listing_facilities.length > 0) {
         facilities = row.metadata.self_listing_facilities;
       }
 
-      let rules = row.rules || [];
-      if ((!rules || rules.length === 0) && Array.isArray(row.metadata?.self_listing_rules) && row.metadata.self_listing_rules.length > 0) {
+      let rules = requiresSelfSetup ? [] : (row.rules || []);
+      if (!requiresSelfSetup && (!rules || rules.length === 0) && Array.isArray(row.metadata?.self_listing_rules) && row.metadata.self_listing_rules.length > 0) {
         rules = row.metadata.self_listing_rules;
       }
 
-      let description = row.description || '';
-      if (!description && typeof row.metadata?.self_listing_description === 'string' && row.metadata.self_listing_description) {
+      let description = requiresSelfSetup ? '' : (row.description || '');
+      if (!requiresSelfSetup && !description && typeof row.metadata?.self_listing_description === 'string' && row.metadata.self_listing_description) {
         description = row.metadata.self_listing_description;
       }
 
-      const rawVideos = row.video_urls || [];
+      const rawVideos = requiresSelfSetup ? [] : (row.video_urls || []);
       const videos = rawVideos.map(getDisplayVideoUrl).filter((u: string) => u !== '');
 
-      const photoCategories = row.photo_categories || row.photoCategories || (row.metadata && (row.metadata.photo_categories || row.metadata.photoCategories)) || (Array.isArray(row.metadata?.self_listing_photo_categories) ? row.metadata.self_listing_photo_categories : []);
-      const categorizedPhotos = row.categorized_photos || row.categorizedPhotos || (row.metadata && (row.metadata.categorized_photos || row.metadata.categorizedPhotos)) || (row.metadata?.self_listing_categorized_photos || {});
+      const photoCategories = requiresSelfSetup ? [] : (row.photo_categories || row.photoCategories || (row.metadata && (row.metadata.photo_categories || row.metadata.photoCategories)) || (Array.isArray(row.metadata?.self_listing_photo_categories) ? row.metadata.self_listing_photo_categories : []));
+      const categorizedPhotos = requiresSelfSetup ? {} : (row.categorized_photos || row.categorizedPhotos || (row.metadata && (row.metadata.categorized_photos || row.metadata.categorizedPhotos)) || (row.metadata?.self_listing_categorized_photos || {}));
 
       return {
         id: row.id,

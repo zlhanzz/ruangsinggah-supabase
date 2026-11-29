@@ -1072,24 +1072,31 @@ ALTER PUBLICATION supabase_realtime ADD TABLE public.survey_requests;
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS public.kostmanager_requests (
-  id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  transaction_id    UUID REFERENCES public.transactions(id) ON DELETE CASCADE,
-  user_id           UUID REFERENCES public.users(id) ON DELETE CASCADE,
-  kost_name         TEXT NOT NULL,
-  kost_type         TEXT,
-  empty_rooms       INTEGER DEFAULT 0,
-  kost_address      TEXT NOT NULL,
-  status            TEXT NOT NULL DEFAULT 'PENDING_ASSIGNMENT', 
-  -- Statuses: PENDING_ASSIGNMENT, AGENT_ASSIGNED, SURVEYING, PENDING_ONBOARDING, COMPLETED, CANCELLED
-  agent_name        TEXT,
-  agent_phone       TEXT,
-  assigned_agent_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
-  survey_date       DATE,
-  survey_time       TIME,
-  notes             TEXT,
-  result_drive_link TEXT,
-  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  transaction_id          UUID REFERENCES public.transactions(id) ON DELETE CASCADE,
+  user_id                 UUID REFERENCES public.users(id) ON DELETE CASCADE,
+  property_id             UUID REFERENCES public.properties(id) ON DELETE SET NULL,
+  kost_name               TEXT NOT NULL,
+  kost_type               TEXT,
+  empty_rooms             INTEGER DEFAULT 0,
+  kost_address            TEXT NOT NULL,
+  status                  TEXT NOT NULL DEFAULT 'PENDING_ASSIGNMENT', 
+  -- Statuses: PENDING_ASSIGNMENT, AGENT_ASSIGNED, SURVEYING, PENDING_ONBOARDING, REVISION_REQUIRED, ACTIVE, COMPLETED, INACTIVE, CANCELLED
+  onboarding_mode         TEXT DEFAULT 'UPGRADE',
+  package_name            TEXT,
+  package_duration_months INTEGER DEFAULT 1,
+  subscription_starts_at  TIMESTAMPTZ,
+  subscription_expires_at TIMESTAMPTZ,
+  auto_downgraded_at      TIMESTAMPTZ,
+  agent_name              TEXT,
+  agent_phone             TEXT,
+  assigned_agent_id       UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  survey_date             DATE,
+  survey_time             TIME,
+  notes                   TEXT,
+  result_drive_link       TEXT,
+  created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- Set Replica Identity to FULL
@@ -1241,6 +1248,9 @@ CREATE TABLE IF NOT EXISTS public.mitra_kostmanager (
   campuses             JSONB DEFAULT '[]',
   image_urls           JSONB DEFAULT '[]',
   room_types           JSONB DEFAULT '[]',
+  total_rooms          INTEGER DEFAULT 0,
+  type                 TEXT DEFAULT 'Campur',
+  status               TEXT NOT NULL DEFAULT 'draft',
   metadata             JSONB DEFAULT '{}',
   created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
