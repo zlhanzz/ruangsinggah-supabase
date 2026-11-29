@@ -4,6 +4,14 @@
 import * as functions from 'firebase-functions/v2';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { URL } from 'url';
+import {
+  verifyMidtransSignature,
+  verifyWebhookAmountMatch,
+  requireVerifiedAdmin,
+  resolveAuthoritativePaymentAmount,
+  buildVerifiedItemDetails,
+  isValidUuid
+} from './securityHelpers.js';
 // Heavy imports (admin, Storage, googleDriveUtils) are lazy-loaded below to avoid deployment timeouts
 
 
@@ -12,8 +20,6 @@ import { defineString } from 'firebase-functions/params';
 const supabaseUrlParam = defineString('SUPABASE_URL');
 const supabaseKeyParam = defineString('SUPABASE_SERVICE_ROLE_KEY');
 const brevoApiKeyParam = defineString('BREVO_API_KEY');
-const pakasirApiKeyParam = defineString('PAKASIR_API_KEY');
-const activeGatewayParam = defineString('ACTIVE_GATEWAY', { default: 'MIDTRANS' }); // Options: MIDTRANS or PAKASIR
 
 const midtransMerchantIdParam = defineString('MIDTRANS_MERCHANT_ID');
 const midtransClientKeyParam = defineString('MIDTRANS_CLIENT_KEY');
@@ -138,10 +144,10 @@ const MASTER_PAYMENT_METHODS = [
 /**
  * getPaymentConfig: Returns current active gateway configuration and enabled methods to frontend.
  */
-export const getPaymentConfig = functions.https.onRequest({ cors: true }, async (req, res) => {
+export const getPaymentConfig = functions.https.onRequest({ cors: true }, async (_req, res) => {
   const keys = getActiveKeys();
   res.status(200).send({
-    activeGateway: activeGatewayParam.value(),
+    activeGateway: 'MIDTRANS',
     midtransEnv: getActiveEnv(),
     midtransClientKey: keys.client_key,
     paymentMethods: MASTER_PAYMENT_METHODS
@@ -591,387 +597,18 @@ async function sendSuccessEmail(orderId: string) {
 }
 
 /**
- * sendEmailWithAttachment: Generic helper to send an email with an attachment (like an invoice) via Brevo.
- */
-async function sendEmailWithAttachment(toEmail: string, subject: string, text: string, attachmentBase64: string, filename: string) {
-  const brevoApiKey = brevoApiKeyParam.value();
-  if (!brevoApiKey) return;
-
-  const payload = {
-    sender: { name: "RuangSinggah.id", email: "invoice@ruangsinggah.id" },
-    to: [{ email: toEmail }],
-    subject: subject,
-    textContent: text,
-    attachment: [{
-      content: attachmentBase64,
-      name: filename
-    }]
-  };
-
-  try {
-    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'api-key': brevoApiKey
-      },
-      body: JSON.stringify(payload)
-    });
-    
-    const result = await response.json().catch(() => ({}));
-    console.log(`EMAIL_ATTACH: Brevo Status: ${response.status}`);
-    
-    if (!response.ok) {
-        console.error("EMAIL_ATTACH_ERROR:", JSON.stringify(result));
-    } else {
-        console.log("EMAIL_ATTACH_SUCCESS:", result);
-    }
-  } catch (err) {
-    console.error("EMAIL_ATTACH_EXCEPTION:", err);
-  }
-}
-
-function generatePDFBuffer(orderId: string, userName: string, productName: string, amount: number, dateStr: string, detailLabel: string = 'Produk', headerTitle: string = 'INVOICE', periodText: string = ''): Promise<string> {
-  const PDFDocument = require('pdfkit');
-  return new Promise((resolve, reject) => {
-    try {
-      const doc = new PDFDocument({ margin: 50, size: 'A4' });
-      const buffers: any[] = [];
-      doc.on('data', buffers.push.bind(buffers));
-      doc.on('end', () => {
-        const pdfData = Buffer.concat(buffers);
-        resolve(pdfData.toString('base64'));
-      });
-
-      // --- HEADER & LOGO ---
-      // Logo "RuangSinggah.id" (styled like navbar)
-      doc.fontSize(24).font('Helvetica-Bold')
-         .fillColor('#f97316').text('RuangSinggah', 50, 50, { continued: true })
-         .fillColor('#111827').text('.id');
-      
-      // Invoice Info Right Aligned
-      doc.fontSize(20).fillColor('#374151').text(headerTitle.toUpperCase(), 50, 50, { align: 'right', width: 495 });
-      doc.fontSize(10).fillColor('#6b7280').text(`Order ID: #${orderId.substring(0,8).toUpperCase()}`, 50, 75, { align: 'right', width: 495 });
-      doc.text(`Tanggal: ${dateStr}`, 50, 90, { align: 'right', width: 495 });
-      
-      doc.moveDown(3);
-
-      // --- BILLING INFO ---
-      doc.fontSize(12).fillColor('#111827').font('Helvetica-Bold').text('Ditagihkan Kepada:', 50, 140);
-      doc.fontSize(10).font('Helvetica').fillColor('#374151').text(userName, 50, 155);
-      
-      // --- TABLE HEADER ---
-      const tableTop = 220;
-      doc.font('Helvetica-Bold').fontSize(10).fillColor('#111827');
-      doc.text(`Deskripsi ${detailLabel}`, 50, tableTop);
-      doc.text('Kuantitas', 350, tableTop, { width: 50, align: 'center' });
-      doc.text('Harga Satuan', 420, tableTop, { width: 125, align: 'right' });
-      
-      // Line under header
-      doc.moveTo(50, tableTop + 15).lineTo(545, tableTop + 15).strokeColor('#e5e7eb').lineWidth(2).stroke();
-
-      // --- TABLE CONTENT ---
-      const rowTop = tableTop + 30;
-      doc.font('Helvetica').fontSize(10).fillColor('#374151');
-      doc.text(productName, 50, rowTop, { width: 280 });
-      doc.text('1' + (periodText ? periodText.replace(' /', '') : ''), 350, rowTop, { width: 50, align: 'center' });
-      doc.text(`Rp ${amount.toLocaleString('id-ID')}`, 420, rowTop, { width: 125, align: 'right' });
-
-      // Line under row
-      doc.moveTo(50, rowTop + 25).lineTo(545, rowTop + 25).strokeColor('#f3f4f6').lineWidth(1).stroke();
-
-      // --- TOTAL SECTION ---
-      const totalTop = rowTop + 50;
-      doc.font('Helvetica-Bold').fontSize(12).fillColor('#111827');
-      doc.text('Total Tagihan', 250, totalTop, { width: 150, align: 'right' });
-      doc.fillColor('#f97316').text(`Rp ${amount.toLocaleString('id-ID')}`, 420, totalTop, { width: 125, align: 'right' });
-
-      // --- FOOTER ---
-      doc.fontSize(10).font('Helvetica').fillColor('#9ca3af')
-         .text('Terima kasih atas pesanan Anda. Silakan selesaikan pembayaran Anda dengan memilih', 50, 700, { align: 'center', width: 495 });
-      doc.text('metode pembayaran (QRIS, VA, dll) di platform RuangSinggah.id', 50, 715, { align: 'center', width: 495 });
-
-      doc.end();
-    } catch (err) {
-      reject(err);
-    }
-  });
-}
-
-
-
-/**
- * createPakasirPayment: Unified bridge function for all product types
- * Securely fetches prices from DB and creates Pakasir transaction.
- */
-export const createPakasirPayment = functions.https.onRequest({ cors: true }, async (req, res) => {
-  const { productId, productType, userId, metadata, method, existingOrderId } = req.body;
-  
-  // [SECURITY] Anti-Spam Validation
-  const spamCheck = validateAntiSpam(req.body);
-  if (!spamCheck.valid) {
-      res.status(403).send({ message: spamCheck.message });
-      return;
-  }
-
-  console.log(`CREATE_PAYMENT: Start (Type: ${productType}, ID: ${productId}, User: ${userId}, Method: ${method || 'none'}, existingOrderId: ${existingOrderId})`);
-  
-  if (!productId || !productType || !userId) {
-    res.status(400).send({ message: 'Missing parameters: productId, productType, userId' });
-    return;
-  }
-
-  try {
-    const supabase = getSupabase();
-    if (!supabase) throw new Error('Database client not available.');
-
-    let finalAmount = 0;
-    let order: any = null;
-
-    // Check for existing pending orders to prevent duplicates and handle expiration
-    if (!existingOrderId) {
-      const { data: existingPending, error: fetchPendingErr } = await supabase
-        .from('transactions')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('product_type', productType)
-        .in('status', ['pending', 'PENDING_APPROVAL', 'AWAITING_PAYMENT']);
-
-      if (!fetchPendingErr && existingPending && existingPending.length > 0) {
-        const now = new Date().getTime();
-        for (const pendingOrder of existingPending) {
-          const createdTime = new Date(pendingOrder.created_at).getTime();
-          const diffSecs = Math.floor((now - createdTime) / 1000);
-          
-          if (diffSecs >= 10800) {
-            console.log(`CREATE_PAYMENT: Marking expired order ${pendingOrder.id}`);
-            await supabase.from('transactions').update({ status: 'expired' }).eq('id', pendingOrder.id);
-          } else {
-            // Check if it's the exact same product (or same kost for survey)
-            const isSameSurvey = productType === 'survey' && 
-                                (pendingOrder.metadata as any)?.kostName === (metadata as any)?.kostName;
-            const isSameProduct = pendingOrder.product_id === productId;
-
-            if (isSameProduct || isSameSurvey) {
-              // Priority 1: Check if method matches exactly to avoid double payment same method
-              if (method && pendingOrder.payment_method === method) {
-                console.log(`CREATE_PAYMENT: Reusing existing EXACT order ${pendingOrder.id}`);
-                order = pendingOrder;
-                break;
-              }
-              
-              // Priority 2: Resume existing order but maybe with new method
-              console.log(`CREATE_PAYMENT: Resuming existing pending order ${pendingOrder.id} for ${productType}`);
-              const { data: updatedOrder } = await supabase
-                .from('transactions')
-                .update({ payment_method: method || pendingOrder.payment_method })
-                .eq('id', pendingOrder.id)
-                .select()
-                .single();
-              
-              order = updatedOrder || pendingOrder;
-              finalAmount = Number(order.amount);
-              break;
-            }
-          }
-        }
-      }
-    }
-
-    if (existingOrderId && !order) {
-        console.log(`CREATE_PAYMENT: Reusing existing order: ${existingOrderId}`);
-        const { data: extOrder, error: extError } = await supabase
-          .from('transactions')
-          .select('*')
-          .eq('id', existingOrderId)
-          .single();
-        if (extError || !extOrder) throw new Error('Order lama tidak ditemukan.');
-        if (extOrder.status === 'expired') throw new Error('Sesi pembayaran ini telah kadaluarsa (3 jam). Silakan buat pesanan baru.');
-        order = extOrder;
-        finalAmount = Number(order.amount);
-    } else if (!order) {
-        const reqAmount = Number(req.body.amount);
-        
-        // SECURITY/LOGIC: Fetch authoritative price from DB based on productType
-        if (productType === 'database') {
-            const { data: dbProd, error: dbError } = await supabase
-              .from('available_databases')
-              .select('price')
-              .eq('id', productId)
-              .single();
-            if (dbError || !dbProd) throw new Error('Produk database tidak ditemukan.');
-            finalAmount = reqAmount || Number(dbProd.price);
-        } else if (productType === 'kost_booking' || productType === 'property' || productType === 'kost') {
-            const { data: prop, error: propError } = await supabase
-              .from('properties')
-              .select('price')
-              .eq('id', productId)
-              .single();
-            if (propError || !prop) throw new Error('Listings properti tidak ditemukan.');
-            // Prioritize reqAmount for kost_booking to support additions (occupants, etc)
-            finalAmount = reqAmount || Number(prop.price);
-        } else if (productType === 'survey') {
-            finalAmount = 70000;
-        } else {
-            throw new Error(`Unsupported product type: ${productType}`);
-        }
-
-        const finalMetadata = { 
-          ...metadata, 
-          is_simulated: false,
-          item_details: req.body.item_details || metadata?.item_details || undefined
-        };
-
-        // 1. Create transaction record in Supabase
-        const { data: newOrder, error: orderError } = await supabase
-          .from('transactions')
-          .insert({
-            user_id: userId,
-            product_id: productId,
-            product_type: productType,
-            amount: finalAmount,
-            metadata: finalMetadata,
-            payment_method: method || null,
-            status: 'pending'
-          })
-          .select('*')
-          .single();
-
-        if (orderError) throw orderError;
-        order = newOrder;
-    }
-
-    // NEW & FIXED: If survey, record into survey_requests
-    // This must happen OUTSIDE the 'if (!order)' block to handle resumed transactions
-    if (productType === 'survey') {
-        console.log(`CREATE_PAYMENT: Recording/Updating survey_request for order ${order.id}`);
-        await syncSurveyRequestsBackend(supabase, order);
-        
-        // Send Admin Notification about NEW survey request
-        try {
-          const { data: admins } = await supabase.from('users').select('id').eq('role', 'admin');
-          if (admins) {
-            for (const admin of admins) {
-              await supabase.from('notifications').insert({
-                user_id: admin.id,
-                title: 'Survey Baru Terdeteksi',
-                message: `Ada pesanan survey baru untuk Kost: ${metadata.kostName || 'Survey Kost'}. Status: ${order.status}.`,
-                type: 'assignment'
-              });
-            }
-          }
-        } catch (ignore) {}
-    }
-
-    // 2. Construct Pakasir Checkout URL
-    const pakasirSlug = 'ruangsinggah-id';
-    const PAKASIR_API_KEY = pakasirApiKeyParam.value();
-    const checkoutUrl = `https://app.pakasir.com/pay/${pakasirSlug}/${finalAmount}?order_id=${order.id}`;
-
-    let directPayment = null;
-    let apiStatus = 'not_requested';
-
-    if (method) {
-      try {
-        const apiUrl = `https://app.pakasir.com/api/transactioncreate/${method}`;
-        const cleanOrderId = order.id;
-        const cleanAmount = Math.round(Number(order.amount) || finalAmount);
-
-        const apiResponse = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            project: pakasirSlug,
-            order_id: cleanOrderId,
-            amount: cleanAmount,
-            api_key: PAKASIR_API_KEY
-          })
-        });
-        const result = await apiResponse.json();
-        console.log(`CREATE_PAYMENT: Pakasir Response:`, JSON.stringify(result));
-
-        if (result.status === 'success' || result.payment || result.data) {
-          directPayment = result.payment || result.data || result;
-          apiStatus = 'success';
-        } else {
-          apiStatus = result.status || 'api_error';
-          metadata.pakasir_error = result.message || JSON.stringify(result);
-        }
-      } catch (e: any) {
-        apiStatus = 'fetch_exception';
-        metadata.pakasir_error = `Fetch Error: ${e.message}`;
-      }
-    }
-
-    // 3. Update order with results
-    const updatePayload: any = { 
-        pakasir_link: checkoutUrl,
-        payment_method: method || order.payment_method
-    };
-    if (directPayment) {
-      updatePayload.pakasir_order_id = directPayment.id || directPayment.order_id;
-      updatePayload.metadata = { ...order.metadata, is_simulated: false };
-    }
-
-    const { data: updatedOrder } = await supabase
-      .from('transactions')
-      .update(updatePayload)
-      .eq('id', order.id)
-      .select('*')
-      .single();
-
-    // 4. Send Invoice Email if method selected and API success
-    if (method && apiStatus === 'success' && directPayment) {
-      try {
-        const { data: userData } = await supabase.from('users').select('full_name, email').eq('id', userId).single();
-        if (userData && userData.email) {
-          const dateStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-          const productName = productType === 'survey' ? `Survey Kost: ${metadata.kostName}` : (productType === 'database' ? 'Akses Database' : 'Booking Properti');
-          
-          const pdfBase64 = await generatePDFBuffer(
-            order.id, 
-            userData.full_name || 'Pelanggan', 
-            productName, 
-            finalAmount, 
-            dateStr
-          );
-
-          await sendEmailWithAttachment(
-            userData.email,
-            `Invoice Pembayaran #${order.id.substring(0,8).toUpperCase()}`,
-            `Halo ${userData.full_name || 'User'}, silakan selesaikan pembayaran Anda. Detail invoice terlampir.`,
-            pdfBase64,
-            `Invoice-${order.id.substring(0,8)}.pdf`
-          );
-        }
-      } catch (err) {
-        console.error("CREATE_PAYMENT: Failed to send invoice email:", err);
-      }
-    }
-
-    res.status(200).send({ 
-      order: updatedOrder || order,
-      directPayment: directPayment,
-      apiStatus: apiStatus,
-      message: metadata.pakasir_error || null
-    });
-  } catch (error: any) {
-    console.error("CREATE_PAYMENT_ERROR:", error);
-    res.status(500).send({ message: error.message || 'Gagal memproses pembayaran' });
-  }
-});
-
-/**
  * simulatePaymentSuccess: Admin-only function to manually trigger a success state for testing.
  * Handles both single and bundled (Rent+Facility) payments.
  */
 export const simulatePaymentSuccess = functions.https.onRequest({ cors: true }, async (req, res) => {
-  const { orderId, adminUserId } = req.body;
-  console.log(`SIMULATE_SUCCESS: Start for Order ${orderId} (By: ${adminUserId})`);
+  if (getMidtransIsProduction()) {
+    res.status(403).send({ message: 'Simulasi pembayaran dinonaktifkan pada mode Production.' });
+    return;
+  }
 
-  if (!orderId || !adminUserId) {
-    res.status(400).send({ message: 'Missing orderId or adminUserId' });
+  const { orderId } = req.body;
+  if (!orderId) {
+    res.status(400).send({ message: 'Missing orderId' });
     return;
   }
 
@@ -979,11 +616,9 @@ export const simulatePaymentSuccess = functions.https.onRequest({ cors: true }, 
     const supabase = getSupabase();
     if (!supabase) throw new Error('Database client not available.');
 
-    const { data: user } = await supabase.from('users').select('role').eq('id', adminUserId).single();
-    if (!user || user.role !== 'admin') {
-      res.status(403).send({ message: 'Unauthorized. Admin only.' });
-      return;
-    }
+    const adminUser = await requireVerifiedAdmin(req, res, supabase);
+    if (!adminUser) return;
+    console.log(`SIMULATE_SUCCESS: Start for Order ${orderId} (By Admin: ${adminUser.id})`);
 
     const { data: order, error: fetchErr } = await supabase.from('transactions').select('*').eq('id', orderId).single();
     if (fetchErr || !order) throw new Error('Order not found.');
@@ -1278,7 +913,7 @@ async function completeBookingProcess(supabase: any, orderId: string) {
  * Supports bundled payments (Rent + Facility) by splitting the transaction in Supabase while keeping one Midtrans bill.
  */
 export const createMidtransPayment = functions.https.onRequest({ cors: true }, async (req, res) => {
-  const { productId, productType, userId, metadata, item_details, existingOrderId } = req.body;
+  const { productId, productType, userId, metadata, existingOrderId } = req.body;
   
   // [SECURITY] Anti-Spam Validation
   const spamCheck = validateAntiSpam(req.body);
@@ -1289,7 +924,7 @@ export const createMidtransPayment = functions.https.onRequest({ cors: true }, a
 
   const reqAmount = Number(req.body.amount || 0);
   
-  console.log(`MIDTRANS_CREATE: Start (Type: ${productType}, ID: ${productId}, User: ${userId}, Amount: ${reqAmount})`);
+  console.log(`MIDTRANS_CREATE: Start (Type: ${productType}, ID: ${productId}, User: ${userId}, ClientAmount: ${reqAmount})`);
 
   if (!productId || !productType || !userId || !reqAmount) {
     res.status(400).send({ message: 'Missing required parameters' });
@@ -1305,6 +940,23 @@ export const createMidtransPayment = functions.https.onRequest({ cors: true }, a
   let createdOrderId: string | null = null; // ID transaksi yang baru dibuat (bukan resume)
 
   try {
+    // [SECURITY] Hitung / verifikasi nominal otoritatif langsung di server dari Supabase
+    let authPriceResult;
+    try {
+      authPriceResult = await resolveAuthoritativePaymentAmount({
+        supabase,
+        productType,
+        productId,
+        userId,
+        existingOrderId,
+        clientAmount: reqAmount,
+        metadata: metadata || {}
+      });
+    } catch (priceErr: any) {
+      res.status(400).send({ message: priceErr?.message || 'Nominal pembayaran tidak valid.' });
+      return;
+    }
+
     // [FIX] Ambil profil lengkap untuk memenuhi syarat 'Risk Scanning' Midtrans Produksi
     // Gunakan field 'name' sesuai skema SQL, fallback ke 'full_name' jika ada variasi
     const { data: userProfile } = await supabase.from('users').select('email, name, phone, address, full_name').eq('id', userId).maybeSingle();
@@ -1326,39 +978,43 @@ export const createMidtransPayment = functions.https.onRequest({ cors: true }, a
     
     const surveyId = metadata?.surveyId || null;
 
-    let finalAmount = reqAmount;
-    
-    // Identify if the existingOrderId is a real UUID or a temporary string (e.g. KOST_BOOKING-123)
-    const isUuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || "");
-    const finalOrderId = isUuid(existingOrderId) ? existingOrderId : null;
-
-    // Logic for splitting bundled payments (e.g. Rent + Facility)
-    const facilityAmount = Number(metadata?.facilityAmount || metadata?.composition?.facilityFee || 0);
-    const hasSplit = facilityAmount > 0 && (productType === 'kost_booking' || productType === 'perpanjangan_sewa');
-    const rentAmount = finalAmount - facilityAmount;
+    const finalAmount = authPriceResult.finalAmount;
+    const facilityAmount = authPriceResult.facilityAmount;
+    const rentAmount = authPriceResult.rentAmount;
+    const hasSplit = facilityAmount > 0 && ['kost_booking', 'perpanjangan_sewa', 'rent', 'kost'].includes(productType);
+    const finalOrderId = isValidUuid(existingOrderId) ? existingOrderId.trim() : null;
 
     const residentStatusId = (metadata?.resident_status_id && metadata.resident_status_id.length > 10) ? metadata.resident_status_id : null;
 
     // [FIX] Extract original_due_date from item_details so history shows simulated month, not real month
-    const rentItemDetail = (metadata.item_details || []).find((i: any) => i.metadata?.isRent !== false && (i.metadata?.isRent || (i.name || '').toLowerCase().includes('sewa')));
-    const facilityItemDetail = (metadata.item_details || []).find((i: any) => i.metadata?.isRent === false);
-    const parentOriginalDueDate = rentItemDetail?.metadata?.original_due_date || metadata.simulated_date || null;
-    const facilityOriginalDueDate = facilityItemDetail?.metadata?.original_due_date || metadata.simulated_date || null;
+    const rentItemDetail = (metadata?.item_details || []).find((i: any) => i.metadata?.isRent !== false && (i.metadata?.isRent || (i.name || '').toLowerCase().includes('sewa')));
+    const facilityItemDetail = (metadata?.item_details || []).find((i: any) => i.metadata?.isRent === false);
+    const parentOriginalDueDate = rentItemDetail?.metadata?.original_due_date || metadata?.simulated_date || null;
+    const facilityOriginalDueDate = facilityItemDetail?.metadata?.original_due_date || metadata?.simulated_date || null;
+
+    const verifiedItemDetails = buildVerifiedItemDetails({
+      productId,
+      productType,
+      productDisplayName: authPriceResult.productDisplayName,
+      finalAmount,
+      rentAmount,
+      facilityAmount,
+      facilityName: metadata?.additional_fee_name || metadata?.extraFeeName
+    });
 
     let order;
     if (finalOrderId) {
-      console.log(`MIDTRANS_CREATE: Updating existing bundle for Order ${finalOrderId}`);
+      console.log(`MIDTRANS_CREATE: Updating existing bundle for Order ${finalOrderId} (Authoritative Total: ${finalAmount})`);
       
-      // 1. Update Parent Specifically (Amount & Full Metadata)
-      // [FIX] Distinguish between split extension (visible) and batch payment (hidden)
-      const isBatchParent = metadata.pendingBills && Array.isArray(metadata.pendingBills) && metadata.pendingBills.length > 1;
+      // 1. Update Parent Specifically (Metadata only — NEVER overwrite authoritative amount from client)
+      const isBatchParent = metadata?.pendingBills && Array.isArray(metadata.pendingBills) && metadata.pendingBills.length > 1;
       const isSplitExtension = !!hasSplit;
-      const { data: existingTrx } = await supabase.from('transactions').select('metadata').eq('id', finalOrderId).maybeSingle();
-      const existingDbMeta = typeof existingTrx?.metadata === 'string' ? JSON.parse(existingTrx.metadata) : (existingTrx?.metadata || {});
+      const existingDbMeta = typeof authPriceResult.existingOrder?.metadata === 'string'
+        ? JSON.parse(authPriceResult.existingOrder.metadata)
+        : (authPriceResult.existingOrder?.metadata || {});
       const preservedApprovedAt = metadata?.approved_at || existingDbMeta?.approved_at || null;
 
       const { error: up1Error } = await supabase.from('transactions').update({ 
-          amount: hasSplit ? rentAmount : finalAmount, 
           resident_status_id: residentStatusId,
           metadata: { 
               ...existingDbMeta,
@@ -1367,8 +1023,8 @@ export const createMidtransPayment = functions.https.onRequest({ cors: true }, a
               surveyId, 
               is_bundled_parent: isBatchParent || isSplitExtension, 
               hidden_from_history: isBatchParent, // [FIX] ONLY hide if it's a batch summary. Extensions should be visible.
-              isRent: ['perpanjangan_sewa', 'kost_booking', 'rent', 'kost'].includes(productType) || metadata.isRent === true,
-              item_details: req.body.item_details || metadata?.item_details || undefined
+              isRent: ['perpanjangan_sewa', 'kost_booking', 'rent', 'kost'].includes(productType) || metadata?.isRent === true,
+              item_details: verifiedItemDetails
           } 
       }).eq('id', finalOrderId);
 
@@ -1449,10 +1105,14 @@ export const createMidtransPayment = functions.https.onRequest({ cors: true }, a
 
     if (!order) throw new Error('Failed to create order record');
 
+    if (productType === 'survey') {
+      await syncSurveyRequestsBackend(supabase, order);
+    }
+
     // Create child transaction for facility if bundled
     if (hasSplit) {
       const parentName = order.bill_name || ''; // Use the already processed parent name from the record
-      const facilityName = metadata.additional_fee_name || 'Fasilitas';
+      const facilityName = metadata?.additional_fee_name || 'Fasilitas';
       
       // [FIX] Ensure the month in facility matches the parent (e.g. "Sewa Kost Juni" -> "Fasilitas Juni")
       // Extract month part from parentName if it exists
@@ -1500,27 +1160,7 @@ export const createMidtransPayment = functions.https.onRequest({ cors: true }, a
 
     const midtransOrderId = `${order.id}-${Date.now().toString().slice(-6)}`;
     
-    // [FIX] Sanitasi item_details sebelum dikirim ke Midtrans:
-    let roundedItemDetails: any[] | null = null;
-    if (item_details && Array.isArray(item_details)) {
-        roundedItemDetails = item_details.map((item: any) => ({
-            id: String(item.id || 'item').substring(0, 50),
-            price: Math.round(Number(item.price || 0)),
-            quantity: Number(item.quantity || 1),
-            name: String(item.name || 'Item Pembayaran').substring(0, 50),
-        }));
-    }
-
-    const finalGrossAmount = roundedItemDetails 
-        ? roundedItemDetails.reduce((sum: number, item: any) => sum + (item.price * item.quantity), 0)
-        : Math.round(finalAmount);
-
-    // [FIX] Professional human-readable names for Midtrans item_details
-    let productDisplayName = productType;
-    if (productType === 'database') productDisplayName = 'Pembelian Database Kost';
-    else if (productType === 'survey') productDisplayName = 'Jasa Survey Lokasi';
-    else if (productType === 'kost_booking') productDisplayName = 'Booking Kost / DP';
-    else if (['perpanjangan_sewa', 'rent', 'kost'].includes(productType)) productDisplayName = 'Perpanjangan Sewa Kost';
+    const finalGrossAmount = Math.round(finalAmount);
 
     const parameter: any = {
       transaction_details: { order_id: midtransOrderId, gross_amount: finalGrossAmount },
@@ -1541,7 +1181,7 @@ export const createMidtransPayment = functions.https.onRequest({ cors: true }, a
               address: safeAddress.slice(0, 100) || 'Indonesia'
           }
       },
-      item_details: roundedItemDetails || [{ id: productId, price: Math.round(finalAmount), quantity: 1, name: productDisplayName }],
+      item_details: verifiedItemDetails,
       metadata: { ...metadata, surveyId }
     };
 
@@ -1752,12 +1392,29 @@ export const createMidtransPayment = functions.https.onRequest({ cors: true }, a
  * midtransWebhook: Receives payment status updates from Midtrans.
  */
 export const midtransWebhook = functions.https.onRequest(async (req, res) => {
-  const data = req.body;
+  const data = req.body || {};
   const transaction_status = data.transaction_status;
   const fraud_status = data.fraud_status;
   const midtrans_order_id = data.order_id;
+  const status_code = data.status_code;
+  const gross_amount = data.gross_amount;
+  const signature_key = data.signature_key;
   
   console.log(`MIDTRANS_WEBHOOK: Received for Full ID: ${midtrans_order_id}, Status: ${transaction_status}`);
+
+  // [SECURITY] Verify Midtrans SHA-512 signature_key
+  const serverKey = getActiveKeys().server_key;
+  if (!verifyMidtransSignature({
+    orderId: midtrans_order_id,
+    statusCode: status_code,
+    grossAmount: gross_amount,
+    signatureKey: signature_key,
+    serverKey
+  })) {
+    console.warn(`MIDTRANS_WEBHOOK: Rejected invalid signature for Order ${midtrans_order_id}`);
+    res.status(403).send({ message: 'Invalid signature' });
+    return;
+  }
 
   try {
     const supabase = getSupabase();
@@ -1812,6 +1469,31 @@ export const midtransWebhook = functions.https.onRequest(async (req, res) => {
     }
 
     const isSuccess = (transaction_status === 'capture' && fraud_status === 'accept') || transaction_status === 'settlement';
+
+    // [SECURITY] Validate webhook gross_amount against authoritative DB total (parent + bundled children)
+    if (isSuccess) {
+      let expectedTotal = Number(order.amount || 0);
+      const { data: childTrxs } = await supabase
+        .from('transactions')
+        .select('amount')
+        .eq('metadata->>parent_order_id', order_id);
+      if (Array.isArray(childTrxs) && childTrxs.length > 0) {
+        expectedTotal += childTrxs.reduce((sum: number, c: any) => sum + Number(c.amount || 0), 0);
+      } else if (order.metadata?.existing_facility_id) {
+        const { data: facRow } = await supabase
+          .from('transactions')
+          .select('amount')
+          .eq('id', order.metadata.existing_facility_id)
+          .maybeSingle();
+        if (facRow) expectedTotal += Number(facRow.amount || 0);
+      }
+
+      if (!verifyWebhookAmountMatch(gross_amount, expectedTotal)) {
+        console.error(`MIDTRANS_WEBHOOK: Amount mismatch for ${order_id}. Gross: ${gross_amount}, Expected: ${expectedTotal}`);
+        res.status(400).send({ message: 'Amount mismatch' });
+        return;
+      }
+    }
     
     // [COMPREHENSIVE FIX] Always update payment metadata regardless of status to ensure data integrity
     console.log(`MIDTRANS_WEBHOOK: Processing Order ${order_id} (Status: ${transaction_status}, Method: ${data.payment_type})`);
@@ -2503,74 +2185,6 @@ export async function syncResidentStatus(trxId: string, options: { overrideMasaS
 
 
 /**
- * pakasirWebhook: Receives payment confirmation from Pakasir
- */
-export const pakasirWebhook = functions.https.onRequest(async (req, res) => {
-  const payload = req.body;
-  console.log("PAKASIR_WEBHOOK: Received:", JSON.stringify(payload));
-  if (payload.project !== 'ruangsinggah-id') { res.status(403).send('Forbidden'); return; }
-  
-  const { order_id } = payload;
-  if (!order_id) { res.status(400).send('Missing order_id'); return; }
-
-  try {
-    const supabase = getSupabase();
-    if (!supabase) throw new Error('DB Error');
-
-    const lastHyphenIndex = order_id.lastIndexOf('-');
-    const orderIdBase = lastHyphenIndex !== -1 ? order_id.substring(0, lastHyphenIndex) : order_id;
-
-    const { data: order } = await supabase.from('transactions').select('*').eq('id', orderIdBase).single();
-    if (!order) { 
-        console.error(`PAKASIR_WEBHOOK: Order ${orderIdBase} not found.`);
-        res.status(200).send('OK'); 
-        return; 
-    }
-
-    const isSuccess = payload.status === 'completed' || payload.status === 'success';
-    
-    // Always update metadata if possible
-    await supabase.from('transactions').update({ 
-        payment_method: 'PAKASIR_WEBHOOK', 
-        pakasir_order_id: order_id,
-        updated_at: new Date().toISOString()
-    }).or(`id.eq."${orderIdBase}",metadata->>parent_order_id.eq."${orderIdBase}"`);
-
-    if (isSuccess && order.status?.toUpperCase() !== 'PAID') {
-      const settlementDate = new Date().toISOString();
-      const metadata = order.metadata || {};
-      
-      // Update Parent & Children
-      await supabase.from('transactions').update({ 
-          status: 'PAID', 
-          metadata: { ...metadata, settlement_date: settlementDate }
-      }).or(`id.eq."${orderIdBase}",metadata->>parent_order_id.eq."${orderIdBase}"`);
-      
-      const hasPendingBills = metadata.pendingBills && Array.isArray(metadata.pendingBills) && metadata.pendingBills.length > 0;
-      
-      // Sync Resident Status for Rent-related bookings
-      if (['kost_booking', 'rent', 'kost', 'perpanjangan_sewa'].includes(order.product_type)) {
-          await syncResidentStatus(orderIdBase);
-      }
-
-      if (order.product_type === 'survey') {
-          await completeSurveyProcess(supabase, orderIdBase, 'survey');
-      } else if (hasPendingBills || metadata.is_bundled_parent) {
-          await completeExtraBillProcess(supabase, orderIdBase);
-      } else if (['kost_booking', 'rent', 'kost', 'perpanjangan_sewa'].includes(order.product_type)) {
-          await completeBookingProcess(supabase, orderIdBase);
-      }
-      
-      await sendSuccessEmail(orderIdBase);
-    }
-    res.status(200).send('OK');
-  } catch (err) {
-    console.error("PAKASIR_WEBHOOK_ERROR:", err);
-    res.status(500).send('Internal Error');
-  }
-});
-
-/**
  * handleCustomAuthEmail: Generates a Supabase auth link and sends it via Brevo.
  */
 export const handleCustomAuthEmail = functions.https.onRequest({ cors: true }, async (req, res) => {
@@ -2683,11 +2297,11 @@ export const handleCustomAuthEmail = functions.https.onRequest({ cors: true }, a
  * manualCreateSurveyFolder: Creates a Drive folder for a survey manually.
  */
 export const manualCreateSurveyFolder = functions.https.onRequest({ cors: true }, async (req, res) => {
-  const { surveyId, adminUserId } = req.body;
+  const { surveyId } = req.body;
   try {
     const supabase = getSupabase();
-    const { data: user } = await supabase.from('users').select('role').eq('id', adminUserId).single();
-    if (!user || user.role !== 'admin') { res.status(403).send('Forbidden'); return; }
+    const adminUser = await requireVerifiedAdmin(req, res, supabase);
+    if (!adminUser) return;
     
     const { data: survey } = await supabase.from('survey_requests').select('kost_name').eq('id', surveyId).single();
     const { createSurveyFolder } = require('./googleDriveUtils');
@@ -2710,6 +2324,9 @@ async function getDownloadURLFromRef(fileRef: any): Promise<string> {
 }
 
 export const testEmailNotification = functions.https.onRequest({ cors: true }, async (req, res) => {
+  const supabase = getSupabase();
+  const adminUser = await requireVerifiedAdmin(req, res, supabase);
+  if (!adminUser) return;
   const { orderId } = req.query;
   await sendSuccessEmail(orderId as string);
   res.status(200).send('OK');
@@ -3636,6 +3253,8 @@ export const scheduledCleanExpiredDrafts = onSchedule('every 24 hours', async (e
  */
 export const triggerCleanExpiredDrafts = functions.https.onRequest({ cors: true }, async (req, res) => {
   try {
+    const adminUser = await requireVerifiedAdmin(req, res, getSupabase());
+    if (!adminUser) return;
     const daysParam = req.query.days ? parseInt(req.query.days as string, 10) : 30;
     const result = await cleanExpiredDraftsCore(daysParam);
     res.status(200).send({
@@ -3763,8 +3382,10 @@ export const scheduledAutoActivateTenancies = onSchedule('every 60 minutes', asy
 /**
  * triggerAutoActivateTenancies: HTTP trigger untuk sinkronisasi manual / testing admin.
  */
-export const triggerAutoActivateTenancies = functions.https.onRequest({ cors: true }, async (_req, res) => {
+export const triggerAutoActivateTenancies = functions.https.onRequest({ cors: true }, async (req, res) => {
   try {
+    const adminUser = await requireVerifiedAdmin(req, res, getSupabase());
+    if (!adminUser) return;
     const result = await autoActivateTenanciesCore();
     res.status(200).send({
       success: true,
@@ -3977,8 +3598,10 @@ export const scheduledAutoExpireTenancies = onSchedule('every 60 minutes', async
 /**
  * triggerAutoExpireTenancies: HTTP trigger untuk audit / eksekusi manual admin.
  */
-export const triggerAutoExpireTenancies = functions.https.onRequest({ cors: true }, async (_req, res) => {
+export const triggerAutoExpireTenancies = functions.https.onRequest({ cors: true }, async (req, res) => {
   try {
+    const adminUser = await requireVerifiedAdmin(req, res, getSupabase());
+    if (!adminUser) return;
     const result = await autoExpireTenanciesCore();
     res.status(200).send({
       success: true,
@@ -4246,8 +3869,10 @@ export const scheduledAutoExpireKostManager = onSchedule('every 60 minutes', asy
 /**
  * triggerAutoExpireKostManager: HTTP trigger manual audit/admin.
  */
-export const triggerAutoExpireKostManager = functions.https.onRequest({ cors: true }, async (_req, res) => {
+export const triggerAutoExpireKostManager = functions.https.onRequest({ cors: true }, async (req, res) => {
   try {
+    const adminUser = await requireVerifiedAdmin(req, res, getSupabase());
+    if (!adminUser) return;
     const result = await autoExpireKostManagerCore();
     res.status(200).send({
       success: true,

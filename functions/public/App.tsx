@@ -9,6 +9,7 @@ import { getPublishedProperties, getPublishedPropertyDetails, ensureAbsoluteUrl 
 import { createKostSlug, extractKostId } from './utils/slugUtils';
 import { syncGuestFavoritesToUser } from './favoriteService';
 import { GlobalFeedbackHost, showToast } from './utils/uiFeedback';
+import ErrorBoundary from './components/common/ErrorBoundary';
 
 // Code splitting: semua page selain Home dimuat on-demand (lazy)
 const Listings = lazy(() => import('./pages/Listings'));
@@ -757,8 +758,9 @@ const App: React.FC = () => {
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500"></div>
           </div>
         ) : (
-           <Suspense fallback={<PageLoader />}>
-           <Routes>
+           <ErrorBoundary>
+             <Suspense fallback={<PageLoader />}>
+               <Routes>
              <Route path="/payment-status/:orderId" element={<OrderPaymentStatus user={user} />} />
               <Route path={Page.HOME} element={
                 (user?.role === 'owner' || user?.role === 'mitra') ? <Navigate to={Page.DASHBOARD_MITRA} replace /> :
@@ -1000,6 +1002,7 @@ const App: React.FC = () => {
             <Route path="*" element={<Navigate to={Page.HOME} replace />} />
           </Routes>
           </Suspense>
+          </ErrorBoundary>
         )}
       </main>
 

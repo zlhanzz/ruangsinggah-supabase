@@ -28,6 +28,7 @@ import { notificationService } from '../notificationService';
 import { notifyAdminStatusUpdate, notifyAdminTransaction } from '../emailService';
 import { syncResidentStatus, syncSurveyRequest, syncKostManagerRequest } from '../adminService';
 import { Transaction } from '../types';
+import { showToast } from '../utils/uiFeedback';
 
 interface PaymentGatewayProps {
   amount: number;
@@ -216,7 +217,7 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
         if (response.ok) {
           const data = await response.json();
           setConfig(data);
-          setSelectedGateway(data.activeGateway === 'PAKASIR' ? 'PAKASIR' : 'MIDTRANS');
+          setSelectedGateway('MIDTRANS');
           if (data.paymentMethods) {
             setAvailableMethods(data.paymentMethods);
           }
@@ -348,9 +349,7 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
     setIsProcessing(true);
     setError(null);
     try {
-      const endpoint = selectedGateway === 'MIDTRANS' 
-        ? 'https://createmidtranspayment-hzxlewhsuq-uc.a.run.app'
-        : 'https://createpakasirpayment-hzxlewhsuq-uc.a.run.app';
+      const endpoint = 'https://createmidtranspayment-hzxlewhsuq-uc.a.run.app';
 
       const response = await fetch(endpoint, { 
         method: 'POST',
@@ -430,7 +429,7 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
           // @ts-ignore
           window.snap.pay(result.token, {
             onSuccess: (res: any) => onPaymentSuccess(result.orderId),
-            onPending: (res: any) => { alert('Pembayaran tertunda.'); onCancel(); },
+            onPending: (res: any) => { showToast.info('Pembayaran tertunda. Anda dapat melanjutkan pembayaran sebelum batas waktu berakhir.'); onCancel(); },
             onError: (res: any) => setError('Pembayaran gagal.'),
             onClose: () => setIsProcessing(false)
           });
@@ -585,16 +584,20 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
       window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error("Download Error:", err);
-      alert("Gagal mengunduh QRIS. Anda dapat langsung melakukan screenshot layar.");
+      showToast.error("Gagal mengunduh QRIS. Anda dapat langsung melakukan screenshot layar.");
     }
   };
 
   const handleSimulatePayment = async () => {
     setIsProcessing(true);
     try {
+      const { data: { session } } = await supabase.auth.getSession();
       const response = await fetch('https://simulatepaymentsuccess-hzxlewhsuq-uc.a.run.app', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {})
+        },
         body: JSON.stringify({ 
           orderId: currentOrder?.id,
           adminUserId: userId 
@@ -604,15 +607,16 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || 'Gagal simulasi');
     } catch (err: any) {
-      alert("Simulasi Gagal: " + err.message);
+      showToast.error("Simulasi Gagal: " + err.message);
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const isSandbox = JSON.stringify(directData || {}).toUpperCase().includes('SANDBOX');
+  const isSandboxEnv = (config?.midtransEnv || '').toUpperCase() !== 'PRODUCTION';
+  const isSandbox = isSandboxEnv || JSON.stringify(directData || {}).toUpperCase().includes('SANDBOX');
   const currentStatus = (currentOrder?.status || '').toLowerCase();
-  const showAdminSim = (isAdmin || isAdminProp) && (
+  const showAdminSim = isSandboxEnv && (isAdmin || isAdminProp) && (
     !currentStatus || 
     ['pending', 'awaiting_payment', 'pending_approval', 'approved', 'created', 'new', 'unpaid', 'success', 'paid'].includes(currentStatus) ||
     showCheckout
@@ -956,7 +960,7 @@ const PaymentGateway: React.FC<PaymentGatewayProps> = ({
                                 onClick={() => {
                                     const qrString = directData?.qr_string || directData?.payment?.data || directData?.qr_data || directData?.payment_number || directData?.data;
                                     if (qrString) handleDownloadQR(qrString);
-                                    else alert("Gagal mendapatkan data QRIS.");
+                                    else showToast.warning("Gagal mendapatkan data QRIS.");
                                 }}
                                 className="w-full flex items-center justify-center gap-2 bg-slate-100 text-slate-700 py-3 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-slate-200 transition-all cursor-pointer"
                            >

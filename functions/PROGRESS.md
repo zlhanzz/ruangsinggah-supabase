@@ -2,6 +2,34 @@
 
 ## Fitur Selesai (Completed Features)
 
+### 503. Pembersihan Total Pakasir (Midtrans-Only), Authoritative Server-Side Pricing, Verifikasi Signature Webhook Midtrans, & Pengetatan Keamanan Pra-Komersial (`functions/src/index.ts`, `functions/src/securityHelpers.ts`, `PaymentGateway.tsx`, `ErrorBoundary.tsx`, `App.tsx`, `adminService.ts`, `SurveyService.tsx`, `COMPLAINTS_DDL.sql`, `PROPERTY_REPORTS_DDL.sql`, `MIGRATION_SECURITY_RLS.sql`) (November 2026)
+- **Permintaan & Tujuan**:
+  - Menghentikan penggunaan payment gateway Pakasir secara penuh (fokus **100% Midtrans-Only**) sembari tetap menjaga kompatibilitas kolom database historis `transactions.pakasir_order_id` dan `transactions.pakasir_link` yang digunakan untuk menyimpan ID/link Midtrans.
+  - Menutup celah keamanan pembayaran dan akses administratif kritis sebelum tahap komersial: manipulasi harga dari klien (`req.body.amount` / diskon spoof), webhook tanpa verifikasi tanda tangan SHA-512, endpoint sensitif admin tanpa Bearer JWT, UI *white screen* tanpa *Error Boundary*, serta kebijakan RLS permisif di Supabase.
+- **Perbaikan Kritis yang Diimplementasikan**:
+  1. **Pembersihan Total Pakasir (`functions/src/index.ts`, `PaymentGateway.tsx`, `SurveyService.tsx`)**:
+     - Menghapus parameter `pakasirApiKeyParam`, `activeGatewayParam`, fungsi Cloud Functions `createPakasirPayment` dan `pakasirWebhook`, serta seluruh branch UI/endpoint Pakasir di `PaymentGateway.tsx`.
+     - Mengunci `getPaymentConfig` agar selalu mengembalikan `activeGateway: 'MIDTRANS'`, dan `PaymentGateway.tsx` selalu memakai endpoint `createmidtranspayment-hzxlewhsuq-uc.a.run.app`.
+  2. **Modul Keamanan Terpusat (`functions/src/securityHelpers.ts`, Baru)**:
+     - **`verifyMidtransSignature`**: Verifikasi SHA-512 `order_id + status_code + gross_amount + serverKey` menggunakan `crypto.timingSafeEqual`.
+     - **`verifyWebhookAmountMatch`**: Validasi kesesuaian nominal `gross_amount` webhook terhadap total tagihan order (+ tagihan bundling anak jika ada).
+     - **`resolveAuthoritativePaymentAmount` & `buildVerifiedItemDetails`**: Resolusi harga otoritatif langsung dari tabel database (`available_databases`, `kostmanager_packages`, `app_settings` + pengecekan `transactions` untuk diskon member survey 30%, `properties`, `resident_status`, dan `transactions` eksisting), menolak underpayment Booking/Perpanjangan, dan menyusun `item_details` bersih di server.
+     - **`requireVerifiedAdmin`**: Verifikasi token Supabase Bearer JWT (`supabase.auth.getUser(token)`) dan role admin di tabel `public.users`.
+  3. **Hardening Endpoint Backend & Proteksi Simulasi (`functions/src/index.ts`, `adminService.ts`)**:
+     - `midtransWebhook`: Mewajibkan `verifyMidtransSignature` (`403 Invalid signature`) dan `verifyWebhookAmountMatch` (`400 Amount mismatch`).
+     - `simulatePaymentSuccess`: Memblokir otomatis bila `MIDTRANS_IS_PRODUCTION === true` (`403`) serta mewajibkan `requireVerifiedAdmin`; tombol simulator di `PaymentGateway.tsx` mengirim `Authorization: Bearer <token>` dan disembunyikan saat `midtransEnv === 'PRODUCTION'`.
+     - `createMidtransPayment`: Memanggil `resolveAuthoritativePaymentAmount`, tidak lagi menimpa nominal order eksisting dari `req.body.amount`, memicu `syncSurveyRequestsBackend` saat `productType === 'survey'`, dan mengirim `verifiedItemDetails` ke Midtrans.
+     - Melindungi `manualCreateSurveyFolder`, `testEmailNotification`, `triggerCleanExpiredDrafts`, `triggerAutoActivateTenancies`, `triggerAutoExpireTenancies`, dan `triggerAutoExpireKostManager` dengan `requireVerifiedAdmin`, serta memperbarui `generateManualDriveFolder` di `adminService.ts` agar mengirim Bearer token Supabase sesi admin.
+  4. **Ketahanan UI Frontend & Keamanan RLS Supabase (`ErrorBoundary.tsx`, `App.tsx`, `PaymentGateway.tsx`, `COMPLAINTS_DDL.sql`, `PROPERTY_REPORTS_DDL.sql`, `MIGRATION_SECURITY_RLS.sql`)**:
+     - Membuat komponen `<ErrorBoundary>` (`lucide-react`) dan membungkus `<Routes>` di `App.tsx`.
+     - Mengganti 4 pemanggilan `alert()` di `PaymentGateway.tsx` menjadi `showToast(...)`.
+     - Menghapus `USING (true)` / `WITH CHECK (true)` pada `COMPLAINTS_DDL.sql`, `PROPERTY_REPORTS_DDL.sql`, serta menyusun skrip migrasi idempoten `MIGRATION_SECURITY_RLS.sql`.
+- **Verifikasi**:
+  - Cloud Functions TypeScript (`npm.cmd --prefix functions run build`): Lulus (`tsc`, Exit Code `0`, 0 error).
+  - Vite Production Build (`npm.cmd --prefix functions/public run build`): Lulus (`✓ 2517 modules transformed.`, `✓ built in 40.38s`, Exit Code `0`).
+  - Audit `git grep`: `0` sisa endpoint/kode Pakasir aktif; `0` kebijakan `USING (true)` / `WITH CHECK (true)` di ketiga berkas SQL target.
+  - Uji Unit Keamanan (`functions/lib/securityHelpers.js`): **12/12 assertion lulus 100%** (SHA-512 valid/tampered/salah, rekonsiliasi webhook, proteksi spoofing `database`/`kostmanager`/`survey`/`kost_booking`, dan `item_details`).
+
 ### 502. Audit & Penyempurnaan End-to-End Siklus Hidup Pemilik Kost & Properti (`Auth/Google OAuth + KYC`, `Self-Listing`, `KostManager Manual Baru vs Upgrade`, `Agen Survey <-> Admin Staging/Revisi`, `Downgrade Engine Isolasi IP`, & `Booking/Chat Continuity`) (`Login.tsx`, `App.tsx`, `MitraProfile.tsx`, `MitraDashboard.tsx`, `KostFormMitra.tsx`, `KostManagerLanding.tsx`, `KmExtraFieldsSection.tsx`, `AgentDashboard.tsx`, `KostManagerManagement.tsx`, `KostManagerPropertyFormModal.tsx`, `adminService.ts`, `userService.ts`, `MyKost.tsx`, `chatService.ts`, `functions/src/index.ts`, `MIGRATION_KM_LIFECYCLE_DDL.sql`) (November 2026)
 - **Permintaan & Tujuan**:
   - Mengaudit dan menutup seluruh celah fungsional, data, keamanan, paritas form, isolasi hak cipta aset survei (IP), dan kesinambungan booking/perpanjangan/chat lintas 6 aktor (*Pemilik Kost/Mitra, Agen Survey, Super Admin, Dashboard KostManager, User/Penyewa, dan Auth/KYC*) sepanjang siklus registrasi mitra hingga transisi `Biasa <-> KostManager -> Biasa`.

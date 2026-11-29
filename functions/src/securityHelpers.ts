@@ -1,0 +1,500 @@
+// functions/src/securityHelpers.ts
+import * as crypto from 'crypto';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isValidUuid(id: unknown): id is string {
+  return typeof id === 'string' && UUID_REGEX.test(id.trim());
+}
+
+/**
+ * Verify Midtrans webhook SHA-512 signature_key:
+ * SHA512(order_id + status_code + gross_amount + serverKey)
+ */
+export function verifyMidtransSignature(params: {
+  orderId: string;
+  statusCode: string | number;
+  grossAmount: string | number;
+  signatureKey: string;
+  serverKey: string;
+}): boolean {
+  const { orderId, statusCode, grossAmount, signatureKey, serverKey } = params;
+  if (!orderId || statusCode === undefined || statusCode === null || grossAmount === undefined || !signatureKey || !serverKey) {
+    return false;
+  }
+
+  const rawPayload = `${String(orderId)}${String(statusCode)}${String(grossAmount)}${String(serverKey)}`;
+  const expectedHex = crypto.createHash('sha512').update(rawPayload).digest('hex').toLowerCase();
+  const providedHex = String(signatureKey).trim().toLowerCase();
+
+  const expectedBuf = Buffer.from(expectedHex, 'utf8');
+  const providedBuf = Buffer.from(providedHex, 'utf8');
+  if (expectedBuf.length !== providedBuf.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
+
+/**
+ * Check whether Midtrans webhook gross_amount matches expected DB order total.
+ */
+export function verifyWebhookAmountMatch(grossAmount: string | number, expectedTotal: number, toleranceRupiah = 10): boolean {
+  const parsedGross = Number(grossAmount);
+  if (!Number.isFinite(parsedGross) || parsedGross <= 0) return false;
+  if (!Number.isFinite(expectedTotal) || expectedTotal <= 0) return false;
+  return Math.abs(Math.round(parsedGross) - Math.round(expectedTotal)) <= toleranceRupiah;
+}
+
+export function extractBearerToken(req: any): string | null {
+  const authHeader = req?.headers?.authorization || req?.headers?.Authorization;
+  if (!authHeader || typeof authHeader !== 'string') return null;
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : null;
+}
+
+/**
+ * Verifies a Supabase Bearer JWT and checks that the caller holds admin role in public.users.
+ * Sends 401/403 directly on `res` and returns null if unauthorized.
+ */
+export async function requireVerifiedAdmin(
+  req: any,
+  res: any,
+  supabase: any
+): Promise<{ id: string; email?: string; role: string } | null> {
+  if (!supabase) {
+    res.status(500).send({ message: 'Database client not available.' });
+    return null;
+  }
+
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).send({ message: 'Unauthorized: Missing Bearer token.' });
+    return null;
+  }
+
+  try {
+    const { data: authData, error: authError } = await supabase.auth.getUser(token);
+    const authUser = authData?.user;
+    if (authError || !authUser?.id) {
+      res.status(401).send({ message: 'Unauthorized: Invalid or expired session token.' });
+      return null;
+    }
+
+    const { data: userRow, error: userErr } = await supabase
+      .from('users')
+      .select('id, email, role, is_admin')
+      .eq('id', authUser.id)
+      .maybeSingle();
+
+    if (userErr || !userRow || (userRow.role !== 'admin' && userRow.is_admin !== true)) {
+      res.status(403).send({ message: 'Forbidden: Admin privileges required.' });
+      return null;
+    }
+
+    return {
+      id: userRow.id,
+      email: userRow.email || authUser.email,
+      role: 'admin'
+    };
+  } catch (err: any) {
+    console.error('requireVerifiedAdmin error:', err?.message || err);
+    res.status(401).send({ message: 'Unauthorized: Token verification failed.' });
+    return null;
+  }
+}
+
+function findMatchingRoom(roomTypes: any[], metadata: any): any | null {
+  if (!Array.isArray(roomTypes) || roomTypes.length === 0) return null;
+  const targetId = metadata?.roomId ? String(metadata.roomId).trim() : '';
+  const targetNum = metadata?.roomNumber ? String(metadata.roomNumber).trim().toLowerCase() : '';
+  const targetType = metadata?.roomType ? String(metadata.roomType).trim().toLowerCase() : '';
+  const targetVar = metadata?.variantName ? String(metadata.variantName).trim().toLowerCase() : '';
+
+  return (
+    roomTypes.find((r: any) => targetId && String(r?.id || '') === targetId) ||
+    roomTypes.find((r: any) => targetNum && String(r?.roomNumber || r?.name || '').trim().toLowerCase() === targetNum) ||
+    roomTypes.find((r: any) => targetVar && String(r?.name || r?.type || '').trim().toLowerCase() === targetVar) ||
+    roomTypes.find((r: any) => targetType && String(r?.type || r?.roomTypeName || r?.name || '').trim().toLowerCase() === targetType) ||
+    roomTypes[0]
+  );
+}
+
+function getRoomPeriodPrice(room: any, propPrice: number, periodKey: string): { price: number; monthsFactor: number } {
+  const norm = String(periodKey || 'bulanan').toLowerCase().trim();
+  const monthsMap: Record<string, number> = {
+    harian: 1 / 30,
+    mingguan: 0.25,
+    bulanan: 1,
+    '3bulanan': 3,
+    '6bulanan': 6,
+    tahunan: 12
+  };
+  const monthsFactor = monthsMap[norm] ?? 1;
+
+  if (room && Array.isArray(room.pricing)) {
+    const scheme = room.pricing.find((p: any) => String(p?.period || '').toLowerCase() === norm && Number(p?.price) > 0);
+    if (scheme) return { price: Number(scheme.price), monthsFactor };
+  }
+
+  const baseMonthly = Number(room?.price || propPrice || 0);
+  if (norm === 'harian') return { price: Math.round(baseMonthly / 30), monthsFactor };
+  if (norm === 'mingguan') return { price: Math.round(baseMonthly / 4), monthsFactor };
+  return { price: Math.round(baseMonthly * monthsFactor), monthsFactor };
+}
+
+export interface AuthoritativePaymentResult {
+  finalAmount: number;
+  rentAmount: number;
+  facilityAmount: number;
+  existingOrder: any | null;
+  productDisplayName: string;
+}
+
+/**
+ * Resolves and enforces server-side authoritative payment pricing from Supabase
+ * so client-supplied `amount` or `item_details` cannot be tampered downward.
+ */
+export async function resolveAuthoritativePaymentAmount(params: {
+  supabase: any;
+  productType: string;
+  productId: string;
+  userId: string;
+  existingOrderId?: string | null;
+  clientAmount: number;
+  metadata?: any;
+}): Promise<AuthoritativePaymentResult> {
+  const { supabase, productType, productId, userId, existingOrderId, clientAmount, metadata = {} } = params;
+  const finalOrderId = isValidUuid(existingOrderId) ? existingOrderId.trim() : null;
+
+  // 1. Existing DB Order (e.g., approved kost_booking, resuming pending transaction, or existing bill)
+  if (finalOrderId) {
+    const { data: existingTrx, error: trxErr } = await supabase
+      .from('transactions')
+      .select('*')
+      .eq('id', finalOrderId)
+      .maybeSingle();
+
+    if (trxErr || !existingTrx) {
+      throw new Error('Transaksi tidak ditemukan.');
+    }
+    if (existingTrx.user_id !== userId) {
+      throw new Error('Akses ditolak: transaksi tidak sesuai dengan akun Anda.');
+    }
+    const existingStatus = String(existingTrx.status || '').toUpperCase();
+    if (existingStatus === 'EXPIRED') {
+      throw new Error('Sesi pembayaran ini telah kadaluarsa. Silakan buat pengajuan baru.');
+    }
+    if (['PAID', 'SUCCESS', 'SETTLEMENT', 'CAPTURE'].includes(existingStatus)) {
+      throw new Error('Transaksi ini sudah berhasil dibayar.');
+    }
+
+    const baseAmount = Math.round(Number(existingTrx.amount || 0));
+    if (baseAmount <= 0) {
+      throw new Error('Nominal tagihan transaksi tidak valid.');
+    }
+
+    let facilityAmount = 0;
+    const existingFacId = metadata?.existing_facility_id;
+    if (isValidUuid(existingFacId)) {
+      const { data: facTrx } = await supabase
+        .from('transactions')
+        .select('id, amount, user_id, status')
+        .eq('id', existingFacId)
+        .maybeSingle();
+      if (facTrx && facTrx.user_id === userId && !['PAID', 'SUCCESS', 'SETTLEMENT', 'CAPTURE'].includes(String(facTrx.status || '').toUpperCase())) {
+        facilityAmount = Math.round(Number(facTrx.amount || 0));
+      }
+    } else if (existingTrx.metadata?.is_bundled_parent) {
+      const { data: children } = await supabase
+        .from('transactions')
+        .select('amount, status')
+        .eq('metadata->>parent_order_id', existingTrx.id);
+      if (Array.isArray(children)) {
+        facilityAmount = children
+          .filter((c: any) => !['PAID', 'SUCCESS', 'SETTLEMENT', 'CAPTURE'].includes(String(c.status || '').toUpperCase()))
+          .reduce((acc: number, c: any) => acc + Math.round(Number(c.amount || 0)), 0);
+      }
+    }
+
+    return {
+      finalAmount: baseAmount + facilityAmount,
+      rentAmount: baseAmount,
+      facilityAmount,
+      existingOrder: existingTrx,
+      productDisplayName: existingTrx.bill_name || 'Pembayaran Tagihan RuangSinggah'
+    };
+  }
+
+  // 2. Database Kost Product
+  if (productType === 'database' || productType === 'available_database') {
+    const { data: dbProd, error: dbErr } = await supabase
+      .from('available_databases')
+      .select('price, area, campus')
+      .eq('id', productId)
+      .maybeSingle();
+    if (dbErr || !dbProd || Number(dbProd.price) <= 0) {
+      throw new Error('Produk database kost tidak ditemukan atau harga tidak valid.');
+    }
+    const price = Math.round(Number(dbProd.price));
+    return {
+      finalAmount: price,
+      rentAmount: price,
+      facilityAmount: 0,
+      existingOrder: null,
+      productDisplayName: `Database Kost ${dbProd.campus || dbProd.area || ''}`.trim()
+    };
+  }
+
+  // 3. KostManager Subscription Package
+  if (productType === 'kostmanager') {
+    const durationMonths = Math.max(1, Number(metadata?.duration_months || 12));
+    const { data: pkg, error: pkgErr } = await supabase
+      .from('kostmanager_packages')
+      .select('price, label')
+      .eq('duration_months', durationMonths)
+      .maybeSingle();
+
+    if (pkgErr || !pkg || Number(pkg.price) <= 0) {
+      throw new Error('Paket langganan KostManager tidak ditemukan atau tidak aktif.');
+    }
+    const price = Math.round(Number(pkg.price));
+    return {
+      finalAmount: price,
+      rentAmount: price,
+      facilityAmount: 0,
+      existingOrder: null,
+      productDisplayName: `Langganan KostManager - ${pkg.label || `${durationMonths} Bulan`}`
+    };
+  }
+
+  // 4. Survey Service Product
+  if (productType === 'survey') {
+    const { data: settingRow } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', 'survey_catalog')
+      .maybeSingle();
+
+    const basePrice = Number(settingRow?.value?.price ?? 70000);
+    const discountPrice = Number(settingRow?.value?.discount_price ?? 50000);
+    const unitPrice = discountPrice > 0 && discountPrice < basePrice ? discountPrice : basePrice;
+
+    const { data: userDbTrx } = await supabase
+      .from('transactions')
+      .select('id, status')
+      .eq('user_id', userId)
+      .eq('product_type', 'database');
+
+    const hasBoughtDatabase = Array.isArray(userDbTrx) && userDbTrx.some((t: any) =>
+      ['PAID', 'SUCCESS', 'SETTLEMENT', 'CAPTURE'].includes(String(t.status || '').toUpperCase())
+    );
+
+    const kostItems = Array.isArray(metadata?.kostList) && metadata.kostList.length > 0
+      ? metadata.kostList
+      : [{ source: metadata?.source || '' }];
+
+    const computedTotal = kostItems.reduce((sum: number, item: any) => {
+      if (hasBoughtDatabase && item?.source === 'database') {
+        return sum + Math.round(unitPrice * 0.7);
+      }
+      return sum + Math.round(unitPrice);
+    }, 0);
+
+    if (computedTotal <= 0) {
+      throw new Error('Nominal layanan survey tidak valid.');
+    }
+
+    return {
+      finalAmount: computedTotal,
+      rentAmount: computedTotal,
+      facilityAmount: 0,
+      existingOrder: null,
+      productDisplayName: `Jasa Survey Lokasi (${kostItems.length} Lokasi)`
+    };
+  }
+
+  // 5. Rent, Bookings, Extensions, and Extra Bills
+  if (['kost_booking', 'property', 'kost', 'perpanjangan_sewa', 'rent', 'tagihan_ekstra'].includes(productType)) {
+    const { data: prop, error: propErr } = await supabase
+      .from('properties')
+      .select('id, title, price, additional_fee_price, additional_fee_starts_from, room_types')
+      .eq('id', productId)
+      .maybeSingle();
+
+    if (propErr || !prop) {
+      throw new Error('Properti kost tidak ditemukan.');
+    }
+
+    // 5a. Bill bundle or single pending bill settlement
+    if (metadata?.billPayment && Array.isArray(metadata?.pendingBills) && metadata.pendingBills.length > 0) {
+      const bills: any[] = metadata.pendingBills;
+      const realUuids = bills.map(b => b?.id).filter((id): id is string => isValidUuid(id));
+      const dbBillsMap = new Map<string, any>();
+
+      if (realUuids.length > 0) {
+        const { data: dbBills } = await supabase
+          .from('transactions')
+          .select('id, amount, user_id, status')
+          .eq('user_id', userId)
+          .in('id', realUuids);
+        if (Array.isArray(dbBills)) {
+          for (const row of dbBills) {
+            dbBillsMap.set(row.id, row);
+          }
+        }
+      }
+
+      const matchedRoom = findMatchingRoom(prop.room_types || [], metadata);
+      const minMonthlyRent = Math.round(Number(matchedRoom?.price || prop.price || 0));
+      const propFacilityFee = Math.round(Number(prop.additional_fee_price || 0));
+
+      let verifiedTotal = 0;
+      let facilityTotal = 0;
+
+      for (const bill of bills) {
+        const penalty = Math.max(0, Math.round(Number(bill?.penalty || 0)));
+        if (isValidUuid(bill?.id)) {
+          const dbRow = dbBillsMap.get(bill.id);
+          if (!dbRow) {
+            throw new Error('Tagihan tidak ditemukan atau bukan milik akun Anda.');
+          }
+          const amt = Math.round(Number(dbRow.amount || 0)) + penalty;
+          verifiedTotal += amt;
+          if (!bill?.isRent) facilityTotal += amt;
+        } else {
+          const clientItemAmt = Math.round(Number(bill?.total || bill?.amount || 0));
+          const authoritativeFloor = bill?.isRent ? minMonthlyRent : propFacilityFee;
+          const enforcedAmt = Math.max(clientItemAmt, authoritativeFloor);
+          if (enforcedAmt <= 0) {
+            throw new Error('Nominal tagihan tidak valid.');
+          }
+          verifiedTotal += enforcedAmt;
+          if (!bill?.isRent) facilityTotal += enforcedAmt;
+        }
+      }
+
+      return {
+        finalAmount: verifiedTotal,
+        rentAmount: Math.max(0, verifiedTotal - facilityTotal),
+        facilityAmount: facilityTotal,
+        existingOrder: null,
+        productDisplayName: 'Pembayaran Tagihan Sewa Kost'
+      };
+    }
+
+    // 5b. Direct Extension (`manual_extension`) or New Kost Booking
+    const matchedRoom = findMatchingRoom(prop.room_types || [], metadata);
+    const propBasePrice = Number(prop.price || 0);
+    const propFacilityPrice = Math.round(Number(prop.additional_fee_price || 0));
+
+    let expectedRent = 0;
+    let expectedFacility = 0;
+
+    if (productType === 'tagihan_ekstra') {
+      expectedRent = 0;
+      expectedFacility = propFacilityPrice > 0 ? propFacilityPrice : Math.round(Number(clientAmount || 0));
+    } else if (productType === 'perpanjangan_sewa' || productType === 'rent') {
+      const extMonths = Math.max(1, Number(metadata?.extensionPeriod || metadata?.duration || 1));
+      let contractMonthlyRate = Math.round(Number(matchedRoom?.price || propBasePrice || 0));
+
+      // Check existing resident_status / last paid rent for historical contract price parity
+      const residentId = isValidUuid(metadata?.resident_status_id) ? metadata.resident_status_id : null;
+      if (residentId) {
+        const { data: resRow } = await supabase
+          .from('resident_status')
+          .select('id, user_id, last_transaction_id')
+          .eq('id', residentId)
+          .maybeSingle();
+        if (resRow && resRow.user_id === userId && resRow.last_transaction_id) {
+          const { data: lastTrx } = await supabase
+            .from('transactions')
+            .select('amount, metadata')
+            .eq('id', resRow.last_transaction_id)
+            .maybeSingle();
+          const histBase = Number(lastTrx?.metadata?.baseRent || lastTrx?.metadata?.basePrice || 0);
+          if (histBase > 0) {
+            contractMonthlyRate = Math.min(contractMonthlyRate, Math.round(histBase));
+          }
+        }
+      }
+
+      expectedRent = contractMonthlyRate * extMonths;
+      if (metadata?.includeFacility && propFacilityPrice > 0) {
+        expectedFacility = propFacilityPrice;
+      }
+    } else {
+      const periodKey = String(metadata?.period || 'bulanan').toLowerCase();
+      const { price: periodRate, monthsFactor } = getRoomPeriodPrice(matchedRoom, propBasePrice, periodKey);
+      const occupants = Math.max(1, Number(metadata?.occupants || 1));
+      const extraPerPerson = Number(matchedRoom?.additionalCostPerPerson || matchedRoom?.extraOccupantFee || 0);
+      const extraFee = occupants > 1 ? Math.round((occupants - 1) * extraPerPerson * monthsFactor) : 0;
+
+      expectedRent = Math.round(periodRate + extraFee);
+      if (propFacilityPrice > 0 && prop.additional_fee_starts_from !== 'month_2') {
+        expectedFacility = propFacilityPrice;
+      }
+    }
+
+    const expectedMinTotal = expectedRent + expectedFacility;
+    const roundedClient = Math.round(Number(clientAmount || 0));
+    if (expectedMinTotal > 0 && roundedClient < Math.round(expectedMinTotal * 0.99)) {
+      throw new Error(`Nominal pembayaran (Rp ${roundedClient.toLocaleString('id-ID')}) tidak sesuai dengan tarif resmi properti (minimal Rp ${expectedMinTotal.toLocaleString('id-ID')}).`);
+    }
+
+    const finalTotal = Math.max(expectedMinTotal, roundedClient);
+    const effectiveFacility = expectedFacility > 0 ? expectedFacility : Math.round(Number(metadata?.facilityAmount || metadata?.composition?.facilityFee || 0));
+
+    return {
+      finalAmount: finalTotal,
+      rentAmount: Math.max(0, finalTotal - effectiveFacility),
+      facilityAmount: effectiveFacility,
+      existingOrder: null,
+      productDisplayName: productType === 'kost_booking' ? `Booking ${prop.title}` : `Perpanjangan Sewa ${prop.title}`
+    };
+  }
+
+  throw new Error(`Tipe produk tidak didukung: ${productType}`);
+}
+
+export function buildVerifiedItemDetails(params: {
+  productId: string;
+  productType: string;
+  productDisplayName: string;
+  finalAmount: number;
+  rentAmount: number;
+  facilityAmount: number;
+  facilityName?: string;
+}): Array<{ id: string; price: number; quantity: number; name: string }> {
+  const { productId, productType, productDisplayName, finalAmount, rentAmount, facilityAmount, facilityName } = params;
+  const totalRounded = Math.round(finalAmount);
+  const facRounded = Math.round(facilityAmount);
+  const rentRounded = Math.round(rentAmount);
+
+  if (facRounded > 0 && rentRounded > 0 && rentRounded + facRounded === totalRounded && ['kost_booking', 'perpanjangan_sewa', 'rent', 'kost'].includes(productType)) {
+    return [
+      {
+        id: String(productId || 'rent').substring(0, 50),
+        price: rentRounded,
+        quantity: 1,
+        name: String(productDisplayName || 'Sewa Kost').substring(0, 50)
+      },
+      {
+        id: `fac-${String(productId || 'item').substring(0, 40)}`,
+        price: facRounded,
+        quantity: 1,
+        name: String(facilityName || 'Biaya Fasilitas Tambahan').substring(0, 50)
+      }
+    ];
+  }
+
+  return [
+    {
+      id: String(productId || 'item').substring(0, 50),
+      price: totalRounded,
+      quantity: 1,
+      name: String(productDisplayName || 'Pembayaran RuangSinggah').substring(0, 50)
+    }
+  ];
+}
+

@@ -3198,12 +3198,16 @@ export async function getAnalyticsSummary(
 
 export async function generateManualDriveFolder(surveyId: string): Promise<string> {
     try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error('Unauthorized.');
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user;
+        if (!user || !session?.access_token) throw new Error('Unauthorized.');
 
         const response = await fetch('https://us-central1-ruangsinggahid-3afb2.cloudfunctions.net/manualCreateSurveyFolder', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${session.access_token}`
+            },
             body: JSON.stringify({ surveyId, adminUserId: user.id })
         });
 

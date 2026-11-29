@@ -36,22 +36,22 @@ DROP POLICY IF EXISTS "property_reports_insert_policy" ON public.property_report
 DROP POLICY IF EXISTS "property_reports_update_policy" ON public.property_reports;
 DROP POLICY IF EXISTS "property_reports_delete_policy" ON public.property_reports;
 
--- 1. Kebijakan INSERT: Siapapun (publik maupun terotentikasi) dapat mengirim laporan iklan kost
+-- 1. Kebijakan INSERT: Publik/terotentikasi dapat melaporkan iklan, namun tidak boleh memalsukan reporter_id milik user lain
 CREATE POLICY "property_reports_insert_policy"
     ON public.property_reports FOR INSERT
-    WITH CHECK (true);
+    WITH CHECK (reporter_id IS NULL OR auth.uid() = reporter_id);
 
--- 2. Kebijakan SELECT: Pengguna dan Admin dapat membaca laporan
+-- 2. Kebijakan SELECT: Hanya pelapor bersangkutan dan Admin yang dapat membaca detail laporan
 CREATE POLICY "property_reports_select_policy"
     ON public.property_reports FOR SELECT
-    USING (true);
+    USING (auth.uid() = reporter_id OR public.is_admin());
 
--- 3. Kebijakan UPDATE: Admin dapat memperbarui status laporan dan mencatat penalti/revisi
+-- 3. Kebijakan UPDATE: Eksklusif Admin untuk memperbarui status laporan & penalti
 CREATE POLICY "property_reports_update_policy"
     ON public.property_reports FOR UPDATE
-    USING (true);
+    USING (public.is_admin());
 
--- 4. Kebijakan DELETE: Admin dapat menghapus laporan jika diperlukan
+-- 4. Kebijakan DELETE: Eksklusif Admin untuk menghapus laporan
 CREATE POLICY "property_reports_delete_policy"
     ON public.property_reports FOR DELETE
-    USING (true);
+    USING (public.is_admin());

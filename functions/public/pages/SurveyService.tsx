@@ -218,7 +218,7 @@ const SurveyService: React.FC<SurveyServiceProps> = ({ user, onPageChange, valid
     setShowSuccess(true);
     
     // NOTE: Manual database insertion was removed here.
-    // The survey_request is now created by the backend (createPakasirPayment) 
+    // The survey_request is now created by the backend (createMidtransPayment) 
     // and status is updated via Webhook to prevent duplication.
   };
 

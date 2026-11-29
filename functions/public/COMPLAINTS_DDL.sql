@@ -43,22 +43,35 @@ DROP POLICY IF EXISTS "complaints_insert_policy" ON public.complaints;
 DROP POLICY IF EXISTS "complaints_update_policy" ON public.complaints;
 DROP POLICY IF EXISTS "complaints_delete_policy" ON public.complaints;
 
--- Kebijakan SELECT: Penyewa dapat melihat tiketnya sendiri, Admin/KostManager dapat melihat semua tiket
+-- Kebijakan SELECT: Pelapor melihat tiketnya sendiri, Pemilik melihat komplain kostnya, Admin melihat semua
 CREATE POLICY "complaints_select_policy" 
   ON public.complaints FOR SELECT 
-  USING (true);
+  USING (
+    auth.uid() = user_id
+    OR public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.properties p
+      WHERE p.id = complaints.kost_id AND p.owner_uid = auth.uid()
+    )
+  );
 
--- Kebijakan INSERT: Penyewa yang telah login dapat memasukkan laporan kendala
+-- Kebijakan INSERT: Penyewa yang telah login hanya dapat memasukkan tiket atas user_id miliknya
 CREATE POLICY "complaints_insert_policy" 
   ON public.complaints FOR INSERT 
-  WITH CHECK (true);
+  WITH CHECK (auth.uid() IS NOT NULL AND auth.uid() = user_id);
 
--- Kebijakan UPDATE: Admin & KostManager dapat memperbarui status tiket & catatan
+-- Kebijakan UPDATE: Pemilik kost terkait & Admin dapat memperbarui status tiket & catatan
 CREATE POLICY "complaints_update_policy" 
   ON public.complaints FOR UPDATE 
-  USING (true);
+  USING (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.properties p
+      WHERE p.id = complaints.kost_id AND p.owner_uid = auth.uid()
+    )
+  );
 
--- Kebijakan DELETE: Admin dapat menghapus tiket lama jika diperlukan
+-- Kebijakan DELETE: Eksklusif Admin
 CREATE POLICY "complaints_delete_policy" 
   ON public.complaints FOR DELETE 
-  USING (true);
+  USING (public.is_admin());
