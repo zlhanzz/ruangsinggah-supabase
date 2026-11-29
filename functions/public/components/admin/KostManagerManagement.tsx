@@ -27,6 +27,7 @@ import {
     triggerKostManagerAgentAssignmentEmail,
     deactivateKostManagerAndRestoreSelfListing
 } from '../../adminService';
+import { showToast, showConfirm } from '../../utils/uiFeedback';
 import { invalidatePropertiesCache } from '../../userService';
 import { notifySurveyRevisionRequested } from '../../notificationService';
 import { 
@@ -680,7 +681,14 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
 
     // Approve and Activate Auto-Pilot service
     const handleApproveAndActivate = async (req: any, prop: any) => {
-        if (!window.confirm(`Setujui seluruh hasil pendataan dan aktifkan layanan Auto-Pilot untuk "${req.kost_name}" sekarang?\n\nProperti akan langsung berstatus AKTIF dan tayang di platform pencarian.`)) return;
+        const confirmed = await showConfirm({
+            title: `Aktifkan Auto-Pilot: ${req.kost_name}`,
+            message: `Setujui seluruh hasil pendataan dan aktifkan layanan KostManager untuk "${req.kost_name}" sekarang?`,
+            details: 'Properti akan langsung berstatus AKTIF, tayang di katalog publik, dan masa aktif langganan mulai berjalan.',
+            confirmText: 'Ya, Aktifkan Layanan',
+            variant: 'primary',
+        });
+        if (!confirmed) return;
         setIsSubmitting(true);
         try {
             const propId = prop?.id || req.property_id;
@@ -849,13 +857,13 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
                     .ilike('notes', '%KostManager%');
             }
 
-            alert(`✅ Layanan KostManager untuk "${req.kost_name}" berhasil diaktifkan sepenuhnya (ACTIVE)!`);
+            showToast.success(`Layanan KostManager untuk "${req.kost_name}" berhasil diaktifkan sepenuhnya (ACTIVE)!`);
             setReviewModalOpen(false);
             await loadData();
             refreshData();
         } catch (err) {
             console.error('Error activating KostManager:', err);
-            alert('Gagal mengaktifkan layanan: ' + (err as Error).message);
+            showToast.error('Gagal mengaktifkan layanan: ' + (err as Error).message);
         } finally {
             setIsSubmitting(false);
         }
@@ -868,7 +876,7 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
 
         const activeAuditedKeys = Object.keys(auditedSections).filter(k => auditedSections[k]);
         if (!revisionNotes.trim() && revisionCategories.length === 0 && activeAuditedKeys.length === 0) {
-            alert('Mohon tandai setidaknya satu bagian yang perlu diperbaiki atau tuliskan catatan evaluasi.');
+            showToast.warning('Mohon tandai setidaknya satu bagian yang perlu diperbaiki atau tuliskan catatan evaluasi.');
             return;
         }
 
@@ -1045,7 +1053,7 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
                 );
             }
 
-            alert(`✅ Evaluasi berhasil dikirim ke Surveyor!\n\nStatus pendataan diperbarui menjadi "PERLU REVISI". Surveyor telah menerima notifikasi dan instruksi perbaikan.`);
+            showToast.success('Evaluasi berhasil dikirim ke Surveyor! Status pendataan diperbarui menjadi PERLU REVISI.');
             setRevisionModalOpen(false);
             setReviewModalOpen(false);
             setRevisionCategories([]);
@@ -1055,7 +1063,7 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
             refreshData();
         } catch (err) {
             console.error('Error submitting survey revision:', err);
-            alert('Gagal mengirim evaluasi: ' + (err as Error).message);
+            showToast.error('Gagal mengirim evaluasi: ' + (err as Error).message);
         } finally {
             setIsSubmittingRevision(false);
         }
@@ -1106,31 +1114,38 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
                     console.warn('[KostManagerManagement] Email dispatch notice:', e);
                 });
             }
-            alert(isNewAgentAssigned 
-                ? 'Permintaan KostManager berhasil diperbarui & notifikasi email resmi telah dikirim ke agen.'
+            showToast.success(isNewAgentAssigned 
+                ? 'Permintaan KostManager berhasil diperbarui & notifikasi email resmi dikirim ke agen.'
                 : 'Permintaan KostManager berhasil diperbarui.');
             setEditingRequest(null);
             loadData();
             refreshData();
         } catch (err) {
             console.error(err);
-            alert('Gagal memperbarui data.');
+            showToast.error('Gagal memperbarui data.');
         } finally {
             setIsSubmitting(false);
         }
     };
 
     const handleDelete = async (id: string, name: string) => {
-        if (!window.confirm(`Apakah Anda yakin ingin menghapus permintaan KostManager untuk "${name}"?\n\nJika properti sudah aktif terkelola, properti akan secara otomatis dikembalikan statusnya menjadi Mitra Biasa (Self-Listing) dan seluruh data serta foto mandiri asli mitra akan dipulihkan.`)) return;
+        const confirmed = await showConfirm({
+            title: `Hapus Pengajuan KM: ${name}`,
+            message: `Apakah Anda yakin ingin menghapus permintaan KostManager untuk "${name}"?`,
+            details: 'Jika properti sudah aktif terkelola, status akan otomatis dikembalikan ke Mitra Biasa (Self-Listing) dan seluruh data serta foto mandiri asli mitra akan dipulihkan.',
+            confirmText: 'Ya, Hapus Permintaan',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         setIsSubmitting(true);
         try {
             await deleteKostManagerRequest(id);
-            alert('Permintaan berhasil dihapus.');
+            showToast.success('Permintaan berhasil dihapus.');
             loadData();
             refreshData();
         } catch (err) {
             console.error(err);
-            alert('Gagal menghapus permintaan.');
+            showToast.error('Gagal menghapus permintaan.');
         } finally {
             setIsSubmitting(false);
         }
@@ -1172,7 +1187,10 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
     };
 
     const handleAssignAgentInline = async (reqId: string, agentId: string) => {
-        if (!agentId) return alert('Silakan pilih agen terlebih dahulu.');
+        if (!agentId) {
+            showToast.warning('Silakan pilih agen terlebih dahulu.');
+            return;
+        }
         const selectedAgent = agents.find(a => a.id === agentId);
         if (!selectedAgent) return;
         
@@ -1188,16 +1206,23 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
             triggerKostManagerAgentAssignmentEmail(reqId, agentId).catch(e => {
                 console.warn('[KostManagerManagement] Email dispatch notice:', e);
             });
-            alert('Agen berhasil ditugaskan & email penugasan resmi telah dikirim ke agen.');
+            showToast.success('Agen berhasil ditugaskan & email penugasan resmi telah dikirim ke agen.');
             loadData();
             refreshData();
         } catch (err) {
             console.error(err);
-            alert('Gagal menugaskan agen.');
+            showToast.error('Gagal menugaskan agen.');
         } finally {
             setIsSubmitting(false);
         }
     };
+
+    const agentActiveCountMap = requests.reduce<Record<string, number>>((acc, r) => {
+        if (r.assigned_agent_id && !['ACTIVE', 'COMPLETED', 'CANCELLED'].includes(r.status)) {
+            acc[r.assigned_agent_id] = (acc[r.assigned_agent_id] || 0) + 1;
+        }
+        return acc;
+    }, {});
 
     const filteredRequests = requests.filter(req => {
         if (activeTab === 'ALL') return true;
@@ -1406,9 +1431,9 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
                 {onNavigateToPortal && (
                     <button
                         onClick={onNavigateToPortal}
-                        className="bg-orange-500 hover:bg-orange-600 text-white px-5 py-3 rounded-2xl text-xs font-black uppercase tracking-wider shadow-md transition-all active:scale-95 flex items-center gap-2 shrink-0"
+                        className="bg-orange-500 hover:bg-orange-600 text-white px-5 py-3 rounded-2xl text-xs font-black uppercase tracking-wider shadow-md transition-all active:scale-95 flex items-center gap-2 shrink-0 cursor-pointer"
                     >
-                        📊 Buka Portal Operasional KostManager
+                        <Eye size={15} /> Buka Portal Operasional KostManager
                     </button>
                 )}
             </div>
@@ -1416,22 +1441,23 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
             {/* Pipeline Tabs Status Filter */}
             <div className="flex flex-wrap gap-2 border-b border-gray-100 pb-4">
                 {[
-                    { key: 'ALL', label: 'Semua Permohonan', count: totalAll, color: 'bg-gray-100 text-gray-800' },
-                    { key: 'NEED_AGENT', label: '🔴 Butuh Agen', count: totalNeedAgent, color: 'bg-amber-100 text-amber-800' },
-                    { key: 'SURVEYING', label: '⚡ Proses Survey', count: totalSurveying, color: 'bg-blue-100 text-blue-800' },
-                    { key: 'VERIFICATION', label: '📥 Butuh Verifikasi / Review', count: totalVerification, color: 'bg-emerald-100 text-emerald-900 font-bold' },
-                    { key: 'ACTIVE', label: '🟢 Aktif Autopilot', count: totalActive, color: 'bg-green-100 text-green-800' }
+                    { key: 'ALL', label: 'Semua Permohonan', count: totalAll, color: 'bg-gray-100 text-gray-800', icon: <Layers size={13} /> },
+                    { key: 'NEED_AGENT', label: 'Butuh Agen', count: totalNeedAgent, color: 'bg-amber-100 text-amber-800', icon: <AlertCircle size={13} className="text-rose-500" /> },
+                    { key: 'SURVEYING', label: 'Proses Survey', count: totalSurveying, color: 'bg-blue-100 text-blue-800', icon: <Zap size={13} className="text-blue-500" /> },
+                    { key: 'VERIFICATION', label: 'Butuh Verifikasi / Review', count: totalVerification, color: 'bg-emerald-100 text-emerald-900 font-bold', icon: <ClipboardCheck size={13} className="text-emerald-600" /> },
+                    { key: 'ACTIVE', label: 'Aktif Autopilot', count: totalActive, color: 'bg-green-100 text-green-800', icon: <CheckCircle2 size={13} className="text-emerald-500" /> }
                 ].map(tab => (
                     <button
                         key={tab.key}
                         onClick={() => setActiveTab(tab.key as any)}
                         type="button"
-                        className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 border ${
+                        className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 border cursor-pointer ${
                             activeTab === tab.key
                                 ? 'bg-gray-900 text-white border-gray-900 shadow-md shadow-gray-900/10'
                                 : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'
                         }`}
                     >
+                        {tab.icon}
                         <span>{tab.label}</span>
                         <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black ${tab.color}`}>
                             {tab.count}
@@ -1574,6 +1600,22 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
                                                         <Bed size={11} className="text-slate-500 shrink-0" />
                                                         <span>{totalRoomsCount} Kamar ({emptyRoomsCount} Kosong)</span>
                                                     </span>
+                                                    {(() => {
+                                                        const onboardingMode = req.transaction?.metadata?.onboardingMode || ((req.notes || '').toLowerCase().includes('[pendaftaran kost baru]') ? 'NEW' : (req.property_id ? 'UPGRADE' : 'NEW'));
+                                                        const expDate = req.transaction?.metadata?.km_expired_at || req.expires_at || req.active_until;
+                                                        return (
+                                                            <>
+                                                                <span className={`px-2 py-1 rounded-xl text-[9px] font-black uppercase tracking-wider border ${onboardingMode === 'UPGRADE' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
+                                                                    {onboardingMode === 'UPGRADE' ? 'Upgrade Mandiri' : 'Daftar Baru'}
+                                                                </span>
+                                                                {req.status === 'ACTIVE' && expDate && (
+                                                                    <span className="px-2 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-black uppercase tracking-wider flex items-center gap-1">
+                                                                        <Calendar size={10} /> s/d {new Date(expDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                                    </span>
+                                                                )}
+                                                            </>
+                                                        );
+                                                    })()}
                                                 </div>
 
                                                 {/* Alamat Properti */}
@@ -1713,9 +1755,14 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
                                                             className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-orange-500/20 shadow-2xs"
                                                         >
                                                             <option value="">-- Pilih Agen --</option>
-                                                            {agents.map(agent => (
-                                                                <option key={agent.id} value={agent.id}>{agent.name}</option>
-                                                            ))}
+                                                            {agents.map(agent => {
+                                                                const workload = agentActiveCountMap[agent.id] || 0;
+                                                                return (
+                                                                    <option key={agent.id} value={agent.id}>
+                                                                        {agent.name} ({workload} tugas aktif)
+                                                                    </option>
+                                                                );
+                                                            })}
                                                         </select>
                                                         <button
                                                             type="button"
@@ -3765,19 +3812,26 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
                                         type="button"
                                         disabled={isSubmitting}
                                         onClick={async () => {
-                                            if (!window.confirm(`Apakah Anda yakin ingin menonaktifkan layanan KostManager untuk "${reviewRequest.kost_name}" dan mengembalikannya ke Mitra Biasa (Self-Listing)?\n\nSeluruh foto dan informasi mandiri asli mitra akan dipulihkan secara otomatis.`)) return;
+                                            const confirmed = await showConfirm({
+                                                title: `Nonaktifkan KM: ${reviewRequest.kost_name}`,
+                                                message: `Apakah Anda yakin ingin menonaktifkan layanan KostManager untuk "${reviewRequest.kost_name}" dan mengembalikannya ke Mitra Biasa (Self-Listing)?`,
+                                                details: 'Seluruh foto dan informasi mandiri asli mitra akan dipulihkan secara otomatis (atau wajib dilengkapi ulang bila kost terdaftar baru).',
+                                                confirmText: 'Kembalikan ke Mitra',
+                                                variant: 'warning',
+                                            });
+                                            if (!confirmed) return;
                                             setIsSubmitting(true);
                                             try {
                                                 const propId = reviewProperty?.id || reviewRequest.property_id;
                                                 if (!propId) throw new Error('ID Properti tidak ditemukan');
                                                 const res = await deactivateKostManagerAndRestoreSelfListing(propId);
-                                                alert(`✅ ${res.message}`);
+                                                showToast.success(res.message);
                                                 setReviewModalOpen(false);
                                                 await loadData();
                                                 refreshData();
                                             } catch (err: any) {
                                                 console.error('Error deactivating:', err);
-                                                alert('Gagal menonaktifkan layanan: ' + (err.message || 'Terjadi kesalahan sistem'));
+                                                showToast.error('Gagal menonaktifkan layanan: ' + (err.message || 'Terjadi kesalahan sistem'));
                                             } finally {
                                                 setIsSubmitting(false);
                                             }
@@ -4862,9 +4916,9 @@ ${revisionNotes || '(Mohon lengkapi perbaikan melalui formulir pendataan)'}\n\n`
                                                 try {
                                                     const link = await generateManualDriveFolder(editingRequest.id);
                                                     setEditForm({ ...editForm, result_drive_link: link });
-                                                    alert('Folder Google Drive berhasil dibuat!');
+                                                    showToast.success('Folder Google Drive berhasil dibuat!');
                                                 } catch (err) {
-                                                    alert('Gagal membuat folder: ' + (err as Error).message);
+                                                    showToast.error('Gagal membuat folder: ' + (err as Error).message);
                                                 } finally {
                                                     setIsSubmitting(false);
                                                 }

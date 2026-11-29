@@ -22,12 +22,14 @@ import {
     Briefcase, GraduationCap, Heart, MapPin, Trash2, FileText,
     Bed, Lock, Send, ShieldCheck, Sparkles, CheckCircle2, AlertCircle, Phone, Mail, Building2, Receipt,
     Printer, Share2, Download, Calendar, Wrench, AlertTriangle, Wind, Droplets, BedDouble, ZoomIn, RotateCw,
-    Wifi, HelpCircle
+    Wifi, HelpCircle, Star
 } from 'lucide-react';
 import MitraProfile from './MitraProfile';
 import ChatWindow from '../components/ChatWindow';
 import { sendWhatsAppTemplate } from '../whatsappService';
 import MitraTenantManagement from '../components/mitra/MitraTenantManagement';
+import { MitraKmProgressPanel } from '../components/mitra/MitraKmProgressPanel';
+import { showToast, showConfirm } from '../utils/uiFeedback';
 
 interface MitraDashboardProps {
     uid: string;
@@ -172,6 +174,8 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
     const [activeChat, setActiveChat] = useState<ChatSession | null>(null);
     const [chatSearchQuery, setChatSearchQuery] = useState('');
     const [chatCategoryFilter, setChatCategoryFilter] = useState<'all' | 'resident' | 'inquirer'>('all');
+    const [propertySearch, setPropertySearch] = useState('');
+    const [propertyFilter, setPropertyFilter] = useState<'all' | 'published' | 'km' | 'self' | 'needs_setup' | 'review' | 'suspended'>('all');
     const [searchTerm, setSearchTerm] = useState('');
     const [stats, setStats] = useState({ totalRevenue: 0, availableBalance: 0, pendingApprovals: 0, totalViews: 1240, ctr: 4.2, activeTenants: 0, availableRooms: 0 });
     const [showKostForm, setShowKostForm] = useState(false);
@@ -335,13 +339,20 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
         };
     }, [checkDraft]);
 
-    const handleDeleteDraft = (e?: React.MouseEvent) => {
+    const handleDeleteDraft = async (e?: React.MouseEvent) => {
         if (e) e.stopPropagation();
-        if (window.confirm('Apakah Anda yakin ingin menghapus draft pendaftaran kost ini? Data formulir yang belum disimpan akan dibersihkan.')) {
+        const confirmed = await showConfirm({
+            title: 'Hapus Draft Pendaftaran',
+            message: 'Apakah Anda yakin ingin menghapus draft pendaftaran kost ini? Data formulir yang belum disimpan akan dibersihkan.',
+            confirmText: 'Hapus Draft',
+            variant: 'danger',
+        });
+        if (confirmed) {
             try {
                 localStorage.removeItem(draftStorageKey);
                 setActiveDraft(null);
                 window.dispatchEvent(new Event('kost_draft_updated'));
+                showToast.info('Draft pendaftaran berhasil dihapus.');
             } catch { }
         }
     };
@@ -472,27 +483,27 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
     const handleSubmitKmRequest = async () => {
         if (!selectedKmForRequest) return;
         if (requestTab === 'hold' && !requestRoomNumber) {
-            alert('Silakan pilih nomor kamar yang ingin di-hold/kunci.');
+            showToast.warning('Silakan pilih nomor kamar yang ingin di-hold/kunci.');
             return;
         }
         if (requestTab === 'price' && (!requestTargetPrice || !requestNotes)) {
-            alert('Silakan masukkan harga baru dan alasan penyesuaian.');
+            showToast.warning('Silakan masukkan harga baru dan alasan penyesuaian.');
             return;
         }
         if (requestTab === 'maintenance' && !requestNotes) {
-            alert('Silakan jelaskan detail perbaikan atau kendala fasilitas.');
+            showToast.warning('Silakan jelaskan detail perbaikan atau kendala fasilitas.');
             return;
         }
 
         setIsSubmittingRequest(true);
         try {
-            alert('Permintaan Anda berhasil dikirim ke Tim KostManager RuangSinggah! Tim kami akan segera menindaklanjuti.');
+            showToast.success('Permintaan Anda berhasil dikirim ke Tim KostManager RuangSinggah! Tim kami akan segera menindaklanjuti.');
             setShowKmRequestModal(false);
             setRequestNotes('');
             setRequestRoomNumber('');
             setRequestTargetPrice('');
         } catch (e: any) {
-            alert('Gagal mengirim permintaan: ' + e.message);
+            showToast.error('Gagal mengirim permintaan: ' + e.message);
         } finally {
             setIsSubmittingRequest(false);
         }
@@ -500,7 +511,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
 
     const handleTestWhatsApp = async () => {
         if (!testWaPhone) {
-            alert('Masukkan nomor WhatsApp (format 628xxx)');
+            showToast.warning('Masukkan nomor WhatsApp (format 628xxx).');
             return;
         }
         setIsTestingWa(true);
@@ -510,12 +521,12 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                 templateName: 'hello_world'
             });
             if (res.success) {
-                alert('Berhasil! Silakan cek WhatsApp Anda.');
+                showToast.success('Berhasil! Silakan cek pesan WhatsApp Anda.');
             } else {
-                alert('Gagal: ' + (res.error?.error?.message || 'Error tidak diketahui'));
+                showToast.error('Gagal: ' + (res.error?.error?.message || 'Error tidak diketahui'));
             }
         } catch (err: any) {
-            alert('Error: ' + err.message);
+            showToast.error('Error: ' + err.message);
         } finally {
             setIsTestingWa(false);
         }
@@ -523,11 +534,11 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
 
     const saveWithdrawalAccount = async () => {
         if (!editForm.bank_name || !editForm.bank_account || !editForm.bank_account_name) {
-            alert('Mohon lengkapi nama bank, nomor rekening, dan nama pemilik rekening.');
+            showToast.warning('Mohon lengkapi nama bank, nomor rekening, dan nama pemilik rekening.');
             return;
         }
         if (editForm.bank_account.replace(/\D/g, '').length < 4) {
-            alert('Nomor rekening tidak valid. Mohon periksa kembali.');
+            showToast.warning('Nomor rekening tidak valid. Mohon periksa kembali.');
             return;
         }
         setIsSavingBank(true);
@@ -558,9 +569,9 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                 bank_account_name: cleanName
             });
             setIsEditingBank(false);
-            alert('Rekening penarikan berhasil disimpan & terhubung!');
+            showToast.success('Rekening penarikan berhasil disimpan & terhubung!');
         } catch (e: any) {
-            alert('Gagal menyimpan rekening: ' + e.message);
+            showToast.error('Gagal menyimpan rekening: ' + e.message);
         } finally {
             setIsSavingBank(false);
         }
@@ -568,7 +579,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
 
     const checkVerification = () => {
         if (!isVerified) {
-            alert('Akses Dibatasi! Anda harus memverifikasi identitas terlebih dahulu sebelum dapat menambah atau mengelola unit kost.');
+            showToast.warning('Akses Dibatasi! Anda harus memverifikasi identitas terlebih dahulu sebelum menambah atau mengelola unit kost.');
             handleMenuChange('profile');
             return false;
         }
@@ -854,7 +865,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
             setApprovingBooking(null);
         } catch (err: any) {
             console.error('Gagal menyetujui pesanan:', err);
-            alert('Gagal menyetujui: ' + (err.message || 'Terjadi kesalahan'));
+            showToast.error('Gagal menyetujui: ' + (err.message || 'Terjadi kesalahan'));
         } finally {
             setIsSubmittingApprove(false);
         }
@@ -880,9 +891,9 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
             ));
             await loadData();
             setRejectingBooking(null);
-            alert('Pengajuan sewa telah ditolak dengan alasan: ' + finalReason);
+            showToast.info('Pengajuan sewa telah ditolak dengan alasan: ' + finalReason);
         } catch (err: any) {
-            alert('Gagal menolak pesanan: ' + err.message);
+            showToast.error('Gagal menolak pesanan: ' + err.message);
         } finally {
             setIsSubmittingReject(false);
         }
@@ -900,27 +911,32 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
             return isNaN(d.getTime()) ? dStr : d.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
         };
 
-        let confirmMsg = `Konfirmasi bahwa Anda telah menyerahkan kunci kamar fisik kepada calon penghuni (${booking.user?.name || 'Penghuni'})?`;
-        if (isEarly) {
-            confirmMsg = `Perhatian: Calon penghuni dijadwalkan masuk tanggal ${formatD(plannedStart)}. Menyerahkan kunci hari ini (${formatD(todayStr)}) akan otomatis memajukan masa sewa penyewa mulai hari ini dan mempercepat jatuh tempo sewa/perpanjangan berikutnya secara proporsional.\n\nApakah Anda yakin ingin menyerahkan kunci dan mengaktifkan sewa hari ini?`;
-        }
-        if (!window.confirm(confirmMsg)) return;
+        const confirmed = await showConfirm({
+            title: 'Konfirmasi Serah Terima Kunci',
+            message: isEarly
+                ? `Calon penghuni dijadwalkan masuk tanggal ${formatD(plannedStart)}. Menyerahkan kunci hari ini (${formatD(todayStr)}) akan memajukan masa sewa penyewa mulai hari ini.`
+                : `Konfirmasi bahwa Anda telah menyerahkan kunci kamar fisik kepada calon penghuni (${booking.user?.name || 'Penghuni'})?`,
+            details: isEarly ? 'Jatuh tempo sewa dan perpanjangan berikutnya akan disesuaikan secara proporsional.' : undefined,
+            confirmText: 'Ya, Serahkan Kunci',
+            variant: isEarly ? 'warning' : 'primary',
+        });
+        if (!confirmed) return;
         try {
             setLoading(true);
             const targetId = booking.resident_status_id || booking.id;
             const res = await confirmCheckIn(targetId, 'owner', 'Kunci diserahkan langsung oleh pemilik kost');
             if (res.success) {
                 if ((res as any).isEarly) {
-                    alert(`Serah terima kunci kamar berhasil dicatat! Masa sewa penyewa telah resmi dimajukan menjadi ${formatD((res as any).newStartDate)} s/d ${formatD((res as any).newEndDate)}.`);
+                    showToast.success(`Serah terima kunci dicatat! Masa sewa dimajukan menjadi ${formatD((res as any).newStartDate)} s/d ${formatD((res as any).newEndDate)}.`);
                 } else {
-                    alert('Serah terima kunci kamar berhasil dicatat. Status sewa kini aktif.');
+                    showToast.success('Serah terima kunci kamar berhasil dicatat. Status sewa kini aktif.');
                 }
                 await loadData();
             } else {
-                alert('Gagal serah terima: ' + (res.error || 'Terjadi kesalahan'));
+                showToast.error('Gagal serah terima: ' + (res.error || 'Terjadi kesalahan'));
             }
         } catch (err: any) {
-            alert('Terjadi kesalahan: ' + err.message);
+            showToast.error('Terjadi kesalahan: ' + err.message);
         } finally {
             setLoading(false);
         }
@@ -929,29 +945,42 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
     const handleApproveEarlyCheckIn = async (booking: any) => {
         const proposedDate = booking.metadata?.early_checkin_proposed_date;
         if (!proposedDate) {
-            alert('Tanggal early check-in tidak valid.');
+            showToast.warning('Tanggal early check-in tidak valid.');
             return;
         }
-        if (!window.confirm(`Setujui pemajuan tanggal masuk menjadi ${proposedDate}? Tanggal mulai dan selesai sewa akan otomatis diperbarui. Serah terima kunci tetap dilakukan saat penyewa tiba di kost.`)) return;
+        const confirmed = await showConfirm({
+            title: 'Setujui Masuk Lebih Awal',
+            message: `Setujui pemajuan tanggal masuk menjadi ${proposedDate}?`,
+            details: 'Tanggal mulai dan selesai sewa akan otomatis diperbarui. Serah terima kunci tetap dilakukan saat penyewa tiba di kost.',
+            confirmText: 'Ya, Setujui',
+            variant: 'primary',
+        });
+        if (!confirmed) return;
         try {
             setLoading(true);
             const targetId = booking.resident_status_id || booking.id;
             const res = await approveEarlyCheckIn(targetId, proposedDate);
             if (res.success) {
-                alert(`Permintaan masuk lebih awal disetujui! Tanggal sewa baru: ${res.newStartDate} s/d ${res.newEndDate}. Serah terima kunci fisik dapat dilakukan saat penyewa tiba di lokasi.`);
+                showToast.success(`Permintaan masuk lebih awal disetujui! Periode baru: ${res.newStartDate} s/d ${res.newEndDate}.`);
                 await loadData();
             } else {
-                alert('Gagal menyetujui: ' + (res.error || 'Terjadi kesalahan'));
+                showToast.error('Gagal menyetujui: ' + (res.error || 'Terjadi kesalahan'));
             }
         } catch (err: any) {
-            alert('Terjadi kesalahan: ' + err.message);
+            showToast.error('Terjadi kesalahan: ' + err.message);
         } finally {
             setLoading(false);
         }
     };
 
     const handleDeleteKost = async (id: string) => {
-        if (!window.confirm('Apakah Anda yakin ingin menghapus kost ini secara permanen? Tindakan ini tidak dapat dibatalkan.')) return;
+        const confirmed = await showConfirm({
+            title: 'Hapus Kost Permanen',
+            message: 'Apakah Anda yakin ingin menghapus kost ini secara permanen? Tindakan ini tidak dapat dibatalkan.',
+            confirmText: 'Ya, Hapus Kost',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         try {
             setLoading(true);
             const { error } = await supabase
@@ -960,10 +989,10 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                 .eq('id', id);
             if (error) throw error;
 
-            alert('Kost berhasil dihapus.');
+            showToast.success('Kost berhasil dihapus.');
             await loadData();
         } catch (err: any) {
-            alert('Gagal menghapus kost: ' + err.message);
+            showToast.error('Gagal menghapus kost: ' + err.message);
         } finally {
             setLoading(false);
         }
@@ -974,15 +1003,15 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
         const requestedAmount = withdrawAmount ? parseCurrencyInput(withdrawAmount) : available;
         
         if (requestedAmount < 10000) {
-            alert('Nominal minimal penarikan adalah Rp 10.000');
+            showToast.warning('Nominal minimal penarikan adalah Rp 10.000');
             return;
         }
         if (requestedAmount > available) {
-            alert(`Nominal penarikan (${FORMAT_CURRENCY(requestedAmount)}) melebihi saldo tersedia (${FORMAT_CURRENCY(available)}).`);
+            showToast.warning(`Nominal penarikan (${FORMAT_CURRENCY(requestedAmount)}) melebihi saldo tersedia (${FORMAT_CURRENCY(available)}).`);
             return;
         }
         if (!withdrawalAccount.bank_name || !withdrawalAccount.bank_account || !withdrawalAccount.bank_account_name) {
-            alert('Silakan lengkapi dan simpan data rekening Anda terlebih dahulu.');
+            showToast.warning('Silakan lengkapi dan simpan data rekening Anda terlebih dahulu.');
             return;
         }
         setIsWithdrawing(true);
@@ -999,7 +1028,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                 }]);
             if (error) throw error;
 
-            alert(`Pengajuan penarikan dana sebesar ${FORMAT_CURRENCY(requestedAmount)} berhasil dikirim! Dana akan diproses maksimal 1x24 jam kerja.`);
+            showToast.success(`Pengajuan penarikan dana sebesar ${FORMAT_CURRENCY(requestedAmount)} berhasil dikirim! Diproses maksimal 1x24 jam kerja.`);
             setShowWithdrawConfirm(false);
             setWithdrawAmount('');
             await loadData();
@@ -1014,7 +1043,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
             });
         } catch (error: any) {
             console.error('Error submitting withdrawal:', error);
-            alert('Gagal mengirim pengajuan penarikan: ' + error.message);
+            showToast.error('Gagal mengirim pengajuan penarikan: ' + error.message);
         } finally {
             setIsWithdrawing(false);
         }
@@ -1041,7 +1070,8 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
 
     const NAV_ITEMS: { key: MenuKey; icon: React.ReactNode; label: string; badge?: number }[] = [
         { key: 'overview', icon: <Zap size={20} />, label: 'Beranda' },
-        { key: 'properties', icon: <Home size={20} />, label: 'Kelola Kost' },
+        { key: 'properties', icon: <Home size={20} />, label: 'Kelola Kost', badge: properties.filter((p: any) => p.status !== 'published' && !p.isManaged && (p as any).metadata?.km_requires_self_setup === true).length },
+        { key: 'km_progress', icon: <Sparkles size={20} />, label: 'Program KM', badge: kmRequests.filter((r: any) => !CLOSED_KM_STATUSES.includes((r.status || '').toUpperCase())).length },
         { key: 'bookings', icon: <ClipboardList size={20} />, label: 'Pesanan', badge: pendingCount },
         { key: 'tenants', icon: <Users size={20} />, label: 'Penghuni Aktif', badge: stats.activeTenants },
         { key: 'complaints', icon: <Wrench size={20} />, label: 'Kendala Hunian', badge: complaints.filter(c => c.status === 'open').length },
@@ -1100,7 +1130,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
             setComplaints(prev => prev.map(c => c.id === id ? { ...c, ...updatePayload } : c));
         } catch (err: any) {
             console.error('Error updating complaint status:', err);
-            alert(`Gagal memperbarui status: ${err?.message || 'Koneksi bermasalah'}`);
+            showToast.error(`Gagal memperbarui status: ${err?.message || 'Koneksi bermasalah'}`);
         } finally {
             setUpdatingComplaintId(null);
         }
@@ -1151,7 +1181,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
             handleMenuChange('chat');
         } catch (err: any) {
             console.error('Error opening chat for complaint:', err);
-            alert(`Gagal membuka chat: ${err?.message || 'Koneksi bermasalah'}`);
+            showToast.error(`Gagal membuka chat: ${err?.message || 'Koneksi bermasalah'}`);
         }
     };
 
@@ -1168,7 +1198,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
             handleSelectChat(session);
             handleMenuChange('chat');
         } catch (e: any) {
-            alert('Gagal memulai percakapan: ' + e.message);
+            showToast.error('Gagal memulai percakapan: ' + e.message);
         }
     };
 
@@ -1179,7 +1209,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
             return;
         }
         if (!isVerified) {
-            alert('Syarat Mendaftar KostManager: Anda harus menyelesaikan verifikasi identitas terlebih dahulu. Anda akan dialihkan otomatis ke halaman profil untuk melengkapi data dan dokumen identitas.');
+            showToast.warning('Syarat Mendaftar KostManager: Selesaikan verifikasi identitas KTP terlebih dahulu sebelum mendaftar.');
             navigate(`${Page.DASHBOARD_MITRA}/profile?edit=true&step=2`);
             return;
         }
@@ -1413,7 +1443,7 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
             if (error) throw error;
         } catch (err: any) {
             console.error('Error updating available rooms:', err);
-            alert('Gagal memperbarui jumlah kamar: ' + err.message);
+            showToast.error('Gagal memperbarui jumlah kamar: ' + err.message);
             loadData();
         } finally {
             setTimeout(() => setUpdatingRoomKostId(null), 500);
@@ -1659,10 +1689,17 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                             {/* ── ALUR PEMILIK KOST (TIMELINE) & PANDUAN MULAI CEPAT ── */}
                             {(() => {
                                 const isKmManaged = properties.some((p: any) => p.isManaged || p.is_managed);
+                                const hasBankConfigured = Boolean(
+                                    withdrawalAccount.bank_name &&
+                                    withdrawalAccount.bank_account &&
+                                    withdrawalAccount.bank_account !== '123 - 4567 - 8890' &&
+                                    withdrawalAccount.bank_account_name &&
+                                    withdrawalAccount.bank_account_name !== '-'
+                                );
                                 const step1Done = Boolean(isVerified);
                                 const step2Done = step1Done && properties.length > 0;
                                 const step3Done = step2Done && (hasViewedListing || isKmManaged || stats.totalViews > 0);
-                                const step4Done = step3Done;
+                                const step4Done = step2Done && (hasBankConfigured || bookings.length > 0 || stats.totalRevenue > 0);
 
                                 const completedStepsCount = [step1Done, step2Done, step3Done, step4Done].filter(Boolean).length;
                                 const progressPercent = Math.round((completedStepsCount / 4) * 100);
@@ -1816,22 +1853,22 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
 
                                                     {/* Step 4 */}
                                                     <button
-                                                        onClick={() => handleMenuChange('bookings')}
+                                                        onClick={() => handleMenuChange(hasBankConfigured ? 'bookings' : 'wallet')}
                                                         className={`p-4 rounded-2xl border text-left transition-all flex lg:flex-col items-center lg:items-center gap-3.5 cursor-pointer group ${step4Done
                                                             ? 'bg-emerald-50/40 border-emerald-200 hover:bg-emerald-50/80'
-                                                            : (step3Done ? 'bg-purple-50/60 border-purple-300 hover:bg-purple-100/70 ring-2 ring-purple-200' : 'bg-gray-50/60 border-gray-100 opacity-60')
+                                                            : (step2Done ? 'bg-purple-50/60 border-purple-300 hover:bg-purple-100/70 ring-2 ring-purple-200' : 'bg-gray-50/60 border-gray-100 opacity-60')
                                                             }`}
                                                     >
-                                                        <div className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold shrink-0 transition-transform group-hover:scale-110 shadow-sm ${step4Done ? 'bg-emerald-500 text-white shadow-emerald-500/20' : (step3Done ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-500')
+                                                        <div className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold shrink-0 transition-transform group-hover:scale-110 shadow-sm ${step4Done ? 'bg-emerald-500 text-white shadow-emerald-500/20' : (step2Done ? 'bg-purple-600 text-white' : 'bg-gray-200 text-gray-500')
                                                             }`}>
                                                             {step4Done ? <Check size={20} /> : '4'}
                                                         </div>
                                                         <div className="lg:text-center min-w-0">
-                                                            <p className={`text-xs font-black uppercase tracking-tight ${step4Done ? 'text-gray-900' : (step3Done ? 'text-purple-600' : 'text-gray-500')}`}>
-                                                                4. Terima Sewa & Dana
+                                                            <p className={`text-xs font-black uppercase tracking-tight ${step4Done ? 'text-gray-900' : (step2Done ? 'text-purple-600' : 'text-gray-500')}`}>
+                                                                4. Rekening &amp; Terima Sewa
                                                             </p>
                                                             <p className="text-[10px] text-gray-500 mt-1 leading-tight">
-                                                                {step4Done ? 'Siap terima transaksi ✓' : 'Terima pesanan & tarik uang sewa'}
+                                                                {step4Done ? 'Rekening penarikan siap' : 'Atur rekening bank pencairan dana'}
                                                             </p>
                                                         </div>
                                                     </button>
@@ -2009,46 +2046,112 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                             {(() => {
                                 const isPublishedStatus = (p: any) => p.status === 'published' || (Boolean(p.isManaged) && p.status === 'active');
                                 const publishedCount = properties.filter(isPublishedStatus).length;
-                                const inReviewCount = properties.filter(p => !isPublishedStatus(p) && p.status !== 'suspended').length;
+                                const kmCount = properties.filter(p => Boolean(p.isManaged)).length;
+                                const selfCount = properties.filter(p => !p.isManaged).length;
+                                const needsSetupCount = properties.filter(p => !p.isManaged && p.status !== 'suspended' && (p as any).metadata?.km_requires_self_setup === true).length;
+                                const inReviewCount = properties.filter(p => !isPublishedStatus(p) && p.status !== 'suspended' && (p as any).metadata?.km_requires_self_setup !== true).length;
                                 const suspendedCount = properties.filter(p => p.status === 'suspended').length;
 
+                                const filterChips: { key: typeof propertyFilter; label: string; count: number }[] = [
+                                    { key: 'all', label: 'Semua', count: properties.length },
+                                    { key: 'published', label: 'Tayang', count: publishedCount },
+                                    { key: 'km', label: 'KostManager', count: kmCount },
+                                    { key: 'self', label: 'Kost Mandiri', count: selfCount },
+                                    ...(needsSetupCount > 0 ? [{ key: 'needs_setup' as const, label: 'Perlu Dilengkapi', count: needsSetupCount }] : []),
+                                    ...(inReviewCount > 0 ? [{ key: 'review' as const, label: 'Revisi / Review', count: inReviewCount }] : []),
+                                    ...(suspendedCount > 0 ? [{ key: 'suspended' as const, label: 'Ditangguhkan', count: suspendedCount }] : []),
+                                ];
+
                                 return (
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <h3 className="font-black text-gray-900 text-lg">Kost Saya</h3>
-                                            <div className="flex items-center gap-2 mt-0.5 flex-wrap text-xs">
-                                                <span className="font-black text-emerald-600 uppercase tracking-wider">
-                                                    {publishedCount} Properti Tayang
-                                                </span>
-                                                {inReviewCount > 0 && (
-                                                    <span className="font-black text-amber-600 uppercase tracking-wider flex items-center gap-1">
-                                                        • {inReviewCount} Menunggu Review
+                                    <div className="space-y-3.5">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <h3 className="font-black text-gray-900 text-lg">Kost Saya</h3>
+                                                <div className="flex items-center gap-2 mt-0.5 flex-wrap text-xs">
+                                                    <span className="font-black text-emerald-600 uppercase tracking-wider">
+                                                        {publishedCount} Properti Tayang
                                                     </span>
-                                                )}
-                                                {suspendedCount > 0 && (
-                                                    <span className="font-black text-rose-600 uppercase tracking-wider flex items-center gap-1">
-                                                        • {suspendedCount} Ditangguhkan
-                                                    </span>
-                                                )}
-                                                {activeDraft && (
-                                                    <span className="font-bold text-gray-400 uppercase tracking-wider">
-                                                        • 1 Draft Pengisian
-                                                    </span>
-                                                )}
+                                                    {needsSetupCount > 0 && (
+                                                        <span className="font-black text-slate-700 uppercase tracking-wider flex items-center gap-1">
+                                                            • {needsSetupCount} Perlu Dilengkapi
+                                                        </span>
+                                                    )}
+                                                    {inReviewCount > 0 && (
+                                                        <span className="font-black text-amber-600 uppercase tracking-wider flex items-center gap-1">
+                                                            • {inReviewCount} Menunggu Review
+                                                        </span>
+                                                    )}
+                                                    {suspendedCount > 0 && (
+                                                        <span className="font-black text-rose-600 uppercase tracking-wider flex items-center gap-1">
+                                                            • {suspendedCount} Ditangguhkan
+                                                        </span>
+                                                    )}
+                                                    {activeDraft && (
+                                                        <span className="font-bold text-gray-400 uppercase tracking-wider">
+                                                            • 1 Draft Pengisian
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
+                                            <button
+                                                onClick={() => {
+                                                    if (checkVerification()) {
+                                                        setEditingKost(null);
+                                                        setIsStartingFresh(false);
+                                                        setShowKostForm(true);
+                                                    }
+                                                }}
+                                                className="h-11 px-5 bg-orange-500 hover:bg-orange-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-orange-100 flex items-center gap-2 active:scale-95 transition-transform cursor-pointer"
+                                            >
+                                                <Plus size={16} strokeWidth={3} /> Tambah
+                                            </button>
                                         </div>
-                                        <button
-                                            onClick={() => {
-                                                if (checkVerification()) {
-                                                    setEditingKost(null);
-                                                    setIsStartingFresh(false);
-                                                    setShowKostForm(true);
-                                                }
-                                            }}
-                                            className="h-11 px-5 bg-orange-500 hover:bg-orange-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-orange-100 flex items-center gap-2 active:scale-95 transition-transform cursor-pointer"
-                                        >
-                                            <Plus size={16} strokeWidth={3} /> Tambah
-                                        </button>
+
+                                        {/* Search & Quick Filter Bar */}
+                                        {properties.length > 0 && (
+                                            <div className="bg-white p-3 rounded-2xl border border-gray-100 shadow-2xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+                                                <div className="relative flex-1 min-w-0">
+                                                    <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                                                    <input
+                                                        type="text"
+                                                        value={propertySearch}
+                                                        onChange={(e) => setPropertySearch(e.target.value)}
+                                                        placeholder="Cari nama kost atau alamat..."
+                                                        className="w-full pl-10 pr-8 py-2 bg-gray-50 border border-gray-200/80 rounded-xl text-xs font-bold text-gray-800 focus:bg-white focus:border-orange-500 outline-none transition-all"
+                                                    />
+                                                    {propertySearch && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setPropertySearch('')}
+                                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                                                        >
+                                                            <X size={13} />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 md:pb-0">
+                                                    {filterChips.map((chip) => (
+                                                        <button
+                                                            key={chip.key}
+                                                            type="button"
+                                                            onClick={() => setPropertyFilter(chip.key)}
+                                                            className={`px-3 py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-all cursor-pointer border ${
+                                                                propertyFilter === chip.key
+                                                                    ? 'bg-gray-900 text-white border-gray-900 shadow-xs'
+                                                                    : 'bg-gray-50 text-gray-600 border-gray-200/80 hover:bg-gray-100'
+                                                            }`}
+                                                        >
+                                                            <span>{chip.label}</span>
+                                                            <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black ${
+                                                                propertyFilter === chip.key ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
+                                                            }`}>
+                                                                {chip.count}
+                                                            </span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 );
                             })()}
@@ -2134,117 +2237,182 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                 )}
 
                                 {/* Properti Aktif */}
-                                {properties.map(p => {
-                                    const isKm = Boolean(p.isManaged);
-                                    let totalRooms = 0;
-                                    let availRooms = 0;
+                                {(() => {
+                                    const q = propertySearch.trim().toLowerCase();
+                                    const isPub = (prop: any) => prop.status === 'published' || (Boolean(prop.isManaged) && prop.status === 'active');
+                                    const filteredProperties = properties.filter(prop => {
+                                        if (q) {
+                                            const hay = `${prop.title || ''} ${prop.address || ''} ${prop.city || ''} ${prop.area || ''}`.toLowerCase();
+                                            if (!hay.includes(q)) return false;
+                                        }
+                                        if (propertyFilter === 'published') return isPub(prop);
+                                        if (propertyFilter === 'km') return Boolean(prop.isManaged);
+                                        if (propertyFilter === 'self') return !prop.isManaged;
+                                        if (propertyFilter === 'needs_setup') return !prop.isManaged && prop.status !== 'suspended' && (prop as any).metadata?.km_requires_self_setup === true;
+                                        if (propertyFilter === 'review') return !isPub(prop) && prop.status !== 'suspended' && (prop as any).metadata?.km_requires_self_setup !== true;
+                                        if (propertyFilter === 'suspended') return prop.status === 'suspended';
+                                        return true;
+                                    });
 
-                                    if (isKm) {
-                                        totalRooms = p.roomTypes?.length || 0;
-                                        availRooms = p.roomTypes?.filter((r: any) => r.isAvailable !== false && r.status?.toLowerCase() !== 'terisi' && r.status?.toLowerCase() !== 'penuh')?.length || 0;
-                                    } else {
-                                        // Regular kost: sum capacity across all room types dynamically
-                                        (p.roomTypes || []).forEach((rt: any) => {
-                                            const occForType = getActiveResidentsCount(p.id, rt.name);
-                                            const typeCapacity = Number(rt.totalRooms ?? rt.roomCount ?? rt.totalCount ?? rt.quantity ?? (((rt.availableRoomCount ?? 0) + occForType) || 1));
-                                            let typeAvail = Math.max(0, typeCapacity - occForType);
-                                            if (rt.availableRoomCount !== undefined && rt.availableRoomCount !== null) {
-                                                const stored = Number(rt.availableRoomCount);
-                                                if (!isNaN(stored)) typeAvail = Math.min(typeAvail, stored);
-                                            }
-                                            totalRooms += typeCapacity;
-                                            availRooms += typeAvail;
-                                        });
-                                        if (totalRooms === 0) totalRooms = Number(p.totalRooms || p.roomTypes?.length || 1);
-                                    }
-                                    const occupiedRooms = Math.max(0, totalRooms - availRooms);
-                                    const occRate = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0;
-
-                                    return (
-                                        <div key={p.id} className={`bg-white rounded-3xl border overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group ${isKm ? 'border-orange-200 ring-1 ring-orange-100' : 'border-gray-100'}`}>
-                                            <div className="relative h-52">
-                                                <img src={p.imageUrls[0] as string} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" alt="" />
-                                                <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-transparent" />
-
-                                                {/* Badges */}
-                                                <div className="absolute top-4 left-4 flex flex-col gap-1.5 items-start">
-                                                    {isKm && (
-                                                        <span className="px-3 py-1 bg-gradient-to-r from-orange-500 to-amber-500 text-white rounded-full text-[9px] font-black uppercase tracking-widest shadow-md flex items-center gap-1 border border-orange-300">
-                                                            <Sparkles size={11} className="text-white" /> KostManager Auto-Pilot
-                                                        </span>
-                                                    )}
+                                    if (filteredProperties.length === 0 && properties.length > 0) {
+                                        return (
+                                            <div className="col-span-full py-12 px-4 text-center bg-gray-50/70 border border-dashed border-gray-200 rounded-3xl flex flex-col items-center justify-center">
+                                                <div className="w-12 h-12 rounded-2xl bg-white border border-gray-200 text-gray-400 flex items-center justify-center mb-3 shadow-2xs">
+                                                    <Search size={22} />
                                                 </div>
-
-                                                <div className="absolute top-4 right-4">
-                                                    {(p.status === 'published' || (isKm && p.status === 'active')) ? (
-                                                        <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-emerald-500 text-white border border-emerald-400 shadow-md flex items-center gap-1">
-                                                            <CheckCircle2 size={11} /> Tayang Publik
-                                                        </span>
-                                                    ) : p.status === 'suspended' ? (
-                                                        <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-rose-500 text-white border border-rose-400 shadow-md flex items-center gap-1">
-                                                            <AlertCircle size={11} /> Ditangguhkan
-                                                        </span>
-                                                    ) : ((p as any).metadata?.km_requires_self_setup === true) ? (
-                                                        <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-slate-800 text-white border border-slate-600 shadow-md flex items-center gap-1">
-                                                            <Edit size={11} /> Perlu Dilengkapi
-                                                        </span>
-                                                    ) : ((p as any).revisionNotes || (p as any).metadata?.revision_notes) ? (
-                                                        <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-amber-500 text-white border border-amber-400 shadow-md flex items-center gap-1">
-                                                            <AlertCircle size={11} /> Perlu Revisi
-                                                        </span>
-                                                    ) : (
-                                                        <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-amber-500 text-white border border-amber-400 shadow-md flex items-center gap-1 animate-pulse">
-                                                            <Clock size={11} /> Sedang Ditinjau
-                                                        </span>
-                                                    )}
-                                                </div>
-
-                                                <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between text-white">
-                                                    <p className="text-[10px] font-bold opacity-80">{p.views || 0} views</p>
-                                                    {isKm && (
-                                                        <span className="text-[10px] font-black bg-black/60 backdrop-blur-md px-2.5 py-0.5 rounded-lg border border-white/20">
-                                                            Okupansi {occRate}%
-                                                        </span>
-                                                    )}
-                                                </div>
+                                                <p className="text-sm font-black text-gray-800 uppercase tracking-tight">Tidak Ada Kost yang Cocok</p>
+                                                <p className="text-xs text-gray-500 font-medium mt-1 mb-4">Coba ubah kata kunci pencarian atau pilih filter status lainnya.</p>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setPropertySearch('');
+                                                        setPropertyFilter('all');
+                                                    }}
+                                                    className="px-4 py-2 bg-gray-900 hover:bg-black text-white rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                                                >
+                                                    Reset Filter
+                                                </button>
                                             </div>
+                                        );
+                                    }
 
-                                            <div className="p-5">
-                                                <h4 className="font-black text-gray-900 uppercase tracking-tight truncate group-hover:text-orange-500 transition-colors text-base">
-                                                    {p.title}
-                                                </h4>
+                                    return filteredProperties.map(p => {
+                                        const isKm = Boolean(p.isManaged);
+                                        let totalRooms = 0;
+                                        let availRooms = 0;
 
-                                                <p className="text-xs font-bold text-gray-400 mt-1 flex items-center gap-1 uppercase tracking-widest truncate">
-                                                    <MapPin size={12} className="text-orange-400 shrink-0" /> {p.address || p.city}
-                                                </p>
+                                        if (isKm) {
+                                            totalRooms = p.roomTypes?.length || 0;
+                                            availRooms = p.roomTypes?.filter((r: any) => r.isAvailable !== false && r.status?.toLowerCase() !== 'terisi' && r.status?.toLowerCase() !== 'penuh')?.length || 0;
+                                        } else {
+                                            // Regular kost: sum capacity across all room types dynamically
+                                            (p.roomTypes || []).forEach((rt: any) => {
+                                                const occForType = getActiveResidentsCount(p.id, rt.name);
+                                                const typeCapacity = Number(rt.totalRooms ?? rt.roomCount ?? rt.totalCount ?? rt.quantity ?? (((rt.availableRoomCount ?? 0) + occForType) || 1));
+                                                let typeAvail = Math.max(0, typeCapacity - occForType);
+                                                if (rt.availableRoomCount !== undefined && rt.availableRoomCount !== null) {
+                                                    const stored = Number(rt.availableRoomCount);
+                                                    if (!isNaN(stored)) typeAvail = Math.min(typeAvail, stored);
+                                                }
+                                                totalRooms += typeCapacity;
+                                                availRooms += typeAvail;
+                                            });
+                                            if (totalRooms === 0) totalRooms = Number(p.totalRooms || p.roomTypes?.length || 1);
+                                        }
+                                        const occupiedRooms = Math.max(0, totalRooms - availRooms);
+                                        const occRate = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0;
 
-                                                {isKm ? (
-                                                    <div className="mt-4 p-3 bg-orange-50/70 border border-orange-200/60 rounded-2xl">
-                                                        <div className="flex items-center justify-between text-xs mb-1">
-                                                            <span className="font-bold text-orange-950 flex items-center gap-1.5">
-                                                                <Bed size={13} className="text-orange-600" />
-                                                                Ketersediaan Unit
+                                        const linkedKmReq = kmRequests.find((r: any) => r.property_id === p.id || (r.kost_name && p.title && r.kost_name.toLowerCase() === p.title.toLowerCase()));
+                                        const ongoingKmReq = kmRequests.find((r: any) => r.property_id === p.id && !CLOSED_KM_STATUSES.includes((r.status || '').toUpperCase()));
+                                        const kmExpIso = (p as any).metadata?.km_expired_at || linkedKmReq?.transaction?.metadata?.km_expired_at || linkedKmReq?.expires_at || linkedKmReq?.active_until;
+                                        const kmDaysLeft = kmExpIso ? Math.ceil((new Date(kmExpIso).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : null;
+
+                                        return (
+                                            <div key={p.id} className={`bg-white rounded-3xl border overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group ${isKm ? 'border-orange-200 ring-1 ring-orange-100' : 'border-gray-100'}`}>
+                                                <div className="relative h-52">
+                                                    <img src={p.imageUrls[0] as string} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" alt="" />
+                                                    <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-transparent" />
+
+                                                    {/* Badges */}
+                                                    <div className="absolute top-4 left-4 flex flex-col gap-1.5 items-start">
+                                                        {isKm && (
+                                                            <span className="px-3 py-1 bg-gradient-to-r from-orange-500 to-amber-500 text-white rounded-full text-[9px] font-black uppercase tracking-widest shadow-md flex items-center gap-1 border border-orange-300">
+                                                                <Sparkles size={11} className="text-white" /> KostManager Auto-Pilot
                                                             </span>
-                                                            <span className="font-black text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full text-[10px]">
-                                                                {availRooms} dari {totalRooms} Kamar Kosong
-                                                            </span>
-                                                        </div>
-                                                        <p className="text-[10px] text-orange-800/80 font-medium leading-relaxed mt-1">
-                                                            Dikelola secara Auto-Pilot. Bebas dari repot penagihan sewa & administrasi.
-                                                        </p>
+                                                        )}
                                                     </div>
-                                                ) : (
-                                                    <>
-                                                        <div className="grid grid-cols-2 gap-3 mt-4">
-                                                            <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
-                                                                <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Harga/Bulan</p>
-                                                                <p className="text-xs font-black text-green-600 mt-0.5">{FORMAT_CURRENCY(p.price)}</p>
+
+                                                    <div className="absolute top-4 right-4">
+                                                        {(p.status === 'published' || (isKm && p.status === 'active')) ? (
+                                                            <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-emerald-500 text-white border border-emerald-400 shadow-md flex items-center gap-1">
+                                                                <CheckCircle2 size={11} /> Tayang Publik
+                                                            </span>
+                                                        ) : p.status === 'suspended' ? (
+                                                            <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-rose-500 text-white border border-rose-400 shadow-md flex items-center gap-1">
+                                                                <AlertCircle size={11} /> Ditangguhkan
+                                                            </span>
+                                                        ) : ((p as any).metadata?.km_requires_self_setup === true) ? (
+                                                            <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-slate-800 text-white border border-slate-600 shadow-md flex items-center gap-1">
+                                                                <Edit size={11} /> Perlu Dilengkapi
+                                                            </span>
+                                                        ) : ((p as any).revisionNotes || (p as any).metadata?.revision_notes) ? (
+                                                            <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-amber-500 text-white border border-amber-400 shadow-md flex items-center gap-1">
+                                                                <AlertCircle size={11} /> Perlu Revisi
+                                                            </span>
+                                                        ) : (
+                                                            <span className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-amber-500 text-white border border-amber-400 shadow-md flex items-center gap-1 animate-pulse">
+                                                                <Clock size={11} /> Sedang Ditinjau
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between text-white">
+                                                        <p className="text-[10px] font-bold opacity-80">{p.views || 0} views</p>
+                                                        {isKm && (
+                                                            <span className="text-[10px] font-black bg-black/60 backdrop-blur-md px-2.5 py-0.5 rounded-lg border border-white/20">
+                                                                Okupansi {occRate}%
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                <div className="p-5">
+                                                    <h4 className="font-black text-gray-900 uppercase tracking-tight truncate group-hover:text-orange-500 transition-colors text-base">
+                                                        {p.title}
+                                                    </h4>
+
+                                                    <p className="text-xs font-bold text-gray-400 mt-1 flex items-center gap-1 uppercase tracking-widest truncate">
+                                                        <MapPin size={12} className="text-orange-400 shrink-0" /> {p.address || p.city}
+                                                    </p>
+
+                                                    {isKm ? (
+                                                        <div className="mt-4 p-3 bg-orange-50/70 border border-orange-200/60 rounded-2xl space-y-2">
+                                                            <div className="flex items-center justify-between text-xs">
+                                                                <span className="font-bold text-orange-950 flex items-center gap-1.5">
+                                                                    <Bed size={13} className="text-orange-600" />
+                                                                    Ketersediaan Unit
+                                                                </span>
+                                                                <span className="font-black text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full text-[10px]">
+                                                                    {availRooms} dari {totalRooms} Kamar Kosong
+                                                                </span>
                                                             </div>
-                                                            <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
-                                                                <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Rating</p>
-                                                                <p className="text-xs font-black text-gray-900 mt-0.5">⭐ {p.rating}</p>
-                                                            </div>
+                                                            {kmExpIso && (
+                                                                <div className="flex items-center justify-between text-[10px] pt-1.5 border-t border-orange-200/50">
+                                                                    <span className="font-bold text-orange-900/80 flex items-center gap-1">
+                                                                        <Calendar size={11} className="text-orange-500" />
+                                                                        Berakhir {new Date(kmExpIso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                                    </span>
+                                                                    {kmDaysLeft !== null && (
+                                                                        <span className={`px-2 py-0.5 rounded-full font-black uppercase tracking-wider ${
+                                                                            kmDaysLeft <= 0
+                                                                                ? 'bg-rose-100 text-rose-700'
+                                                                                : kmDaysLeft <= 14
+                                                                                ? 'bg-amber-100 text-amber-800'
+                                                                                : 'bg-emerald-100 text-emerald-700'
+                                                                        }`}>
+                                                                            {kmDaysLeft <= 0 ? 'Masa Aktif Habis' : `Sisa ${kmDaysLeft} hr`}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                            <p className="text-[10px] text-orange-800/80 font-medium leading-relaxed">
+                                                                Dikelola secara Auto-Pilot. Bebas dari repot penagihan sewa & administrasi.
+                                                            </p>
                                                         </div>
+                                                    ) : (
+                                                        <>
+                                                            <div className="grid grid-cols-2 gap-3 mt-4">
+                                                                <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
+                                                                    <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Harga/Bulan</p>
+                                                                    <p className="text-xs font-black text-green-600 mt-0.5">{FORMAT_CURRENCY(p.price)}</p>
+                                                                </div>
+                                                                <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
+                                                                    <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Rating</p>
+                                                                    <p className="text-xs font-black text-gray-900 mt-0.5 inline-flex items-center gap-1">
+                                                                        <Star size={12} className="text-amber-500 fill-amber-500" /> {p.rating || '-'}
+                                                                    </p>
+                                                                </div>
+                                                            </div>
 
                                                         {/* ── KENDALI CEPAT KAMAR TERSEDIA ── */}
                                                         <div className="mt-3.5 p-3 bg-slate-50 border border-slate-200/80 rounded-2xl shadow-2xs">
@@ -2322,13 +2490,27 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                                         <div className="w-7 h-7 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 mt-0.5">
                                                             <Edit size={15} />
                                                         </div>
-                                                        <div className="space-y-1">
-                                                            <p className="font-black text-slate-900 text-xs uppercase tracking-wide">
-                                                                Layanan KostManager Berakhir
-                                                            </p>
-                                                            <p className="text-[11px] text-slate-700 font-medium leading-relaxed">
-                                                                Seluruh foto, deskripsi, dan data eksklusif tim surveyor telah ditarik. Klik <strong>Edit</strong> untuk melengkapi profil & foto versi Anda agar dapat tayang kembali sebagai Kost Biasa.
-                                                            </p>
+                                                        <div className="space-y-2 flex-1">
+                                                            <div className="space-y-1">
+                                                                <p className="font-black text-slate-900 text-xs uppercase tracking-wide">
+                                                                    Layanan KostManager Berakhir
+                                                                </p>
+                                                                <p className="text-[11px] text-slate-700 font-medium leading-relaxed">
+                                                                    Seluruh foto, deskripsi, dan data eksklusif tim surveyor telah ditarik. Lengkapi profil &amp; foto versi Anda agar dapat tayang kembali sebagai Kost Biasa.
+                                                                </p>
+                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    if (checkVerification()) {
+                                                                        setEditingKost(p);
+                                                                        setShowKostForm(true);
+                                                                    }
+                                                                }}
+                                                                className="w-full py-2 px-3 bg-slate-900 hover:bg-black text-white rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                                                            >
+                                                                <Edit size={12} /> Lengkapi Data &amp; Foto Sekarang
+                                                            </button>
                                                         </div>
                                                     </div>
                                                 ) : p.status !== 'published' && !(isKm && p.status === 'active') && p.status !== 'suspended' && ((p as any).revisionNotes || (p as any).metadata?.revision_notes) ? (
@@ -2424,6 +2606,13 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                                         >
                                                             <FileText size={14} /> Laporan Keuangan Kost
                                                         </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => navigate(`${Page.KOSTMANAGER}?propertyId=${p.id}&renew=true`)}
+                                                            className="w-full h-10 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 font-black text-[11px] uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 cursor-pointer"
+                                                        >
+                                                            <Calendar size={13} /> Perpanjang Paket KM
+                                                        </button>
                                                     </div>
                                                 ) : (
                                                     <div className="space-y-2 mt-4">
@@ -2465,24 +2654,35 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                                             <FileText size={14} /> Laporan Keuangan Kost
                                                         </button>
                                                         {p.status === 'published' && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    if (checkVerification()) {
-                                                                        navigate(`${Page.KOSTMANAGER}?propertyId=${p.id}`);
-                                                                    }
-                                                                }}
-                                                                className="w-full h-9 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 font-black text-[10px] uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 cursor-pointer"
-                                                            >
-                                                                <Zap size={12} fill="currentColor" /> Upgrade ke KostManager
-                                                            </button>
+                                                            ongoingKmReq ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleMenuChange('km_progress')}
+                                                                    className="w-full h-9 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-black text-[10px] uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 cursor-pointer"
+                                                                >
+                                                                    <Clock size={12} /> Pantau Pengajuan KM
+                                                                </button>
+                                                            ) : (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        if (checkVerification()) {
+                                                                            navigate(`${Page.KOSTMANAGER}?propertyId=${p.id}`);
+                                                                        }
+                                                                    }}
+                                                                    className="w-full h-9 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 font-black text-[10px] uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 cursor-pointer"
+                                                                >
+                                                                    <Zap size={12} fill="currentColor" /> Upgrade ke KostManager
+                                                                </button>
+                                                            )
                                                         )}
                                                     </div>
                                                 )}
                                             </div>
                                         </div>
                                     );
-                                })}
+                                });
+                            })()}
 
                                 {/* Empty State if no properties and no draft */}
                                 {properties.length === 0 && !activeDraft && (
@@ -3563,11 +3763,11 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                         <button
                                             onClick={() => {
                                                 if (stats.availableBalance < 10000) {
-                                                    alert('Saldo minimal untuk penarikan adalah Rp 10.000');
+                                                    showToast.warning('Saldo minimal untuk penarikan adalah Rp 10.000');
                                                     return;
                                                 }
                                                 if (!withdrawalAccount.bank_account || !withdrawalAccount.bank_name) {
-                                                    alert('Silakan isi dan simpan data rekening penarikan terlebih dahulu.');
+                                                    showToast.warning('Silakan isi dan simpan data rekening penarikan terlebih dahulu.');
                                                     setEditForm({ ...withdrawalAccount });
                                                     setIsEditingBank(true);
                                                     return;
@@ -3743,6 +3943,50 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                     setEditForm({ ...withdrawalAccount });
                                     setIsEditingBank(true);
                                 }}
+                            />
+                        </div>
+                    )}
+
+                    {/* PROGRAM KOSTMANAGER (PROGRES & PERPANJANGAN) */}
+                    {activeMenu === 'km_progress' && (
+                        <div className="space-y-6 animate-in fade-in duration-300">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-5 rounded-3xl border border-gray-100 shadow-2xs">
+                                <div>
+                                    <h3 className="font-black text-gray-900 text-lg flex items-center gap-2">
+                                        <Sparkles size={20} className="text-orange-500" /> Program KostManager
+                                    </h3>
+                                    <p className="text-xs text-gray-500 font-medium mt-0.5">
+                                        Pantau progres survei lapangan, kontak agen, serta masa aktif &amp; perpanjangan paket Auto-Pilot Anda.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (user?.verification_status !== 'verified') {
+                                            showToast.warning('Selesaikan verifikasi KTP terlebih dahulu sebelum mendaftar KostManager.');
+                                            handleMenuChange('profile');
+                                            return;
+                                        }
+                                        navigate(Page.KOSTMANAGER);
+                                    }}
+                                    className="h-10 px-4 bg-orange-500 hover:bg-orange-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer shrink-0"
+                                >
+                                    <Plus size={15} /> Ajukan Properti Baru
+                                </button>
+                            </div>
+                            <MitraKmProgressPanel
+                                kmRequests={kmRequests}
+                                properties={properties}
+                                loading={loading}
+                                verificationStatus={user?.verification_status}
+                                onJoinKm={() => navigate(Page.KOSTMANAGER)}
+                                onRequireVerification={() => {
+                                    showToast.warning('Selesaikan verifikasi KTP terlebih dahulu sebelum mendaftar KostManager.');
+                                    handleMenuChange('profile');
+                                }}
+                                onExtendKm={(kostId) =>
+                                    navigate(kostId ? `${Page.KOSTMANAGER}?propertyId=${kostId}&renew=true` : Page.KOSTMANAGER)
+                                }
                             />
                         </div>
                     )}
@@ -4652,7 +4896,17 @@ const MitraDashboard: React.FC<MitraDashboardProps> = ({ uid, user, onPageChange
                                                         : 'bg-rose-500 text-white'
                                                         }`}
                                                 >
-                                                    {isAvail ? '🟢 Kosong' : '🔴 Terisi'}
+                                                    {isAvail ? (
+                                                        <span className="inline-flex items-center gap-1.5">
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                                                            Kosong
+                                                        </span>
+                                                    ) : (
+                                                        <span className="inline-flex items-center gap-1.5">
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                                                            Terisi
+                                                        </span>
+                                                    )}
                                                 </span>
                                             </div>
                                             <div className="flex items-center justify-between text-xs text-gray-500 font-semibold mb-2">

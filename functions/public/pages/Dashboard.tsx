@@ -50,7 +50,11 @@ import {
     AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
     BarChart, Bar, Legend
 } from 'recharts';
-import { Zap, Eye, Clock, Calendar, RefreshCcw, ArrowRight, ShieldCheck, CheckCircle2, Building, ExternalLink, MapPin, CreditCard, FileText, X as CloseIcon, User as UserIcon } from 'lucide-react';
+import {
+    Zap, Eye, Clock, Calendar, RefreshCcw, ArrowRight, ShieldCheck, CheckCircle2, Building, ExternalLink, MapPin, CreditCard, FileText, X as CloseIcon, User as UserIcon,
+    BarChart3, Home, Database, ClipboardList, Wallet, ShoppingCart, PlusCircle, Package, FileCheck, Banknote, Users, Handshake, ShieldAlert, Gift, Image, BookOpen, Receipt, Wrench, Landmark
+} from 'lucide-react';
+import { showToast, showConfirm } from '../utils/uiFeedback';
 import { getCurrentDate, setMockDate, getMockDateStr } from '../utils/timeUtils';
 import TimeSimulator from '../components/TimeSimulator';
 
@@ -552,7 +556,10 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
     };
 
     const saveAgentWalletProfile = async () => {
-        if (!agentBankAccount || !agentBankAccountName) return alert('Mohon lengkapi data rekening.');
+        if (!agentBankAccount || !agentBankAccountName) {
+            showToast.warning('Mohon lengkapi data rekening terlebih dahulu.');
+            return;
+        }
         setIsSavingWalletProfile(true);
         try {
             const { error } = await supabase.auth.updateUser({
@@ -563,9 +570,9 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
                 }
             });
             if (error) throw error;
-            alert('Profil penarikan berhasil disimpan!');
+            showToast.success('Profil penarikan berhasil disimpan!');
         } catch (error) {
-            alert('Gagal menyimpan profil penarikan.');
+            showToast.error('Gagal menyimpan profil penarikan.');
         } finally {
             setIsSavingWalletProfile(false);
         }
@@ -575,8 +582,14 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
         const totalWithdrawn = agentWithdrawalHistory.filter(w => w.status !== 'Ditolak').reduce((sum, item) => sum + (item.amount || 0), 0);
         const netEarnings = totalEarnings - totalWithdrawn;
 
-        if (netEarnings < 10000) return alert('Saldo yang dapat ditarik minimal Rp 10.000');
-        if (!agentBankAccount || !agentBankAccountName) return alert('Silakan simpan profil rekening Anda terlebih dahulu.');
+        if (netEarnings < 10000) {
+            showToast.warning('Saldo yang dapat ditarik minimal Rp 10.000');
+            return;
+        }
+        if (!agentBankAccount || !agentBankAccountName) {
+            showToast.warning('Silakan simpan profil rekening Anda terlebih dahulu.');
+            return;
+        }
         
         setIsSavingWalletProfile(true);
         try {
@@ -603,7 +616,7 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
             const waText = `Halo Admin, saya agen survey ingin mengajukan pencairan dana sebesar ${FORMAT_CURRENCY(netEarnings)} dari akun saya.\n\nDetail Rekening:\nBank: ${agentBankName}\nNo Rekening: ${agentBankAccount}\nAtas Nama: ${agentBankAccountName}`;
             window.open(`https://wa.me/6281234567890?text=${encodeURIComponent(waText)}`, '_blank');
         } catch(error) {
-            alert('Gagal mengajukan penarikan');
+            showToast.error('Gagal mengajukan penarikan saldo.');
         } finally {
             setIsSavingWalletProfile(false);
         }
@@ -677,15 +690,21 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
     };
 
     const handleDeleteTransaction = async (id: string) => {
-        if (!window.confirm('Apakah Anda yakin ingin menghapus riwayat transaksi ini? Data yang dihapus tidak dapat dikembalikan.')) return;
+        const confirmed = await showConfirm({
+            title: 'Hapus Riwayat Transaksi',
+            message: 'Apakah Anda yakin ingin menghapus riwayat transaksi ini? Data yang dihapus tidak dapat dikembalikan.',
+            confirmText: 'Ya, Hapus',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         
         setLoading(true);
         try {
             await deleteTransaction(id);
-            alert('Transaksi berhasil dihapus');
+            showToast.success('Transaksi berhasil dihapus.');
             loadDbTransactions();
         } catch (error: any) {
-            alert('Gagal menghapus transaksi: ' + (error.message || 'Terjadi kesalahan'));
+            showToast.error('Gagal menghapus transaksi: ' + (error.message || 'Terjadi kesalahan'));
         } finally {
             setLoading(false);
         }
@@ -750,32 +769,50 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
     };
 
     const handleDeleteUser = async (uId: string, name: string) => {
-        if (!window.confirm(`Hapus akun "${name}" secara permanen? Tindakan ini tidak dapat dibatalkan.`)) return;
+        const confirmed = await showConfirm({
+            title: `Hapus Akun: ${name}`,
+            message: `Hapus akun "${name}" secara permanen? Tindakan ini tidak dapat dibatalkan.`,
+            confirmText: 'Ya, Hapus Permanen',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         setLoading(true);
         try {
             await deleteUserAccount(uId);
-            alert('User berhasil dihapus');
+            showToast.success('User berhasil dihapus.');
             loadActiveUsers();
             loadActiveMitra();
             loadActiveAgents();
-        } catch (e) { alert('Gagal menghapus user'); }
-        finally { setLoading(false); }
+        } catch (e) {
+            showToast.error('Gagal menghapus user.');
+        } finally {
+            setLoading(false);
+        }
     };
 
     const handleBlockUser = async (uId: string, name: string, currentlyBlocked: boolean) => {
         const action = currentlyBlocked ? 'membuka blokir' : 'memblokir';
-        if (!window.confirm(`Yakin ingin ${action} akun "${name}"?`)) return;
+        const confirmed = await showConfirm({
+            title: `${currentlyBlocked ? 'Buka Blokir' : 'Blokir'} Akun: ${name}`,
+            message: `Yakin ingin ${action} akun "${name}"?`,
+            confirmText: `Ya, ${currentlyBlocked ? 'Buka Blokir' : 'Blokir'}`,
+            variant: currentlyBlocked ? 'primary' : 'danger',
+        });
+        if (!confirmed) return;
 
         setLoading(true);
         try {
             const newStatus = currentlyBlocked ? 'active' : 'blocked';
             await updateUserStatus(uId, newStatus);
-            alert(`Berhasil ${action} user.`);
+            showToast.success(`Berhasil ${action} user.`);
             loadActiveUsers();
             loadActiveMitra();
             loadActiveAgents();
-        } catch (e) { alert(`Gagal ${action} user`); }
-        finally { setLoading(false); }
+        } catch (e) {
+            showToast.error(`Gagal ${action} user.`);
+        } finally {
+            setLoading(false);
+        }
     };
 
     const handleViewProfile = async (userId: string) => {
@@ -787,7 +824,7 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
             const details = await getUserFullDetails(userId);
             setSelectedUserForDetail(details);
         } catch (e) {
-            alert('Gagal mengambil detail user');
+            showToast.error('Gagal mengambil detail user.');
             setIsUserDetailModalOpen(false);
         } finally {
             setIsLoadingUserDetail(false);
@@ -808,19 +845,25 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
     };
 
     const handleConfirmTransfer = async (propertyId: string, newOwnerId: string) => {
-        if (!window.confirm("Apakah Anda yakin ingin memindahkan kepemilikan properti ini? Kepemilikan akan berubah sepenuhnya.")) return;
+        const confirmed = await showConfirm({
+            title: 'Pindahkan Kepemilikan Properti',
+            message: 'Apakah Anda yakin ingin memindahkan kepemilikan properti ini? Kepemilikan akan berubah sepenuhnya.',
+            confirmText: 'Ya, Pindahkan',
+            variant: 'warning',
+        });
+        if (!confirmed) return;
         
         setLoading(true);
         try {
             await transferPropertyOwnership(propertyId, newOwnerId);
-            alert("Properti berhasil dipindahkan ke pemilik baru!");
+            showToast.success('Properti berhasil dipindahkan ke pemilik baru!');
             setIsTransferModalOpen(false);
             
             // Refresh data
             loadProperties();
             loadActiveMitra();
         } catch (error: any) {
-            alert(error.message || "Gagal memindahkan properti.");
+            showToast.error(error.message || 'Gagal memindahkan properti.');
         } finally {
             setLoading(false);
         }
@@ -835,7 +878,10 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
             const newStatus = currentStatus === 'draft' ? 'published' : 'draft';
             await updatePropertyStatus(id, newStatus);
             setAdminListings(prev => prev.map(item => item.id === id ? { ...item, status: newStatus } : item));
-        } catch (e) { alert("Gagal mengubah status publikasi."); }
+            showToast.success(`Status properti diubah menjadi ${newStatus === 'published' ? 'Published' : 'Draft'}.`);
+        } catch (e) {
+            showToast.error('Gagal mengubah status publikasi.');
+        }
     };
 
     const handleDelete = async (id: string, type: 'kost' | 'database', name: string) => {
@@ -861,10 +907,10 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
                 await deleteDatabase(id);
                 loadDatabases();
             }
-            alert(`${label.charAt(0).toUpperCase() + label.slice(1)} "${name}" berhasil dihapus!`);
+            showToast.success(`${label.charAt(0).toUpperCase() + label.slice(1)} "${name}" berhasil dihapus!`);
             if (onDelete) onDelete(id);
         } catch (e: any) {
-            alert(`Gagal menghapus ${label} "${name}": ` + (e.message || "Terjadi kesalahan"));
+            showToast.error(`Gagal menghapus ${label} "${name}": ` + (e.message || 'Terjadi kesalahan'));
             console.error(`Error deleting ${type}:`, e);
         } finally {
             setIsSubmitting(false);
@@ -879,20 +925,22 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
 
     const handleDeleteFromModal = async () => {
         if (!editingId) return;
-        // Reuse the unified delete handler logic or keep specific if needed. 
-        // Since this is specific to Property Modal, we can call deleteProperty directly or use handleDelete('kost')
-        // But handleDelete expects id.
-
-        if (!window.confirm("Apakah Anda yakin ingin menghapus properti ini secara permanen? Data yang dihapus tidak dapat dikembalikan.")) return;
+        const confirmed = await showConfirm({
+            title: 'Hapus Properti Permanen',
+            message: 'Apakah Anda yakin ingin menghapus properti ini secara permanen? Data yang dihapus tidak dapat dikembalikan.',
+            confirmText: 'Ya, Hapus Permanen',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         setIsSubmitting(true);
         try {
             await deleteProperty(editingId);
-            alert('Properti berhasil dihapus!');
+            showToast.success('Properti berhasil dihapus!');
             setIsModalOpen(false);
             loadProperties();
             if (onDelete) onDelete(editingId);
         } catch (e: any) {
-            alert('Gagal menghapus properti: ' + (e.message || "Terjadi kesalahan"));
+            showToast.error('Gagal menghapus properti: ' + (e.message || 'Terjadi kesalahan'));
         } finally {
             setIsSubmitting(false);
         }
@@ -959,7 +1007,7 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
             setIsModalOpen(false);
         } catch (error: any) {
             console.error("Error saving property:", error);
-            alert("Gagal menyimpan properti: " + (error.message || "Buka console untuk detailnya"));
+            showToast.error("Gagal menyimpan properti: " + (error.message || "Buka console untuk detailnya"));
         } finally { setIsSubmitting(false); }
     };
 
@@ -1011,7 +1059,7 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
         const gw = (window as any).google;
         if (!gw?.maps?.Geocoder) {
             setIsSearchingFacilityMap(prev => ({ ...prev, [stateKey]: false }));
-            alert('Google Maps belum siap.');
+            showToast.warning('Google Maps belum siap. Tunggu beberapa saat lalu coba lagi.');
             return;
         }
         const geocoder = new gw.maps.Geocoder();
@@ -1032,7 +1080,7 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
                     arr[index] = { ...arr[index], lat, lng, distance: distString };
                     setFormData({ ...formData, [field]: arr });
                 } else {
-                    alert('Lokasi tidak ditemukan di peta. Coba setel nama yang lebih spesifik.');
+                    showToast.warning('Lokasi tidak ditemukan di peta. Coba setel nama yang lebih spesifik.');
                 }
                 setIsSearchingFacilityMap(prev => ({ ...prev, [stateKey]: false }));
             }
@@ -1944,15 +1992,21 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
     };
 
     const handleDeleteRentTransaction = async (id: string) => {
-        if (!window.confirm('Apakah Anda yakin ingin menghapus riwayat transaksi ini? Data yang dihapus tidak dapat dikembalikan.')) return;
+        const confirmed = await showConfirm({
+            title: 'Hapus Riwayat Transaksi',
+            message: 'Apakah Anda yakin ingin menghapus riwayat transaksi ini? Data yang dihapus tidak dapat dikembalikan.',
+            confirmText: 'Ya, Hapus',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
 
         setLoading(true);
         try {
             await deleteTransaction(id);
-            alert('Transaksi berhasil dihapus');
+            showToast.success('Transaksi berhasil dihapus.');
             loadRentTransactions();
         } catch (error: any) {
-            alert('Gagal menghapus transaksi: ' + (error.message || 'Terjadi kesalahan'));
+            showToast.error('Gagal menghapus transaksi: ' + (error.message || 'Terjadi kesalahan'));
         } finally {
             setLoading(false);
         }
@@ -1960,15 +2014,21 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
 
     const handleBulkDeleteRentTransactions = async () => {
         if (selectedRentTrxIds.length === 0) return;
-        if (!window.confirm(`Apakah Anda yakin ingin menghapus ${selectedRentTrxIds.length} transaksi terpilih? Data yang dihapus tidak dapat dikembalikan.`)) return;
+        const confirmed = await showConfirm({
+            title: `Hapus ${selectedRentTrxIds.length} Transaksi`,
+            message: `Apakah Anda yakin ingin menghapus ${selectedRentTrxIds.length} transaksi terpilih? Data yang dihapus tidak dapat dikembalikan.`,
+            confirmText: `Hapus ${selectedRentTrxIds.length} Transaksi`,
+            variant: 'danger',
+        });
+        if (!confirmed) return;
 
         setLoading(true);
         try {
             await deleteTransactions(selectedRentTrxIds);
-            alert(`${selectedRentTrxIds.length} transaksi berhasil dihapus`);
+            showToast.success(`${selectedRentTrxIds.length} transaksi berhasil dihapus.`);
             loadRentTransactions();
         } catch (error: any) {
-            alert('Gagal menghapus transaksi: ' + (error.message || 'Terjadi kesalahan'));
+            showToast.error('Gagal menghapus transaksi: ' + (error.message || 'Terjadi kesalahan'));
         } finally {
             setLoading(false);
         }
@@ -2103,17 +2163,17 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
                 </div>
                 
                 {(isAdmin || isOwner) && (
-                    <SidebarItem icon="📊" label="Ringkasan Analisis" isActive={activeMenu === 'analytics'} onClick={() => handleMenuChange('analytics')} />
+                    <SidebarItem icon={<BarChart3 size={17} />} label="Ringkasan Analisis" isActive={activeMenu === 'analytics'} onClick={() => handleMenuChange('analytics')} />
                 )}
                 
                 {(isAdmin || isOwner) && (
-                    <SidebarItem icon="🏠" label="Kelola Kost" isActive={activeMenu === 'properties'} onClick={() => handleMenuChange('properties')} />
+                    <SidebarItem icon={<Home size={17} />} label="Kelola Kost" isActive={activeMenu === 'properties'} onClick={() => handleMenuChange('properties')} />
                 )}
 
                 {isAdmin && (
                     <>
-                        <SidebarItem icon="🗄️" label="Kelola Database" isActive={activeMenu === 'databases'} onClick={() => handleMenuChange('databases')} />
-                        <SidebarItem icon="🗒️" label="Katalog Survey" isActive={activeMenu === 'verification'} onClick={() => handleMenuChange('verification')} />
+                        <SidebarItem icon={<Database size={17} />} label="Kelola Database" isActive={activeMenu === 'databases'} onClick={() => handleMenuChange('databases')} />
+                        <SidebarItem icon={<ClipboardList size={17} />} label="Katalog Survey" isActive={activeMenu === 'verification'} onClick={() => handleMenuChange('verification')} />
                     </>
                 )}
 
@@ -2126,21 +2186,21 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
 
                 {isAgent && (
                     <>
-                        <SidebarItem icon="✅" label="Survey Saya" isActive={activeMenu === 'my_surveys'} onClick={() => handleMenuChange('my_surveys')} />
-                        <SidebarItem icon="💰" label="Penghasilan" isActive={activeMenu === 'agent_wallet'} onClick={() => handleMenuChange('agent_wallet')} />
+                        <SidebarItem icon={<FileCheck size={17} />} label="Survey Saya" isActive={activeMenu === 'my_surveys'} onClick={() => handleMenuChange('my_surveys')} />
+                        <SidebarItem icon={<Wallet size={17} />} label="Penghasilan" isActive={activeMenu === 'agent_wallet'} onClick={() => handleMenuChange('agent_wallet')} />
                     </>
                 )}
 
                 {(isAdmin || isOwner) && (
                     <>
                         <SidebarItem 
-                            icon="🛒" 
+                            icon={<ShoppingCart size={17} />} 
                             label="Sewa Kost" 
                             isActive={activeMenu === 'transactions_rent'} 
                             onClick={() => handleMenuChange('transactions_rent')} 
                         />
                         <SidebarItem 
-                            icon="➕" 
+                            icon={<PlusCircle size={17} />} 
                             label="Perpanjangan Sewa" 
                             isActive={activeMenu === 'transactions_extension'} 
                             onClick={() => handleMenuChange('transactions_extension')} 
@@ -2150,10 +2210,10 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
 
                 {isAdmin && (
                     <>
-                        <SidebarItem icon="📦" label="Pembelian DB" isActive={activeMenu === 'transactions_db'} onClick={() => handleMenuChange('transactions_db')} />
-                        <SidebarItem icon="📋" label="Pembayaran Survey" isActive={activeMenu === 'transactions_survey'} onClick={() => handleMenuChange('transactions_survey')} />
-                        <SidebarItem icon="✅" label="Jasa Survey" isActive={activeMenu === 'verifikasi'} onClick={() => handleMenuChange('verifikasi')} />
-                        <SidebarItem icon="💸" label="Kelola WD" isActive={activeMenu === 'withdrawals'} onClick={() => handleMenuChange('withdrawals')} />
+                        <SidebarItem icon={<Package size={17} />} label="Pembelian DB" isActive={activeMenu === 'transactions_db'} onClick={() => handleMenuChange('transactions_db')} />
+                        <SidebarItem icon={<CreditCard size={17} />} label="Pembayaran Survey" isActive={activeMenu === 'transactions_survey'} onClick={() => handleMenuChange('transactions_survey')} />
+                        <SidebarItem icon={<CheckCircle2 size={17} />} label="Jasa Survey" isActive={activeMenu === 'verifikasi'} onClick={() => handleMenuChange('verifikasi')} />
+                        <SidebarItem icon={<Banknote size={17} />} label="Kelola WD" isActive={activeMenu === 'withdrawals'} onClick={() => handleMenuChange('withdrawals')} />
                     </>
                 )}
 
@@ -2166,34 +2226,41 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
 
                 {isAdmin && (
                     <>
-                        <SidebarItem icon="👥" label="Kelola User" isActive={activeMenu === 'tenants'} onClick={() => handleMenuChange('tenants')} />
-                        <SidebarItem icon="🏠" label="Penyewa Aktif" isActive={activeMenu === 'active_tenants'} onClick={() => handleMenuChange('active_tenants')} />
-                        <SidebarItem icon="🤝" label="Kelola Mitra" isActive={activeMenu === 'mitra'} onClick={() => handleMenuChange('mitra')} />
-                        <SidebarItem icon="🛡️" label="Kelola Agen" isActive={activeMenu === 'agent_verification'} onClick={() => handleMenuChange('agent_verification')} />
-                        <SidebarItem icon="⚡" label="KostManager Auto-Pilot" isActive={activeMenu === 'kostmanager'} onClick={() => handleMenuChange('kostmanager')} />
-                        <SidebarItem icon="🎁" label="Referral Agen" isActive={activeMenu === 'referral_rewards'} onClick={() => handleMenuChange('referral_rewards')} />
-                        <SidebarItem icon="🖼️" label="Banner Promo" isActive={activeMenu === 'banners'} onClick={() => handleMenuChange('banners')} />
-                        <SidebarItem icon="📝" label="Kelola Artikel" isActive={activeMenu === 'articles'} onClick={() => handleMenuChange('articles')} />
-                        <SidebarItem icon="🧾" label="Buat Tagihan" isActive={activeMenu === 'manual_bill'} onClick={() => handleMenuChange('manual_bill')} />
+                        <SidebarItem icon={<Users size={17} />} label="Kelola User" isActive={activeMenu === 'tenants'} onClick={() => handleMenuChange('tenants')} />
+                        <SidebarItem icon={<Building size={17} />} label="Penyewa Aktif" isActive={activeMenu === 'active_tenants'} onClick={() => handleMenuChange('active_tenants')} />
+                        <SidebarItem icon={<Handshake size={17} />} label="Kelola Mitra" badge={mitraRequests.length} isActive={activeMenu === 'mitra'} onClick={() => handleMenuChange('mitra')} />
+                        <SidebarItem icon={<ShieldCheck size={17} />} label="Kelola Agen" badge={agentVerifications.length} isActive={activeMenu === 'agent_verification'} onClick={() => handleMenuChange('agent_verification')} />
+                        <SidebarItem icon={<Zap size={17} />} label="KostManager Auto-Pilot" isActive={activeMenu === 'kostmanager'} onClick={() => handleMenuChange('kostmanager')} />
+                        <SidebarItem icon={<Gift size={17} />} label="Referral Agen" isActive={activeMenu === 'referral_rewards'} onClick={() => handleMenuChange('referral_rewards')} />
+                        <SidebarItem icon={<Image size={17} />} label="Banner Promo" isActive={activeMenu === 'banners'} onClick={() => handleMenuChange('banners')} />
+                        <SidebarItem icon={<BookOpen size={17} />} label="Kelola Artikel" isActive={activeMenu === 'articles'} onClick={() => handleMenuChange('articles')} />
+                        <SidebarItem icon={<Receipt size={17} />} label="Buat Tagihan" isActive={activeMenu === 'manual_bill'} onClick={() => handleMenuChange('manual_bill')} />
                     </>
                 )}
 
                 {(isAdmin || isOwner) && (
-                    <SidebarItem icon="🛠️" label="Komplain" isActive={activeMenu === 'complaints'} onClick={() => handleMenuChange('complaints')} />
+                    <SidebarItem icon={<Wrench size={17} />} label="Komplain" isActive={activeMenu === 'complaints'} onClick={() => handleMenuChange('complaints')} />
                 )}
 
             </nav>
         </aside>
     );
 
-    const SidebarItem = ({ icon, label, isActive, onClick }: { icon: string, label: string, isActive: boolean, onClick: () => void }) => (
+    const SidebarItem = ({ icon, label, isActive, onClick, badge }: { icon: React.ReactNode, label: string, isActive: boolean, onClick: () => void, badge?: number }) => (
         <button
             onClick={onClick}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all ${isActive ? 'bg-orange-50 text-orange-600 font-bold' : 'text-gray-600 hover:bg-gray-50 font-semibold'
+            className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer ${isActive ? 'bg-orange-50 text-orange-600 font-bold' : 'text-gray-600 hover:bg-gray-50 font-semibold'
                 }`}
         >
-            <span className="text-lg">{icon}</span>
-            <span className="text-xs uppercase tracking-wide">{label}</span>
+            <div className="flex items-center gap-3 min-w-0">
+                <span className={`shrink-0 flex items-center justify-center ${isActive ? 'text-orange-600' : 'text-gray-400'}`}>{icon}</span>
+                <span className="text-xs uppercase tracking-wide truncate">{label}</span>
+            </div>
+            {badge !== undefined && badge > 0 && (
+                <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black shrink-0 ${isActive ? 'bg-orange-600 text-white' : 'bg-rose-500 text-white'}`}>
+                    {badge}
+                </span>
+            )}
         </button>
     );
 
@@ -2499,7 +2566,9 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
             <div className="space-y-6 pb-20">
                 {/* Balance Card + Withdraw Button */}
                 <div className="bg-gradient-to-br from-emerald-500 via-green-500 to-teal-600 p-8 rounded-3xl shadow-xl relative overflow-hidden">
-                    <div className="absolute right-0 bottom-0 text-[120px] leading-none text-white/10 -mr-6 -mb-10 pointer-events-none select-none">💰</div>
+                    <div className="absolute right-0 bottom-0 text-white/10 -mr-2 -mb-2 pointer-events-none select-none">
+                        <Wallet size={110} />
+                    </div>
                     <div className="relative z-10">
                         <p className="text-[10px] font-black text-white/80 uppercase tracking-[0.2em] mb-2">Saldo Tersedia</p>
                         <h2 className="text-4xl font-black text-white tracking-tight">{FORMAT_CURRENCY(netBalance)}</h2>
@@ -2509,13 +2578,19 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
 
                 <button 
                     onClick={() => {
-                        if (netBalance < 10000) return alert('Saldo minimal penarikan adalah Rp 10.000');
-                        if (!agentBankAccount || !agentBankAccountName) return alert('Silakan simpan profil rekening Anda terlebih dahulu di tab "Rekening Saya".');
+                        if (netBalance < 10000) {
+                            showToast.warning('Saldo minimal penarikan adalah Rp 10.000');
+                            return;
+                        }
+                        if (!agentBankAccount || !agentBankAccountName) {
+                            showToast.warning('Silakan simpan profil rekening Anda terlebih dahulu di tab "Rekening Saya".');
+                            return;
+                        }
                         setShowWithdrawConfirm(true);
                     }}
-                    className="w-full bg-gray-900 hover:bg-gray-800 text-white py-4 rounded-2xl font-black uppercase tracking-widest text-sm transition-all active:scale-[0.98] shadow-lg flex items-center justify-center gap-3"
+                    className="w-full bg-gray-900 hover:bg-gray-800 text-white py-4 rounded-2xl font-black uppercase tracking-widest text-sm transition-all active:scale-[0.98] shadow-lg flex items-center justify-center gap-3 cursor-pointer"
                 >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    <Wallet size={18} />
                     Tarik Saldo
                 </button>
 
@@ -2538,7 +2613,9 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
                 {walletView === 'profile' ? (
                     <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm max-w-2xl">
                         <div className="flex items-center gap-3 mb-6">
-                            <div className="w-10 h-10 rounded-xl bg-orange-50 flex items-center justify-center text-lg">🏦</div>
+                            <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
+                                <Landmark size={18} />
+                            </div>
                             <div>
                                 <h3 className="text-sm font-black text-gray-900 uppercase tracking-tight">Rekening Penarikan</h3>
                                 <p className="text-[10px] text-gray-400 font-medium">Data ini akan digunakan saat Anda melakukan penarikan saldo.</p>
@@ -3462,7 +3539,9 @@ const Dashboard: React.FC<DashboardProps> = ({ role, uid, user, onPageChange, on
                                                 </div>
                                             ) : (
                                                 <div className="py-16 text-center bg-gray-50 rounded-3xl border border-dashed border-gray-200 space-y-3">
-                                                    <div className="text-4xl">🏢</div>
+                                                    <div className="w-14 h-14 rounded-2xl bg-white border border-gray-200 text-gray-400 flex items-center justify-center mx-auto">
+                                                        <Building size={26} />
+                                                    </div>
                                                     <h5 className="font-bold text-gray-900 text-sm">Belum Ada Properti Terdaftar</h5>
                                                     <p className="text-xs text-gray-400 max-w-sm mx-auto font-medium">
                                                         Mitra ini belum memiliki unit kost yang terdaftar atau dipublikasikan di platform.

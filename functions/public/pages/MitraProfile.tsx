@@ -3,13 +3,15 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabase';
 import { 
     User, ShieldCheck, MapPin, Phone, ChevronRight, LogOut, Upload, BadgeCheck, 
-    AlertCircle, Clock, Search, X, Mail, Calendar, Gift, Lock, Wallet, Landmark, 
+    AlertCircle, AlertTriangle, Clock, Search, X, Mail, Calendar, Gift, Lock, Wallet, Landmark, 
     Sparkles, HelpCircle, FileText, CheckCircle2, Edit3, ArrowLeft, Settings,
-    UserCheck, Eye, EyeOff, RefreshCw, Check, Bell
+    UserCheck, Eye, EyeOff, RefreshCw, Check, Bell, Crown
 } from 'lucide-react';
 import { sendWhatsAppTemplate, sendWaOtpVerification } from '../whatsappService';
 import { notifyAdminIdentityVerification, sendPasswordChangeOtp } from '../emailService';
 import { FORMAT_CURRENCY } from '../constants';
+import { showToast, showConfirm } from '../utils/uiFeedback';
+import { MitraKmProgressPanel } from '../components/mitra/MitraKmProgressPanel';
 
 interface MitraProfileProps {
     uid: string;
@@ -86,6 +88,8 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
     });
 
     const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+    const [rejectionCount, setRejectionCount] = useState<number>(Number(initialUser?.rejection_count || 0));
+    const [ocrAutofilledNotice, setOcrAutofilledNotice] = useState<boolean>(false);
 
     // KostManager requests status tracking states
     const [kmRequests, setKmRequests] = useState<any[]>([]);
@@ -438,6 +442,7 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                     occupation: profile.occupation || '',
                     relationship_status: profile.relationship_status || ''
                 });
+                setRejectionCount(Number(verif.rejection_count || profile.rejection_count || 0));
                 setWaOtpVerified(profile.whatsapp_verified || false);
                 setHasInitialReferral(!!mitraVal);
             }
@@ -464,11 +469,11 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
 
     const handleStep1Submit = async () => {
         if (!formData.display_name || formData.display_name.trim() === '') {
-            alert('Silakan isi Nama Lengkap Anda terlebih dahulu.');
+            showToast.warning('Silakan isi Nama Lengkap Anda terlebih dahulu.');
             return;
         }
         if (!formData.phone || formData.phone.trim() === '') {
-            alert('Silakan isi Nomor WhatsApp Anda terlebih dahulu.');
+            showToast.warning('Silakan isi Nomor WhatsApp Anda terlebih dahulu.');
             waSectionRef.current?.focus?.();
             return;
         }
@@ -476,11 +481,11 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             setHighlightWaCard(true);
             setTimeout(() => setHighlightWaCard(false), 2000);
             waSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            alert('Nomor WhatsApp wajib diverifikasi dengan kode OTP sebelum melanjutkan ke Langkah 2.');
+            showToast.warning('Nomor WhatsApp wajib diverifikasi dengan kode OTP sebelum melanjutkan ke Langkah 2.');
             return;
         }
         if (!formData.address || formData.address.trim() === '') {
-            alert('Silakan lengkapi Alamat Domisili Anda terlebih dahulu.');
+            showToast.warning('Silakan lengkapi Alamat Domisili Anda terlebih dahulu.');
             return;
         }
         await saveStep1Draft();
@@ -489,7 +494,7 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
 
     const saveStep1Draft = async () => {
         if (!waOtpVerified && !initialUser?.whatsapp_verified) {
-            alert('Nomor WhatsApp wajib diverifikasi dengan kode OTP sebelum melanjutkan ke tahap berikutnya.');
+            showToast.warning('Nomor WhatsApp wajib diverifikasi dengan kode OTP sebelum melanjutkan ke tahap berikutnya.');
             return;
         }
         setIsSubmitting(true);
@@ -530,7 +535,7 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             window.dispatchEvent(new Event('RS_USER_UPDATED'));
         } catch (error: any) {
             console.error('Error saving draft:', error);
-            alert('Gagal menyimpan draf: ' + (error.message || error));
+            showToast.error('Gagal menyimpan draf: ' + (error.message || error));
         } finally {
             setIsSubmitting(false);
         }
@@ -538,7 +543,7 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
 
     const handleSendWaOtp = async () => {
         if (!formData.phone || formData.phone.trim() === '') {
-            alert('Silakan isi nomor WhatsApp Anda terlebih dahulu.');
+            showToast.warning('Silakan isi nomor WhatsApp Anda terlebih dahulu.');
             return;
         }
         setIsSubmitting(true);
@@ -549,7 +554,7 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             const res = await sendWaOtpVerification(formData.phone, generatedOtp);
 
             if (!res.success) {
-                alert(`Gagal mengirim kode OTP ke WhatsApp: ${res.error || 'Terjadi kesalahan sistem'}. Mohon pastikan nomor WhatsApp aktif dan formatnya benar.`);
+                showToast.error(`Gagal mengirim kode OTP ke WhatsApp: ${res.error || 'Terjadi kesalahan sistem'}. Pastikan nomor aktif.`);
                 return;
             }
 
@@ -560,9 +565,9 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             setTimeout(() => {
                 otpRefs.current[0]?.focus();
             }, 250);
-            alert('Kode OTP 6 digit telah berhasil dikirim ke WhatsApp Anda. Silakan masukkan kode untuk menyelesaikan verifikasi.');
+            showToast.success('Kode OTP 6 digit telah dikirim ke WhatsApp Anda.');
         } catch (error: any) {
-            alert(`Gagal mengirim OTP: ${error.message}`);
+            showToast.error(`Gagal mengirim OTP: ${error.message}`);
         } finally {
             setIsSubmitting(false);
         }
@@ -582,17 +587,20 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             } catch (dbErr) {
                 console.warn('Gagal update whatsapp_verified ke database:', dbErr);
             }
-            alert('Nomor WhatsApp berhasil diverifikasi resmi! Anda sekarang dapat melanjutkan ke pengisian data identitas KTP.');
+            showToast.success('Nomor WhatsApp berhasil diverifikasi! Lanjut ke pengisian KTP.');
         } else {
-            alert('Kode OTP salah atau tidak sesuai. Silakan periksa kembali pesan WhatsApp Anda atau klik Kirim Ulang.');
+            showToast.error('Kode OTP salah atau tidak sesuai. Periksa WhatsApp Anda atau klik Kirim Ulang.');
         }
     };
 
-    const handleInitiateChangePhone = () => {
+    const handleInitiateChangePhone = async () => {
         if (waOtpVerified) {
-            const confirmChange = window.confirm(
-                'Apakah Anda yakin ingin mengganti nomor WhatsApp? Nomor yang baru wajib diverifikasi ulang dengan kode OTP.'
-            );
+            const confirmChange = await showConfirm({
+                title: 'Ganti Nomor WhatsApp',
+                message: 'Apakah Anda yakin ingin mengganti nomor WhatsApp? Nomor yang baru wajib diverifikasi ulang dengan kode OTP.',
+                confirmText: 'Ya, Ganti Nomor',
+                variant: 'warning',
+            });
             if (!confirmChange) return;
         }
 
@@ -658,7 +666,7 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
 
     const handleSendSecurityOtp = async () => {
         if (!formData.email) {
-            alert('Alamat email tidak ditemukan.');
+            showToast.warning('Alamat email tidak ditemukan.');
             return;
         }
         setIsSubmitting(true);
@@ -686,9 +694,9 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             setWaResendTimer(60);
             setSecurityOtpDigits(['', '', '', '', '', '']);
             setSecurityOtpInput('');
-            alert('Kode OTP Keamanan telah dikirim ke email terdaftar Anda.');
+            showToast.success('Kode OTP Keamanan telah dikirim ke email terdaftar Anda.');
         } catch (error: any) {
-            alert(`Gagal mengirim OTP Keamanan: ${error.message}`);
+            showToast.error(`Gagal mengirim OTP Keamanan: ${error.message}`);
         } finally {
             setIsSubmitting(false);
         }
@@ -698,15 +706,15 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
         if (securityOtpInput.trim() === securityOtpCode) {
             setPhoneEditStep('new_phone_input');
             setTempPhone('');
-            alert('Verifikasi kode keamanan berhasil. Silakan masukkan nomor WhatsApp baru Anda.');
+            showToast.success('Verifikasi kode keamanan berhasil. Masukkan nomor WhatsApp baru Anda.');
         } else {
-            alert('Kode OTP Keamanan salah atau tidak sesuai. Silakan coba lagi.');
+            showToast.error('Kode OTP Keamanan salah atau tidak sesuai. Silakan coba lagi.');
         }
     };
 
     const handleSendNewWaOtp = async () => {
         if (!tempPhone || tempPhone.trim() === '') {
-            alert('Silakan masukkan nomor WhatsApp baru terlebih dahulu.');
+            showToast.warning('Silakan masukkan nomor WhatsApp baru terlebih dahulu.');
             return;
         }
         setIsSubmitting(true);
@@ -717,7 +725,7 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             const res = await sendWaOtpVerification(tempPhone, generatedOtp);
 
             if (!res.success) {
-                alert(`Gagal mengirim kode OTP ke WhatsApp baru: ${res.error || 'Terjadi kesalahan'}.`);
+                showToast.error(`Gagal mengirim kode OTP ke WhatsApp baru: ${res.error || 'Terjadi kesalahan'}.`);
                 return;
             }
 
@@ -725,9 +733,9 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             setWaResendTimer(60);
             setOtpDigits(['', '', '', '', '', '']);
             setWaOtpInput('');
-            alert('Kode OTP 6 digit telah dikirim ke nomor WhatsApp baru Anda.');
+            showToast.success('Kode OTP 6 digit telah dikirim ke nomor WhatsApp baru Anda.');
         } catch (error: any) {
-            alert(`Gagal mengirim OTP WhatsApp: ${error.message}`);
+            showToast.error(`Gagal mengirim OTP WhatsApp: ${error.message}`);
         } finally {
             setIsSubmitting(false);
         }
@@ -748,9 +756,9 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             } catch (dbErr) {
                 console.warn('Gagal update phone baru ke database:', dbErr);
             }
-            alert('Nomor WhatsApp baru berhasil diverifikasi!');
+            showToast.success('Nomor WhatsApp baru berhasil diverifikasi!');
         } else {
-            alert('Kode OTP salah atau tidak sesuai. Silakan coba lagi.');
+            showToast.error('Kode OTP salah atau tidak sesuai. Silakan coba lagi.');
         }
     };
 
@@ -839,7 +847,8 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                     occupation: aiData.occupation || prev.occupation,
                     relationship_status: aiData.relationship_status || prev.relationship_status
                 }));
-                alert('Data KTP berhasil dipindai otomatis. Mohon periksa kembali kecocokan data Anda sebelum melanjutkan.');
+                setOcrAutofilledNotice(true);
+                showToast.success('Data KTP berhasil dipindai otomatis! Mohon periksa kembali kecocokan data Anda.');
             } else {
                 let detailMsg = aiErr?.message || '';
                 if (aiErr?.context) {
@@ -849,11 +858,11 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                     } catch (_) {}
                 }
                 console.warn('AI Extraction response:', aiErr || aiRes, detailMsg);
-                alert(`Pemindaian otomatis belum optimal${detailMsg ? ` (${detailMsg})` : ''}. Silakan periksa dan lengkapi data profil Anda secara manual.`);
+                showToast.warning(`Pemindaian otomatis belum optimal${detailMsg ? ` (${detailMsg})` : ''}. Silakan lengkapi data secara manual.`);
             }
         } catch (error: any) {
             console.error('OCR Error:', error);
-            alert('Pemindaian otomatis memerlukan waktu lebih lama. Silakan lanjutkan pengisian data profil secara manual.');
+            showToast.warning('Pemindaian otomatis memerlukan waktu lebih lama. Silakan lanjutkan pengisian data profil secara manual.');
         } finally {
             setIsScanning(false);
         }
@@ -874,8 +883,13 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
     const handleKtpUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
+        if (file.size > 8 * 1024 * 1024) {
+            showToast.error('Ukuran foto KTP maksimal 8MB.');
+            return;
+        }
 
         setIsUploadingKtp(true);
+        setOcrAutofilledNotice(false);
         try {
             const { convertToWebP } = await import('../adminService');
             const processedFile = await convertToWebP(file);
@@ -900,6 +914,7 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             performOcr(publicUrl);
         } catch (error) {
             console.error('Error uploading KTP:', error);
+            showToast.error('Gagal mengunggah foto KTP. Silakan coba lagi.');
         } finally {
             setIsUploadingKtp(false);
         }
@@ -908,7 +923,7 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
     const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        if (file.size > 5 * 1024 * 1024) { alert('Ukuran file maksimal 5MB'); return; }
+        if (file.size > 5 * 1024 * 1024) { showToast.warning('Ukuran file foto profil maksimal 5MB.'); return; }
 
         setIsUploadingPhoto(true);
         try {
@@ -927,32 +942,32 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             if (uploadError) throw uploadError;
             const { data: { publicUrl } } = supabase.storage.from('survey-photos').getPublicUrl(filePath);
             setFormData(prev => ({ ...prev, photo_url: publicUrl }));
-            alert('Foto profil berhasil diunggah.');
+            showToast.success('Foto profil berhasil diunggah.');
         } catch (error) {
             console.error('Error uploading photo:', error);
-            alert('Gagal mengunggah foto profil.');
+            showToast.error('Gagal mengunggah foto profil.');
         } finally { setIsUploadingPhoto(false); }
     };
 
     const handleSave = async () => {
         if (!formData.phone || formData.phone.trim() === '') { 
-            alert('Nomor WhatsApp wajib diisi'); 
+            showToast.warning('Nomor WhatsApp wajib diisi.'); 
             return; 
         }
         if (!waOtpVerified && !initialUser?.whatsapp_verified) {
-            alert('Nomor WhatsApp wajib diverifikasi dengan kode OTP sebelum menyimpan dan mengajukan verifikasi identitas.');
+            showToast.warning('Nomor WhatsApp wajib diverifikasi dengan kode OTP sebelum mengajukan verifikasi identitas.');
             return; 
         }
 
         // Jika mengisi formulir data identitas KTP (Step 2), validasi kelengkapan
         if (currentStep === 2 || (formData.ktp_photo_url && formData.verification_status !== 'verified')) {
             if (!formData.ktp_photo_url) {
-                alert('Silakan unggah foto KTP asli Anda terlebih dahulu.');
+                showToast.warning('Silakan unggah foto KTP asli Anda terlebih dahulu.');
                 return;
             }
             const cleanNik = (formData.ktp_number || '').trim();
             if (!/^\d{16}$/.test(cleanNik)) {
-                alert('Nomor NIK KTP harus terdiri dari tepat 16 digit angka.');
+                showToast.warning('Nomor NIK KTP harus terdiri dari tepat 16 digit angka.');
                 return;
             }
         }
@@ -1043,13 +1058,13 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             setSearchParams(new URLSearchParams());
 
             if (isNewVerificationSubmission) {
-                alert('📋 Data profil dan dokumen KTP berhasil dikirim dan berstatus MENUNGGU VERIFIKASI ADMIN. Anda akan menerima notifikasi setelah pengajuan ditinjau.');
+                showToast.success('Dokumen KTP berhasil dikirim & berstatus MENUNGGU VERIFIKASI ADMIN. Estimasi tinjauan 1×24 jam.');
             } else {
-                alert('Profil dan data berhasil diperbarui!');
+                showToast.success('Profil dan data berhasil diperbarui!');
             }
         } catch (error: any) { 
             console.error('Error saving profile:', error);
-            alert('Gagal menyimpan profil: ' + (error.message || error));
+            showToast.error('Gagal menyimpan profil: ' + (error.message || error));
         }
         finally { setIsSubmitting(false); }
     };
@@ -1061,7 +1076,13 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
     const hasActiveKmRequest = Boolean(activeKmReq);
 
     const handleLogoutClick = async () => {
-        if (!window.confirm('Apakah Anda yakin ingin keluar dari akun mitra?')) return;
+        const confirmed = await showConfirm({
+            title: 'Keluar dari Akun Mitra',
+            message: 'Apakah Anda yakin ingin keluar dari akun mitra RuangSinggah?',
+            confirmText: 'Ya, Keluar',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         try {
             sessionStorage.removeItem('km_promo_popup_closed_session');
         } catch { }
@@ -1513,7 +1534,31 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                                     <div className="grid grid-cols-1 gap-10">
                                         <div className="space-y-6">
                                             <div className="space-y-4">
-                                                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest block">Foto KTP Asli</label>
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest block">Foto KTP Asli (Otomatis WebP &amp; OCR)</label>
+                                                    {ocrAutofilledNotice && (
+                                                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black uppercase tracking-wider">
+                                                            <CheckCircle2 size={12} /> Data Auto-Terisi OCR — Harap Cek Kembali
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                {/* Panduan Framing Foto KTP 3-Poin */}
+                                                <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px] font-semibold text-amber-950">
+                                                    <div className="flex items-center gap-2">
+                                                        <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                                                        <span>Cahaya terang &amp; bebas pantulan flash</span>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                                                        <span>Keempat sudut KTP utuh tidak terpotong</span>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                                                        <span>Teks NIK &amp; nama terbaca tajam (maks. 8MB)</span>
+                                                    </div>
+                                                </div>
+
                                                 <div className="relative aspect-[1.6/1] w-full max-w-md rounded-2xl overflow-hidden border-2 border-dashed border-gray-200 bg-gray-50 flex items-center justify-center hover:border-orange-500 transition-colors group">
                                                     {formData.ktp_photo_url ? (
                                                         <img src={formData.ktp_photo_url} className="w-full h-full object-cover" alt="KTP" />
@@ -1522,7 +1567,7 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                                                             <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center text-gray-400 shadow-sm group-hover:text-orange-500 group-hover:scale-110 transition-all">
                                                                 <Upload size={20} />
                                                             </div>
-                                                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest group-hover:text-orange-500">{isUploadingKtp ? 'Mengunggah...' : 'Pilih Foto KTP'}</span>
+                                                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest group-hover:text-orange-500">{isUploadingKtp ? 'Mengompresi WebP & Mengunggah...' : 'Pilih Foto KTP'}</span>
                                                             <input type="file" className="hidden" accept="image/*" onChange={handleKtpUpload} disabled={isUploadingKtp} />
                                                         </label>
                                                     )}
@@ -1742,17 +1787,27 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                                         <h3 className="text-sm sm:text-base font-black text-amber-950 uppercase tracking-tight">Verifikasi Sedang Ditinjau</h3>
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100/90 text-amber-800 border border-amber-200 text-[10px] font-black uppercase tracking-widest">
                                             <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                                            Reviewing
+                                            Reviewing (1×24 Jam)
                                         </span>
                                     </div>
                                     <p className="text-xs font-medium text-amber-900/70 mt-1 leading-relaxed">
-                                        Data identitas KTP Anda sedang dalam proses peninjauan sistem. Silakan periksa kembali kelengkapan dokumen apabila ada data yang perlu disesuaikan.
+                                        Data identitas KTP Anda sedang dalam peninjauan Tim Verifikator RuangSinggah (estimasi 1×24 jam). Mengubah dan mengirim ulang data akan menempatkan pengajuan Anda kembali ke antrean awal.
                                     </p>
                                 </div>
                             </div>
                             <button
                                 type="button"
-                                onClick={() => setSearchParams({ edit: 'true', step: '2' })}
+                                onClick={async () => {
+                                    const confirmed = await showConfirm({
+                                        title: 'Periksa / Ubah Dokumen KYC',
+                                        message: 'Pengajuan KTP Anda saat ini sedang ditinjau Tim Verifikator. Jika Anda menyimpan perubahan baru, urutan tinjauan akan dimulai ulang.',
+                                        confirmText: 'Tetap Periksa Data',
+                                        variant: 'warning',
+                                    });
+                                    if (confirmed) {
+                                        setSearchParams({ edit: 'true', step: '2' });
+                                    }
+                                }}
                                 className="shrink-0 self-end sm:self-center px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shadow-md shadow-amber-200 cursor-pointer"
                             >
                                 Periksa Kelengkapan Data
@@ -1771,19 +1826,46 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                             </div>
                         </div>
                     ) : formData.verification_status === 'rejected' ? (
-                        <div className="bg-rose-50 border border-rose-200 rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
-                            <div className="flex items-center gap-4 text-left">
-                                <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 border border-rose-200">
-                                    <AlertCircle size={24} />
+                        <div className="bg-rose-50 border border-rose-200 rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs">
+                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                                <div className="flex items-start gap-4 text-left">
+                                    <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 border border-rose-200">
+                                        <AlertCircle size={24} />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <h3 className="text-sm sm:text-base font-black text-rose-900 uppercase tracking-tight">Verifikasi Ditolak</h3>
+                                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border flex items-center gap-1 ${
+                                                rejectionCount >= 2
+                                                    ? 'bg-red-600 text-white border-red-700'
+                                                    : 'bg-white text-rose-700 border-rose-300'
+                                            }`}>
+                                                <AlertTriangle size={11} />
+                                                Percobaan {Math.max(1, rejectionCount)}/3 • Sisa {Math.max(0, 3 - Math.max(1, rejectionCount))}x Lagi
+                                            </span>
+                                        </div>
+                                        <div className="p-3 rounded-2xl bg-white/80 border border-rose-200 text-xs font-semibold text-rose-800 leading-relaxed">
+                                            <span className="block text-[9px] font-black uppercase tracking-widest text-rose-500 mb-0.5">Catatan Evaluasi Admin</span>
+                                            {formData.verification_notes || 'Data tidak sesuai atau foto dokumen KTP kurang terbaca jelas.'}
+                                        </div>
+                                        {rejectionCount >= 2 && (
+                                            <p className="text-[11px] font-black text-red-700 flex items-center gap-1.5">
+                                                <AlertTriangle size={13} className="shrink-0" />
+                                                Peringatan: Penolakan ke-3 akan mengunci akses kemitraan akun secara otomatis.
+                                            </p>
+                                        )}
+                                    </div>
                                 </div>
-                                <div>
-                                    <h3 className="text-sm sm:text-base font-black text-rose-900 uppercase tracking-tight">Verifikasi Ditolak</h3>
-                                    <p className="text-xs font-medium text-rose-700 mt-0.5">Alasan: {formData.verification_notes || 'Data tidak sesuai atau berkas buram.'}</p>
-                                </div>
+                                <button
+                                    onClick={() => setSearchParams({
+                                        edit: 'true',
+                                        step: (waOtpVerified || initialUser?.whatsapp_verified) ? '2' : '1'
+                                    })}
+                                    className="shrink-0 self-end sm:self-center px-6 py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shadow-md shadow-rose-200 cursor-pointer"
+                                >
+                                    Perbaiki Dokumen KTP
+                                </button>
                             </div>
-                            <button onClick={() => setSearchParams({ edit: 'true', step: '1' })} className="shrink-0 self-end sm:self-center px-6 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shadow-md shadow-rose-200 cursor-pointer">
-                                Perbaiki Data
-                            </button>
                         </div>
                     ) : (
                         <div className="bg-white rounded-3xl p-5 sm:p-6 border border-gray-100 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -1898,7 +1980,7 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                                     setPasswordMessage(null);
                                     setNewPassword('');
                                     setConfirmPassword('');
-                                    setPasswordOtpInput('');
+                                    setPasswordOtpDigits(['', '', '', '', '', '']);
                                     setGeneratedPasswordOtp('');
                                     setIsOtpSent(false);
                                 }}
@@ -1985,8 +2067,8 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0 ml-2">
                                     {subscriptionStatus === 'kostmanager' ? (
-                                        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10px] font-black border border-amber-200">
-                                            Autopilot 👑
+                                        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10px] font-black border border-amber-200 inline-flex items-center gap-1">
+                                            <Crown size={11} className="text-amber-600" /> Autopilot
                                         </span>
                                     ) : hasActiveKmRequest ? (
                                         <span className="px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[10px] font-black border border-purple-200">
@@ -2074,141 +2156,44 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             {/* Modal Ruang Pemantauan Progress */}
             {showKmProgressModal && (
                 <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-                    <div className="bg-white rounded-[2rem] w-full max-w-2xl max-h-[80vh] overflow-y-auto p-5 md:p-8 border border-slate-100 shadow-2xl relative text-left flex flex-col">
+                    <div className="bg-white rounded-[2rem] w-full max-w-2xl max-h-[85vh] overflow-y-auto p-5 md:p-8 border border-slate-100 shadow-2xl relative text-left flex flex-col">
                         
                         {/* Header */}
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4 shrink-0">
                             <div>
-                                <h3 className="text-base font-black text-slate-900 uppercase tracking-wider">Progress Kostmanager</h3>
+                                <h3 className="text-base font-black text-slate-900 uppercase tracking-wider">Progress KostManager</h3>
                             </div>
                             <button 
                                 onClick={() => { setShowKmProgressModal(false); navigate('/dashboard-mitra/profile'); }}
-                                className="w-8 h-8 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-500 flex items-center justify-center border border-slate-200 transition-colors"
+                                className="w-8 h-8 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-500 flex items-center justify-center border border-slate-200 transition-colors cursor-pointer"
                             >
                                 <X size={16} />
                             </button>
                         </div>
 
                         {/* Content */}
-                        <div className="space-y-6 overflow-y-auto pr-1 flex-1">
-                            {kmRequests.length === 0 ? (
-                                <div className="text-center py-10 space-y-4">
-                                    <div className="w-16 h-16 rounded-full bg-gray-50 text-gray-300 flex items-center justify-center mx-auto text-3xl border border-gray-100">
-                                        📭
-                                    </div>
-                                    <div>
-                                        <h4 className="font-black text-gray-800 uppercase text-sm">Belum Ada Pengajuan</h4>
-                                        <p className="text-xs text-gray-400 font-medium mt-1">Anda belum pernah mengajukan program KostManager.</p>
-                                    </div>
-                                    <button
-                                        onClick={() => {
-                                            setShowKmProgressModal(false);
-                                            if (formData.verification_status !== 'verified') {
-                                                alert('Syarat Mendaftar KostManager: Anda harus menyelesaikan verifikasi identitas terlebih dahulu. Silakan lengkapi data dan dokumen identitas pada formulir berikut.');
-                                                setSearchParams({ edit: 'true', step: '2' });
-                                                return;
-                                            }
-                                            navigate('/kostmanager');
-                                        }}
-                                        className="px-6 py-3 bg-orange-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-orange-600 transition-colors"
-                                    >
-                                        Gabung KostManager Sekarang
-                                    </button>
-                                </div>
-                            ) : (
-                                <div className="space-y-6">
-                                    {kmRequests.map((req) => {
-                                        const stepIndex = getKmStepIndex(req.status);
-                                        const steps = [
-                                            { label: 'Diajukan', desc: 'Pendaftaran diterima' },
-                                            { label: 'Verifikasi', desc: 'Ditinjau oleh admin' },
-                                            { label: 'Penugasan Agen', desc: req.agent_name ? `Agen: ${req.agent_name}` : 'Mencari agen survey' },
-                                            { label: 'Pendataan Lapangan', desc: req.status === 'SURVEYING' ? 'Proses pendataan oleh agen' : 'Menunggu survey pendataan' },
-                                            { label: 'Selesai', desc: 'Kost autopilot aktif' }
-                                        ];
-                                        return (
-                                            <div key={req.id} className="p-6 sm:p-8 rounded-[2rem] border border-slate-100 bg-slate-50/40 space-y-8 shadow-sm">
-                                                {/* Properti Header */}
-                                                <div className="flex justify-between items-start gap-4">
-                                                    <div className="min-w-0">
-                                                        <h4 className="font-black text-slate-900 uppercase text-base tracking-tight">{req.kost_name}</h4>
-                                                        <p className="text-[10px] text-slate-400 font-black mt-1 uppercase tracking-wider leading-relaxed truncate max-w-xs sm:max-w-md">
-                                                            {req.kost_type} • {req.kost_address}
-                                                        </p>
-                                                    </div>
-                                                    <span className={`text-[9px] font-black uppercase tracking-wider px-3 py-1 rounded-full border shrink-0 ${
-                                                        req.status === 'COMPLETED'
-                                                            ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
-                                                            : 'bg-orange-50 text-orange-600 border-orange-100'
-                                                    }`}>
-                                                        {req.status === 'COMPLETED' ? 'Aktif' : 'Diproses'}
-                                                    </span>
-                                                </div>
-
-                                                {/* Stepper UI (Modern Vertical Timeline for neat layout on all devices) */}
-                                                <div className="relative pl-8 space-y-6 pt-2 pb-2">
-                                                    {/* Connecting Vertical Line */}
-                                                    <div className="absolute left-[15px] top-6 bottom-6 w-[2px] bg-slate-100 z-0" />
-                                                    {/* Active progress bar line segment */}
-                                                    <div 
-                                                        className="absolute left-[15px] top-6 w-[2px] bg-gradient-to-b from-orange-500 to-amber-500 z-0 transition-all duration-500" 
-                                                        style={{ height: `${Math.max(0, Math.min(100, ((stepIndex - 1) / 4) * 100))}%` }}
-                                                    />
-
-                                                    {steps.map((step, idx) => {
-                                                        const stepNum = idx + 1;
-                                                        const isActive = stepNum <= stepIndex;
-                                                        const isCurrent = stepNum === stepIndex;
-                                                        
-                                                        let iconEl;
-                                                        if (isActive && !isCurrent) {
-                                                            iconEl = (
-                                                                <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="3">
-                                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                                                                </svg>
-                                                            );
-                                                        } else {
-                                                            iconEl = <span className="font-black text-[11px]">{stepNum}</span>;
-                                                        }
-
-                                                        return (
-                                                            <div key={idx} className="flex items-start gap-4 relative z-10">
-                                                                {/* Step Circle */}
-                                                                <div className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-all duration-300 shrink-0 ${
-                                                                    isCurrent 
-                                                                        ? 'bg-orange-500 text-white border-orange-500 shadow-md shadow-orange-500/20 scale-110 ring-4 ring-orange-500/10' 
-                                                                        : isActive 
-                                                                            ? 'bg-emerald-500 text-white border-emerald-500 shadow-sm shadow-emerald-500/10' 
-                                                                            : 'bg-white text-slate-300 border-slate-200'
-                                                                }`}>
-                                                                    {iconEl}
-                                                                </div>
-                                                                {/* Step Info */}
-                                                                <div className="flex-1 min-w-0 pt-0.5">
-                                                                    <div className="flex items-center gap-2">
-                                                                        <p className={`text-[10px] font-black uppercase tracking-wider ${isActive ? 'text-slate-900' : 'text-slate-400'}`}>
-                                                                            {step.label}
-                                                                        </p>
-                                                                        {isCurrent && (
-                                                                            <span className="flex h-2 w-2 relative">
-                                                                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
-                                                                                <span className="relative inline-flex rounded-full h-2 w-2 bg-orange-500"></span>
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
-                                                                    <p className="text-[10px] text-slate-500 mt-0.5 font-bold leading-normal">
-                                                                        {step.desc}
-                                                                    </p>
-                                                                </div>
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
+                        <div className="overflow-y-auto pr-1 flex-1">
+                            <MitraKmProgressPanel
+                                kmRequests={kmRequests}
+                                loading={loadingKm}
+                                verificationStatus={formData.verification_status}
+                                onJoinKm={() => {
+                                    setShowKmProgressModal(false);
+                                    navigate('/kostmanager');
+                                }}
+                                onRequireVerification={() => {
+                                    setShowKmProgressModal(false);
+                                    showToast.warning('Syarat Mendaftar KostManager: Selesaikan verifikasi identitas KTP Anda terlebih dahulu.');
+                                    setSearchParams({
+                                        edit: 'true',
+                                        step: (waOtpVerified || initialUser?.whatsapp_verified) ? '2' : '1',
+                                    });
+                                }}
+                                onExtendKm={(kostId) => {
+                                    setShowKmProgressModal(false);
+                                    navigate(kostId ? `/kostmanager?propertyId=${kostId}` : '/kostmanager');
+                                }}
+                            />
                         </div>
                     </div>
                 </div>
@@ -2511,7 +2496,7 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
                             type="button"
                             onClick={() => {
                                 setIsNotifModalOpen(false);
-                                alert('Preferensi notifikasi kemitraan berhasil disimpan.');
+                                showToast.success('Preferensi notifikasi kemitraan berhasil disimpan.');
                             }}
                             className="w-full mt-6 py-3.5 bg-[#ff7a00] hover:bg-orange-600 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-orange-500/20 active:scale-95 cursor-pointer"
                         >

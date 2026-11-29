@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { updateAgentVerificationStatus, banAgentRequest, unbanAgentRequest } from '../../adminService';
+import { ShieldCheck, Inbox, Search, User, Star, Eye, Lock, Unlock, Trash2, ShieldAlert } from 'lucide-react';
+import { showToast, showConfirm, showPromptDialog } from '../../utils/uiFeedback';
 
 interface AgentManagementProps {
     agentVerifications: any[];
@@ -35,15 +37,17 @@ const AgentManagement: React.FC<AgentManagementProps> = ({
 
     const renderRequests = () => (
         <div className="space-y-6">
-            <div className="bg-orange-50/50 border border-orange-100 rounded-xl p-4 flex gap-3 mb-2">
-                <span className="text-orange-500 shrink-0">🛡️</span>
+            <div className="bg-orange-50/50 border border-orange-100 rounded-xl p-4 flex gap-3 mb-2 items-center">
+                <ShieldCheck size={18} className="text-orange-500 shrink-0" />
                 <p className="text-sm font-medium text-orange-900">Periksa kecocokan data NIK dan Nama dengan Foto KTP sebelum memberikan persetujuan.</p>
             </div>
 
             <div className="grid grid-cols-1 gap-6">
                 {agentVerifications.length === 0 ? (
                     <div className="bg-white border-2 border-dashed border-gray-100 rounded-3xl p-12 text-center">
-                        <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl">🏜️</div>
+                        <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4 text-gray-300">
+                            <Inbox size={34} />
+                        </div>
                         <h3 className="text-xl font-black text-gray-900 uppercase tracking-tight mb-2">Tidak Ada Antrian</h3>
                         <p className="text-gray-500 max-w-sm mx-auto font-medium">Semua pengajuan verifikasi agen telah diproses.</p>
                     </div>
@@ -87,64 +91,84 @@ const AgentManagement: React.FC<AgentManagementProps> = ({
                                     <div className="grid grid-cols-2 gap-2">
                                         <button 
                                             onClick={async () => {
-                                                if (window.confirm('Verifikasi identitas agen ini?')) {
+                                                const confirmed = await showConfirm({
+                                                    title: `Verifikasi Agen: ${agent.display_name || agent.name}`,
+                                                    message: 'Verifikasi identitas KTP agen ini dan aktifkan akses tugas survei?',
+                                                    confirmText: 'Ya, Verifikasi',
+                                                    variant: 'primary',
+                                                });
+                                                if (confirmed) {
                                                     try {
                                                         await updateAgentVerificationStatus(agent.id, 'verified');
                                                         loadAgentVerifications();
                                                         loadActiveAgents();
-                                                        alert('Agen berhasil diverifikasi!');
+                                                        showToast.success('Agen berhasil diverifikasi!');
                                                     } catch (err: any) {
-                                                        alert('Gagal memproses verifikasi: ' + err.message);
+                                                        showToast.error('Gagal memproses verifikasi: ' + err.message);
                                                     }
                                                 }
                                             }}
-                                            className="bg-green-600 hover:bg-green-700 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest shadow-sm active:scale-95 transition-all flex items-center justify-center gap-2"
+                                            className="bg-green-600 hover:bg-green-700 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest shadow-sm active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
                                         >
                                             Terima
                                         </button>
                                         <button 
                                             onClick={async () => {
-                                                const reason = window.prompt('Alasan penolakan verifikasi agen (wajib diisi):', 'Foto KTP buram atau data tidak cocok.');
-                                                if (reason !== null) {
-                                                    const trimmedReason = reason.trim();
-                                                    if (trimmedReason === "") {
-                                                        alert("Alasan penolakan wajib diisi agar agen mengetahui letak kesalahannya.");
-                                                        return;
-                                                    }
+                                                const trimmedReason = await showPromptDialog({
+                                                    title: `Tolak Verifikasi: ${agent.display_name || agent.name}`,
+                                                    message: 'Masukkan alasan penolakan yang jelas agar agen dapat memperbaiki data pengajuannya:',
+                                                    placeholder: 'Contoh: Foto KTP buram atau NIK tidak terbaca',
+                                                    defaultValue: 'Foto KTP buram atau data tidak cocok.',
+                                                    presets: [
+                                                        'Foto KTP buram / terkena pantulan cahaya',
+                                                        'Nomor NIK tidak sesuai dengan foto KTP',
+                                                        'Foto KTP terpotong / kurang jelas',
+                                                        'Data nama / alamat tidak cocok dengan KTP',
+                                                    ],
+                                                    confirmText: 'Tolak Verifikasi',
+                                                    variant: 'warning',
+                                                });
+                                                if (trimmedReason) {
                                                     try {
                                                         await updateAgentVerificationStatus(agent.id, 'rejected', trimmedReason);
                                                         loadAgentVerifications();
-                                                        alert('Pendaftaran ditolak.');
+                                                        showToast.info('Pendaftaran ditolak dan notifikasi alasan dikirim.');
                                                     } catch (err: any) {
-                                                        alert('Gagal memproses penolakan: ' + err.message);
+                                                        showToast.error('Gagal memproses penolakan: ' + err.message);
                                                     }
                                                 }
                                             }}
-                                            className="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all active:scale-95 text-center"
+                                            className="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all active:scale-95 text-center cursor-pointer"
                                         >
                                             Tolak
                                         </button>
                                     </div>
                                     <button 
                                         onClick={async () => {
-                                            const reason = window.prompt('Masukkan alasan BLOKIR PERMANEN akses pengajuan agen:', 'Terdeteksi pemalsuan dokumen identitas atau indikasi penipuan.');
-                                            if (reason !== null) {
-                                                const trimmedReason = reason.trim();
-                                                if (trimmedReason === "") {
-                                                    alert("Alasan pemblokiran wajib diisi.");
-                                                    return;
-                                                }
+                                            const trimmedReason = await showPromptDialog({
+                                                title: `Blokir Permanen: ${agent.display_name || agent.name}`,
+                                                message: 'Tindakan ini akan memblokir akses kemitraan agen secara permanen.',
+                                                warningBanner: 'Akun akan dicatat sebagai terblokir dan hanya dapat dipulihkan manual melalui menu Akun Diblokir.',
+                                                defaultValue: 'Terdeteksi pemalsuan dokumen identitas atau indikasi penipuan.',
+                                                presets: [
+                                                    'Indikasi manipulasi atau pemalsuan dokumen KTP',
+                                                    'Penyalahgunaan akun / duplikasi identitas terlarang',
+                                                ],
+                                                confirmText: 'Blokir Permanen',
+                                                variant: 'danger',
+                                            });
+                                            if (trimmedReason) {
                                                 try {
                                                     await banAgentRequest(agent.id, trimmedReason);
                                                     loadAgentVerifications();
                                                     loadActiveAgents();
-                                                    alert('Akses kemitraan agen ini telah diblokir secara permanen.');
+                                                    showToast.warning('Akses kemitraan agen telah diblokir secara permanen.');
                                                 } catch (err: any) {
-                                                    alert('Gagal memproses pemblokiran: ' + err.message);
+                                                    showToast.error('Gagal memproses pemblokiran: ' + err.message);
                                                 }
                                             }
                                         }}
-                                        className="w-full bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-xl text-xs font-black uppercase tracking-widest active:scale-95 transition-all text-center shadow-sm"
+                                        className="w-full bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-xl text-xs font-black uppercase tracking-widest active:scale-95 transition-all text-center shadow-sm cursor-pointer"
                                     >
                                         Blokir Kemitraan
                                     </button>
@@ -176,11 +200,11 @@ const AgentManagement: React.FC<AgentManagementProps> = ({
         <div className="space-y-6">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div className="relative w-full md:w-96">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">🔍</span>
+                    <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
                     <input 
                         type="text" 
                         placeholder="Cari agen berdasarkan nama, email, atau HP..." 
-                        className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm font-bold outline-none focus:border-orange-500 shadow-sm"
+                        className="w-full pl-11 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm font-bold outline-none focus:border-orange-500 shadow-sm"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                     />
@@ -191,17 +215,17 @@ const AgentManagement: React.FC<AgentManagementProps> = ({
                 {filteredAgents.map((agent: any) => (
                     <div key={agent.id} className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm hover:shadow-md transition-all">
                         <div className="flex items-center gap-4 mb-4">
-                            <div className="w-14 h-14 rounded-full bg-orange-100 flex items-center justify-center text-xl overflow-hidden border-2 border-orange-50">
+                            <div className="w-14 h-14 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-xl overflow-hidden border-2 border-orange-50">
                                 {agent.photo_url || agent.agent_photo_url ? (
                                     <img src={agent.photo_url || agent.agent_photo_url} className="w-full h-full object-cover animate-in fade-in" />
                                 ) : (
-                                    <span>👤</span>
+                                    <User size={22} />
                                 )}
                             </div>
                             <div className="text-left">
                                 <h3 className="font-bold text-gray-900 leading-tight">{agent.name || agent.display_name}</h3>
                                 <div className="flex items-center gap-1 mt-1">
-                                    <span className="text-yellow-400 text-xs">★</span>
+                                    <Star size={12} className="text-amber-400 fill-amber-400" />
                                     <span className="text-xs font-black text-gray-900">{agent.rating || '0.0'}</span>
                                     <span className="text-[10px] text-gray-400 font-bold uppercase ml-1">Survey Agent</span>
                                 </div>
@@ -221,7 +245,7 @@ const AgentManagement: React.FC<AgentManagementProps> = ({
                         <div className="flex flex-col gap-2">
                             <button 
                                 onClick={() => window.open(`https://wa.me/${agent.phone}`, '_blank')}
-                                className="w-full py-2.5 bg-orange-50 text-orange-600 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-orange-600 hover:text-white transition-all border border-orange-100"
+                                className="w-full py-2.5 bg-orange-50 text-orange-600 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-orange-600 hover:text-white transition-all border border-orange-100 cursor-pointer"
                             >
                                 Hubungi Agen
                             </button>
@@ -229,23 +253,23 @@ const AgentManagement: React.FC<AgentManagementProps> = ({
                             <div className="grid grid-cols-3 gap-2">
                                 <button 
                                     onClick={() => onViewProfile && onViewProfile(agent.id)}
-                                    className="flex flex-col items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-600 hover:text-white transition-all border border-blue-100 group"
+                                    className="flex flex-col items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-600 hover:text-white transition-all border border-blue-100 group cursor-pointer"
                                     title="Lihat Profil"
                                 >
-                                    <span className="text-[14px] mb-0.5 group-hover:scale-110 transition-transform">👁️</span>
+                                    <Eye size={14} className="mb-1 group-hover:scale-110 transition-transform" />
                                     <span className="text-[8px] font-black uppercase tracking-tighter">Detail</span>
                                 </button>
                                 <button 
                                     onClick={() => onBlockUser && onBlockUser(agent.id, agent.name || agent.display_name, agent.status === 'blocked')}
-                                    className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all border group ${
+                                    className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all border group cursor-pointer ${
                                         agent.status === 'blocked' 
                                         ? 'bg-green-50 text-green-600 border-green-100 hover:bg-green-600 hover:text-white' 
                                         : 'bg-red-50 text-red-600 border-red-100 hover:bg-red-600 hover:text-white'
                                     }`}
                                     title={agent.status === 'blocked' ? 'Buka Blokir' : 'Blokir'}
                                 >
-                                    <span className="text-[14px] mb-0.5 group-hover:scale-110 transition-transform">
-                                        {agent.status === 'blocked' ? '🔓' : '🚫'}
+                                    <span className="mb-1 group-hover:scale-110 transition-transform">
+                                        {agent.status === 'blocked' ? <Unlock size={14} /> : <Lock size={14} />}
                                     </span>
                                     <span className="text-[8px] font-black uppercase tracking-tighter">
                                         {agent.status === 'blocked' ? 'Unblock' : 'Blokir'}
@@ -253,10 +277,10 @@ const AgentManagement: React.FC<AgentManagementProps> = ({
                                 </button>
                                 <button 
                                     onClick={() => onDeleteUser && onDeleteUser(agent.id, agent.name || agent.display_name)}
-                                    className="flex flex-col items-center justify-center p-2 bg-gray-50 text-gray-400 rounded-xl hover:bg-gray-900 hover:text-white transition-all border border-gray-100 group"
+                                    className="flex flex-col items-center justify-center p-2 bg-gray-50 text-gray-400 rounded-xl hover:bg-gray-900 hover:text-white transition-all border border-gray-100 group cursor-pointer"
                                     title="Hapus User"
                                 >
-                                    <span className="text-[14px] mb-0.5 group-hover:scale-110 transition-transform">🗑️</span>
+                                    <Trash2 size={14} className="mb-1 group-hover:scale-110 transition-transform" />
                                     <span className="text-[8px] font-black uppercase tracking-tighter">Hapus</span>
                                 </button>
                             </div>
@@ -274,14 +298,16 @@ const AgentManagement: React.FC<AgentManagementProps> = ({
 
     const renderBlocked = () => (
         <div className="space-y-6">
-            <div className="bg-red-50 border border-red-100 rounded-xl p-4 flex gap-3 mb-2">
-                <span className="text-red-500 shrink-0">🚫</span>
-                <p className="text-sm font-medium text-red-900">Daftar pengguna yang akses kemitraan agennya telah **diblokir secara permanen**. Anda dapat memulihkan akses mereka jika diperlukan.</p>
+            <div className="bg-red-50 border border-red-100 rounded-xl p-4 flex gap-3 mb-2 items-center">
+                <ShieldAlert size={18} className="text-red-500 shrink-0" />
+                <p className="text-sm font-medium text-red-900">Daftar pengguna yang akses kemitraan agennya telah <strong>diblokir secara permanen</strong>. Anda dapat memulihkan akses mereka jika diperlukan.</p>
             </div>
             <div className="grid grid-cols-1 gap-4">
                 {bannedAgents.length === 0 ? (
                     <div className="text-center py-20 bg-white border border-gray-100 rounded-2xl">
-                        <div className="text-4xl mb-4">🔓</div>
+                        <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-500 flex items-center justify-center mx-auto mb-4">
+                            <Unlock size={28} />
+                        </div>
                         <h3 className="text-gray-900 font-bold mb-1">Tidak Ada Akun Diblokir</h3>
                         <p className="text-gray-500 text-sm">Semua agen memiliki akses aktif dan bersih.</p>
                     </div>
@@ -339,18 +365,24 @@ const AgentManagement: React.FC<AgentManagementProps> = ({
                             <div className="flex flex-col gap-2 sm:w-44 shrink-0 border-t lg:border-t-0 lg:border-l border-gray-100 pt-3 lg:pt-0 lg:pl-5 justify-center">
                                 <button 
                                     onClick={async () => {
-                                        if (window.confirm(`Aktifkan kembali akses kemitraan agen untuk ${agent.name}?`)) {
+                                        const confirmed = await showConfirm({
+                                            title: `Pulihkan Akses Agen: ${agent.name}`,
+                                            message: `Aktifkan kembali akses kemitraan agen untuk ${agent.name}?`,
+                                            confirmText: 'Pulihkan Akses',
+                                            variant: 'primary',
+                                        });
+                                        if (confirmed) {
                                             try {
                                                 await unbanAgentRequest(agent.id);
-                                                alert('Akses kemitraan agen berhasil dipulihkan!');
+                                                showToast.success('Akses kemitraan agen berhasil dipulihkan!');
                                                 loadAgentVerifications();
                                                 loadActiveAgents();
                                             } catch (err: any) {
-                                                alert('Gagal memulihkan akses: ' + err.message);
+                                                showToast.error('Gagal memulihkan akses: ' + err.message);
                                             }
                                         }
                                     }} 
-                                    className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-xl text-xs font-black uppercase tracking-widest active:scale-95 flex justify-center items-center gap-1.5 shadow-md shadow-blue-100"
+                                    className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-xl text-xs font-black uppercase tracking-widest active:scale-95 flex justify-center items-center gap-1.5 shadow-md shadow-blue-100 cursor-pointer"
                                 >
                                     Pulihkan Akses
                                 </button>

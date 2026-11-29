@@ -8,6 +8,7 @@ import Home from './pages/Home';
 import { getPublishedProperties, getPublishedPropertyDetails, ensureAbsoluteUrl } from './userService';
 import { createKostSlug, extractKostId } from './utils/slugUtils';
 import { syncGuestFavoritesToUser } from './favoriteService';
+import { GlobalFeedbackHost, showToast } from './utils/uiFeedback';
 
 // Code splitting: semua page selain Home dimuat on-demand (lazy)
 const Listings = lazy(() => import('./pages/Listings'));
@@ -542,7 +543,7 @@ const App: React.FC = () => {
         const kostId = params.get('kostId');
         if (kostId) {
           setPendingTransaction({ type: 'kost', id: kostId });
-          alert('Login terlebih dahulu untuk melihat detail kost.');
+          showToast.info('Silakan masuk ke akun Anda terlebih dahulu untuk melihat detail kost.');
           navigate(Page.LOGIN, { replace: true });
         }
       }
@@ -627,7 +628,7 @@ const App: React.FC = () => {
       await fetchUserData(session.user);
     }
     if (pendingTransaction) {
-      alert('Data Tersimpan');
+      showToast.success('Profil berhasil disimpan! Mengarahkan ke tujuan Anda...');
       if (pendingTransaction.type === 'kost') {
         const found = listings.find((k: any) => k.id === pendingTransaction.id);
         navigate(`/kost/${found ? createKostSlug(found) : pendingTransaction.id}`);
@@ -717,13 +718,13 @@ const App: React.FC = () => {
         validateProfile={() => {
           if (!isProfileComplete(user)) {
             setPendingTransaction({ type: 'kost', id: kost.id });
-            alert('Silahkan lengkapi profile sebelum transaksi.');
+            showToast.warning('Silakan lengkapi profil Anda terlebih dahulu sebelum melakukan transaksi.');
             navigate(Page.PROFILE);
             return false;
           }
           
           if (calculateAge(user.birth_date) < 17) {
-            alert('Mohon maaf, usia minimal untuk melakukan transaksi adalah 17 tahun.');
+            showToast.warning('Mohon maaf, usia minimal untuk melakukan transaksi adalah 17 tahun.');
             return false;
           }
           
@@ -735,6 +736,7 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col font-sans selection:bg-orange-100 selection:text-orange-900">
+      <GlobalFeedbackHost />
       {!isDashboardPage && !isKostManagerPage && (
         <Navbar
           activePage={location.pathname as Page}
@@ -783,13 +785,13 @@ const App: React.FC = () => {
                 validateProfile={(productId: string) => {
                   if (!isProfileComplete(user)) {
                     setPendingTransaction({ type: 'product', id: productId });
-                    alert('Silahkan lengkapi profile sebelum transaksi.');
+                    showToast.warning('Silakan lengkapi profil Anda terlebih dahulu sebelum melakukan transaksi.');
                     navigate(Page.PROFILE);
                     return false;
                   }
                   
                   if (calculateAge(user.birth_date) < 17) {
-                    alert('Mohon maaf, usia minimal untuk melakukan transaksi adalah 17 tahun.');
+                    showToast.warning('Mohon maaf, usia minimal untuk melakukan transaksi adalah 17 tahun.');
                     return false;
                   }
                   
@@ -810,13 +812,13 @@ const App: React.FC = () => {
                 onPageChange={(p: Page) => navigate(p)} 
                 validateProfile={() => {
                   if (!isProfileComplete(user)) {
-                    alert('Silahkan lengkapi profile sebelum menggunakan layanan survey.');
+                    showToast.warning('Silakan lengkapi profil Anda terlebih dahulu sebelum menggunakan layanan survey.');
                     navigate(Page.PROFILE);
                     return false;
                   }
                   
                   if (calculateAge(user.birth_date) < 17) {
-                    alert('Mohon maaf, usia minimal untuk menggunakan layanan survey adalah 17 tahun.');
+                    showToast.warning('Mohon maaf, usia minimal untuk menggunakan layanan survey adalah 17 tahun.');
                     return false;
                   }
                   
@@ -846,12 +848,12 @@ const App: React.FC = () => {
                     onPageChange={(p: Page) => navigate(p)}
                     validateProfile={() => {
                       if (!isProfileComplete(user)) {
-                        alert('Silahkan lengkapi profile sebelum menggunakan layanan survey.');
+                        showToast.warning('Silakan lengkapi profil Anda terlebih dahulu sebelum menggunakan layanan survey.');
                         navigate(Page.PROFILE);
                         return false;
                       }
                       if (calculateAge(user.birth_date) < 17) {
-                        alert('Mohon maaf, usia minimal untuk menggunakan layanan survey adalah 17 tahun.');
+                        showToast.warning('Mohon maaf, usia minimal untuk menggunakan layanan survey adalah 17 tahun.');
                         return false;
                       }
                       return true;

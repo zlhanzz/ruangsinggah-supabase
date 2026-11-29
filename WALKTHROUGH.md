@@ -1,102 +1,48 @@
-# WALKTHROUGH: Perbaikan Sistem Kuota Inventori Kamar Kost Biasa vs Kost Kelolaan (Milestone #494)
+# WALKTHROUGH: Audit & Upgrade Menyeluruh UI/UX, Fitur, Menu, dan Konsistensi Data 6 Aktor
 
-Dokumen ini merangkum penyelesaian investigasi, sanitasi database, dan penyempurnaan logika ketersediaan kamar pada halaman detail kost (`functions/public/pages/KostDetail.tsx`), sanitasi data `properties.room_types` Kost Ryuta, serta kompilasi ulang backend Cloud Functions (`functions/src/index.ts` -> `functions/lib/index.js`).
-
----
-
-## 1. Ringkasan Perubahan & Temuan
-
-### A. Jawaban atas Pertanyaan Pengguna
-Mengapa penyewaan 1 kali membuat tipe kamar yang sebelumnya memiliki 3 kamar kosong langsung berstatus "Penuh"?
-1. **Perbedaan Model Data**:
-   - KostManager mencatat kamar fisik per unit (Kamar 101, Kamar 102). 1 penyewa = 1 unit kamar ditandai `isAvailable: false`.
-   - Kost Biasa (Reguler) mencatat tipe kamar berbasis inventori kuota (`availableRoomCount: 3`). 1 penyewa seharusnya hanya mengurangi kuota menjadi `availableRoomCount: 2`.
-2. **Residu Sinkronisasi Lama**:
-   - Transaksi sewa Kost Ryuta dibuat saat sistem masih menjalankan kode lama yang menimpa seluruh tipe kamar "Standard" dengan `isAvailable: false` dan `status: "Terisi"`, tanpa memotong kuota `availableRoomCount`.
-3. **Poisoned Flag pada Frontend**:
-   - Frontend `KostDetail.tsx` sebelumnya memiliki kondisi `(rt.isAvailable !== false && countVal > 0)`. Karena `isAvailable === false` tertinggal di database, halaman detail langsung mematikan ketersediaan kamar dan merender badge merah: **`● Penuh`** meskipun kuota masih tersisa.
+Seluruh item pada **Fase 2** berdasarkan `IMPLEMENTATION_PLAN.md` beserta penyesuaian eksklusif dari komentar User (menjaga tampilan *Self-Listing* polos tanpa badge verifikasi apa pun dan memusatkan badge **`Terverifikasi Survei`** khusus pada properti **KostManager**) telah selesai diimplementasikan dan terverifikasi lulus build produksi.
 
 ---
 
-### B. Solusi Kelas Industri yang Telah Diterapkan
+## 1. Daftar Perubahan Mendetail
 
-1. **Resilient Inventory-Pool Availability Engine (`KostDetail.tsx`)**:
-   - Pada baris 618–620 dan 759–761, ketersediaan tipe kamar untuk Kost Biasa kini murni dievaluasi berdasarkan sisa kuota numerik (`countVal > 0`).
-   - Kebal dari residu flag boolean lama, sehingga jika kuota masih ada (misal tersisa 2 kamar), sistem secara presisi menampilkan:
-     **`● 2 Kamar Tersedia`** (badge hijau) dan tombol pemesanan tetap aktif untuk calon penyewa lain.
-2. **Sanitasi Data Database Supabase (`properties.room_types`)**:
-   - Data tipe "Standard" pada Kost Ryuta (`f0347475-4e49-4af2-978a-5eb5fabd7f16`) telah diselaraskan:
-     - `availableRoomCount`: **`2`** (dari total 3 awal - 1 sewa aktif).
-     - `isAvailable`: **`true`**.
-     - `status`: **`"Kosong"`**.
-     - Residu nama penyewa dibersihkan dari katalog properti (SSOT kontrak penyewa tetap tersimpan rapi pada tabel relasional `resident_status`).
-3. **Sinkronisasi Build Backend Functions (`functions/lib/index.js`)**:
-   - Memperbaiki deklarasi variabel `isExtension` di `functions/src/index.ts`.
-   - Menjalankan kompilasi TypeScript (`tsc`) sehingga backend Cloud Functions di `functions/lib/index.js` sinkron dengan logika pengurangan kuota `newAvail = Math.max(0, currentAvail - 1)`.
+### A. Sistem Feedback In-App Global & Eliminasi Ikon FOUT (`lucide-react`)
+1. **`functions/public/utils/uiFeedback.tsx`** (*Baru*) & **`functions/public/App.tsx`**:
+   - Membangun singleton `showToast` (`success`, `error`, `warning`, `info`), `showConfirm`, `showPromptDialog`, dan `<GlobalFeedbackHost />` terpasang pada root aplikasi.
+   - Menghilangkan dialog native browser (`alert`, `confirm`, `window.confirm`, `window.prompt`) di `App.tsx` (10 pemanggilan) serta seluruh portal teraudit.
+2. **`functions/public/index.html`** & **`functions/public/index.css`**:
+   - Menghapus `<link>` Google Fonts Material Icons/Symbols dan kelas CSS ligature-nya (`0` temuan tersisa).
+
+### B. Auth Pemilik, Verifikasi KYC, dan Panel Admin / Super Admin
+1. **`functions/public/pages/Login.tsx`**: Ikon `<Building2 />` serta checklist 3 poin pada modal konfirmasi *Upgrade Role* ke Pemilik Kost.
+2. **`functions/public/components/admin/MitraManagement.tsx`** & **`AgentManagement.tsx`**: KTP *in-app Lightbox* (`Zoom 1.5x` & `Rotate 90°`), indikator `Percobaan X/3`, peringatan pemblokiran pada penolakan ke-3, dan chip alasan penolakan terstruktur.
+3. **`functions/public/components/admin/PropertyManagement.tsx`**: Pemisahan tab `Siap Review Admin` vs `Revisi / Eks-KM` beserta sub-badge baris.
+4. **`functions/public/components/admin/KostManagerManagement.tsx`** & **`functions/public/pages/Dashboard.tsx`**: Hitungan beban tugas agen (`(X tugas aktif)`), tag sumber pengajuan (`Upgrade Mandiri` vs `Daftar Baru`), tanggal berakhir paket aktif KM, serta 20 ikon sidebar berbasis SVG vektor `lucide-react` beserta badge antrean verifikasi.
+
+### C. Portal Pemilik Kost, Form Listing & KostManager Landing
+1. **`functions/public/components/mitra/MitraKmProgressPanel.tsx`** (*Baru*) & **`MitraProfile.tsx`**: Timeline progres KM, countdown & perpanjangan, copy verifikasi `1×24 jam`, routing langsung ke Step 2, panduan framing KTP, dan perbaikan bug `setPasswordOtpInput` -> `setPasswordOtpDigits`.
+2. **`functions/public/pages/MitraDashboard.tsx`** & **`KostFormMitra.tsx`**: Pencarian & filter chip aktif di `Kelola Kost`, perbaikan Step 4 *Quick Start* (`hasBankConfigured`), tanggal berakhir + CTA `Perpanjang Paket KM` (`?renew=true`), CTA langsung di banner Eks-KM, pelindung anti-duplikasi pengajuan KM (`Pantau Pengajuan KM`), tab `Program KM`, serta banner revisi & navigasi tab bebas saat edit.
+3. **`functions/public/pages/KostManagerLanding.tsx`**: Tabel perbandingan *Self-Listing vs KostManager Auto-Pilot*, dukungan `?renew=true`, pencegahan pengajuan ganda pada properti dalam proses KM, dan redirect pasca-pembayaran ke `/dashboard-mitra/km_progress`.
+
+### D. Portal Agen Survey (`AgentDashboard.tsx`)
+- Mengganti ikon emoji tab tugas & kategori pengecekan survei ke `lucide-react`, menambahkan jumlah badge tugas per tab, *Sticky Quick-Jump Section Nav Bar* di Step 1 (`id="km-sec-..."`), tombol chip revisi klik-langsung ke Step/seksi target, dan memulihkan penutup `<header>` top bar desktop.
+
+### E. Pencarian Pencari Kost, Trust Badge & Transisi `MyKost.tsx`
+1. **`FilterControls.tsx`**, **`Listings.tsx`**, & **`userService.ts`**: Menambahkan filter **`Verifikasi Properti`** (`Semua Kost` vs `Terverifikasi Survei`), sinkronisasi URL, query `.eq('is_managed', true)`, serta kunci cache `vf` pada SWR `filteredPropertiesCache`.
+2. **`KostCard.tsx`** & **`KostDetail.tsx`**: Properti *Self-Listing* (`!isManaged`) tampil polos tanpa badge verifikasi apa pun; properti KM (`isManaged`) menampilkan badge **`Terverifikasi Survei`** + tooltip; banner pratinjau `sticky top-0 z-50`.
+3. **`MyKost.tsx`**: Menambahkan deteksi `wasManagedTransition` & banner **`Peralihan Pengelolaan Kost`** saat masa KostManager properti berakhir dan pengelolaan kembali ke Pemilik Kost.
 
 ---
 
-## 2. File yang Dimodifikasi
+## 2. Hasil Pengujian & Verifikasi Aktual
 
-| File / Tabel | Komponen / Bagian | Deskripsi Perubahan |
-| :--- | :--- | :--- |
-| `functions/public/pages/KostDetail.tsx` | Baris 615–620, 756–768 | Evaluasi ketersediaan kamar Kost Biasa murni berbasis kuota numerik `countVal > 0` |
-| `functions/src/index.ts` | Baris 2123 | Memperbaiki deklarasi variabel `isExtension` sebelum penggunaan |
-| `functions/lib/index.js` | Hasil kompilasi `tsc` | Sinkronisasi logika pengurangan kuota bertahap di backend |
-| Supabase `properties` | Kost Ryuta (`room_types`) | Menyelaraskan kuota Tipe Standard menjadi 2 kamar kosong |
-| `functions/PROGRESS.md` | Milestone #494 | Pencatatan riwayat perkembangan fitur anti-amnesia |
+1. **`npm.cmd run build`**: **Lulus (`Exit Code 0`)** — `✓ 2516 modules transformed.`, `✓ built in 42.69s`.
+2. **`tsc.cmd -p functions/public/tsconfig.json --noEmit` (filtered)**: **0 error** pada seluruh file baru dan baris modifikasi.
+3. **`git grep`**: **0 temuan** `material-symbols`/`material-icons` maupun dialog native browser pada ke-19 berkas teraudit.
 
 ---
 
-## 3. Hasil Pengujian & Verifikasi
-
-### A. Kompilasi TypeScript Backend Functions
-Perintah:
+## 3. Panduan Pengujian & Deploy Manual
 ```powershell
-npm.cmd --prefix functions run build
+firebase deploy --only hosting
 ```
-Hasil:
-- ✓ **Kompilasi `tsc` berhasil 100% tanpa error (Exit code: 0)**.
-- File `functions/lib/index.js` berhasil ter-generate dengan logika pemotongan kuota kamar Kost Biasa.
-
-### B. Kompilasi Front-End Vite
-Perintah:
-```powershell
-npm.cmd --prefix functions/public run build
-```
-Hasil:
-- ✓ **2512 modul ter-compile sempurna tanpa error (0 error)** dalam 58.88 detik.
-
-### C. Verifikasi Data Database Supabase (Kost Ryuta)
-```json
-[
-  {
-    "name": "Standard",
-    "status": "Kosong",
-    "isAvailable": true,
-    "availableRoomCount": 2,
-    "price": 1
-  },
-  {
-    "name": "Premium",
-    "status": "Kosong",
-    "isAvailable": true,
-    "availableRoomCount": 3,
-    "price": 1500000
-  }
-]
-```
-
----
-
-## 4. Panduan Pengujian bagi Pengguna
-
-1. Buka halaman detail **Kost Ryuta** (`/detail?kostId=f0347475-4e49-4af2-978a-5eb5fabd7f16`).
-2. Perhatikan bagian **PILIH TIPE KAMAR**:
-   - **Tipe STANDARD**: Sekarang menampilkan badge hijau **`● 2 Kamar Tersedia`** (bukan lagi *Penuh*).
-   - **Tipe PREMIUM**: Tetap menampilkan badge hijau **`● 3 Kamar Tersedia`**.
-3. Klik tipe kamar **STANDARD**:
-   - Tombol **"Ajukan Sewa"** di bawah sekarang aktif dan siap menerima booking dari penyewa lain.
-4. Ketika penyewa kedua menyewa kamar Standard:
-   - Kuota akan berkurang dari 2 menjadi 1 kamar tersedia.
-   - Status baru akan berubah menjadi *Penuh* hanya jika kuota telah benar-benar mencapai 0.

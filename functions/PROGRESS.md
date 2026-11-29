@@ -12583,3 +12583,48 @@ ooms, sehingga tidak muncul alarm palsu di konsol browser mitra.
 - **Verifikasi**:
   - Frontend Vite build: Exit code 0, 0 error (`✓ 2512 modules transformed`).
   - Banner kini tampil ramping, minimalis, efisien, dan selaras dengan tema branding RuangSinggah.
+
+
+### 285. Audit & Peningkatan UI/UX, Fitur, Menu & Kejernihan Informasi 6 Aktor (`uiFeedback.tsx`, `Login`, `Admin Portal`, `Mitra Portal`, `AgentDashboard`, `Listings`, `KostDetail`, `MyKost`) (November 2026)
+- **Permintaan & Tujuan**:
+  1. Mengeksekusi **Fase 2** hasil audit menyeluruh UI/UX, tombol aksi, menu, kartu, dan konsistensi informasi bagi 6 aktor (`Auth`, `Pemilik Kost`, `Agen Survey`, `Super Admin`, `Pencari Kost`, dan `Penghuni Aktif`) mengacu standar industri (properti self-service, trust badge jujur, feedback in-app non-blocking, dan nol ikon FOUT).
+  2. Menerapkan catatan koreksi User dari tahap *review*: properti **Self-Listing (`!isManaged`) harus tetap polos tanpa badge verifikasi apa pun** (karena KYC KTP merupakan kewajiban dasar, bukan diferensiator survei), dan hanya properti **KostManager (`isManaged`)** yang menampilkan badge **`Terverifikasi Survei`**.
+- **Implementasi & Solusi**:
+  1. **Infrastruktur Feedback In-App Global (`uiFeedback.tsx`, `App.tsx`)**:
+     - Membangun `showToast` (`success|error|warning|info`), `showConfirm`, `showPromptDialog` (beserta preset chip & banner peringatan), dan `<GlobalFeedbackHost />`.
+     - Menghilangkan seluruh pemanggilan dialog bawaan browser (`alert`, `confirm`, `window.confirm`, `window.prompt`) di `App.tsx` (10 titik) dan seluruh halaman/komponen portal yang diaudit (terverifikasi 0 temuan via `git grep`).
+  2. **Eliminasi FOUT & Standardisasi Ikon SVG `lucide-react` (`index.html`, `index.css`, Admin, Mitra, Agent)**:
+     - Menghapus `<link>` Google Fonts Material Icons/Symbols dari `index.html` serta CSS ligature-nya dari `index.css` (`0` temuan tersisa di `functions/public/`).
+     - Mengganti ikon emoji mentah UI di `Login.tsx`, `AgentManagement.tsx`, `MitraManagement.tsx`, `PropertyManagement.tsx`, `KostManagerManagement.tsx`, `Dashboard.tsx`, `MitraProfile.tsx`, `MitraDashboard.tsx`, dan `AgentDashboard.tsx` menggunakan komponen SVG `lucide-react` murni.
+  3. **Peningkatan Portal Admin & Super Admin**:
+     - `MitraManagement.tsx`: menambahkan *in-app KTP Lightbox* (`Zoom 1.5x` & `Rotate 90°`), indikator `Percobaan X/3`, peringatan pemblokiran pada penolakan ke-3, dan chip preset alasan penolakan KTP.
+     - `AgentManagement.tsx`: chip alasan penolakan KYC Agen terstruktur via `showPromptDialog`.
+     - `PropertyManagement.tsx`: memisahkan tab antrean `Siap Review Admin` (`pending_review`) vs `Revisi / Eks-KM` (`needs_action_mitra`).
+     - `KostManagerManagement.tsx`: menghitung beban kerja aktif agen (`agentActiveCountMap` -> `(X tugas aktif)`) pada dropdown penugasan, serta badge sumber pengajuan (`Upgrade Mandiri` vs `Daftar Baru`) & tanggal berakhir langganan.
+     - `Dashboard.tsx`: menambahkan badge jumlah antrean verifikasi pada menu sidebar `Kelola Mitra` & `Kelola Agen`.
+  4. **Peningkatan Auth, KYC & Operasional Mitra**:
+     - `Login.tsx`: checklist 3 poin konfirmasi pengajuan *Upgrade Role* ke Pemilik Kost.
+     - `MitraKmProgressPanel.tsx` (*Baru*) & `MitraProfile.tsx`: panel progres onboarding + tanggal kedaluwarsa + *countdown* perpanjangan KM, panduan foto KTP + badge WebP, copy estimasi verifikasi `1×24 jam`, routing langsung ke Step 2 saat nomor WA terverifikasi, serta perbaikan bug `setPasswordOtpInput` -> `setPasswordOtpDigits` pada menu *Keamanan & Kata Sandi*.
+     - `MitraDashboard.tsx` & `KostFormMitra.tsx`: pencarian & filter chip properti yang terhubung penuh, perbaikan syarat langkah ke-4 *Quick Start* (`hasBankConfigured`), tampilan kedaluwarsa & tombol `Perpanjang Paket KM` (`?renew=true`), tombol CTA langsung `Lengkapi Data & Foto Sekarang` pada banner Eks-KM, pencegah duplikasi pengajuan KM (`Pantau Pengajuan KM`), tab khusus `Program KM` (`km_progress`), serta banner ringkas revisi dengan tombol loncat seksi di `KostFormMitra.tsx`.
+     - `KostManagerLanding.tsx`: tabel perbandingan *Self-Listing vs KostManager Auto-Pilot*, dukungan `?renew=true`, pencegahan pengajuan ganda dari data `kostmanager_requests` aktif, serta redirect pasca-pembayaran ke `/dashboard-mitra/km_progress`.
+  5. **Peningkatan Pengalaman Agen Survey (`AgentDashboard.tsx`)**:
+     - Mengganti titik merah tab tugas menjadi badge jumlah angka pada tab `Permintaan`, `Aktif`, dan `Riwayat`.
+     - Menambahkan *Sticky Section Quick-Jump Nav Bar* (`Profil`, `GPS & Peta`, `Landmark`, `Fasilitas`, `Foto Properti`, `Peraturan`), `id="km-sec-..."` pada setiap bagian Step 1, serta menjadikan chip item revisi pada `parseEvaluationData` dapat diklik untuk langsung berpindah ke Step/seksi target.
+     - Memulihkan struktur lengkap blok `<header>` desktop top bar yang sempat terpotong.
+  6. **Peningkatan Discovery Pencari Kost & Kesinambungan Penghuni (`FilterControls.tsx`, `userService.ts`, `Listings.tsx`, `KostCard.tsx`, `KostDetail.tsx`, `MyKost.tsx`)**:
+     - Menambahkan filter `Verifikasi Properti` (`Semua Kost` vs `Terverifikasi Survei`, memfilter `is_managed = true`) beserta sinkronisasi URL (`?verified=survey` / `?managed=true`) dan isolasi kunci cache `vf` pada SWR `filteredPropertiesCache` di `userService.ts`.
+     - `KostCard.tsx` & `KostDetail.tsx`: menjaga properti *Self-Listing* tetap bersih tanpa badge verifikasi apa pun, serta memfokuskan badge `Terverifikasi Survei` dengan `<ShieldCheck />` & tooltip khusus properti KM; banner pratinjau `KostDetail.tsx` dijadikan `sticky top-0 z-50`.
+     - `MyKost.tsx`: menambahkan flag `wasManagedTransition` & banner `Peralihan Pengelolaan Kost` ketika properti yang sebelumnya berstatus KM kembali ditangani langsung oleh Pemilik Kost.
+- **File Tersentuh**:
+  - `functions/public/utils/uiFeedback.tsx`, `functions/public/components/mitra/MitraKmProgressPanel.tsx` (*Baru*)
+  - `functions/public/App.tsx`, `functions/public/index.html`, `functions/public/index.css`
+  - `functions/public/pages/Login.tsx`, `functions/public/pages/Dashboard.tsx`
+  - `functions/public/components/admin/ActiveTenantsManagement.tsx`, `AgentManagement.tsx`, `MitraManagement.tsx`, `PropertyManagement.tsx`, `KostManagerManagement.tsx`
+  - `functions/public/pages/MitraProfile.tsx`, `functions/public/pages/MitraDashboard.tsx`, `functions/public/components/KostFormMitra.tsx`, `functions/public/pages/KostManagerLanding.tsx`
+  - `functions/public/pages/AgentDashboard.tsx`
+  - `functions/public/userService.ts`, `functions/public/components/FilterControls.tsx`, `functions/public/pages/Listings.tsx`, `functions/public/components/KostCard.tsx`, `functions/public/pages/KostDetail.tsx`, `functions/public/pages/MyKost.tsx`
+  - `functions/PROGRESS.md`, `WALKTHROUGH.md`
+- **Verifikasi Aktual**:
+  - `npm.cmd run build` (Vite build & sinkronisasi ke `public/` dan `dist/`): **LULUS** (`✓ 2516 modules transformed.`, `✓ built in 42.69s`, Exit Code `0`).
+  - `tsc.cmd -p functions/public/tsconfig.json --noEmit` (cek saringan pada 21 berkas yang disentuh): **0 error baru / 0 error pada baris perubahan** (`MitraProfile.tsx:1983` bug `setPasswordOtpInput` juga terdeteksi & diperbaiki).
+  - `git grep` ikon FOUT (`material-symbols|material-icons`) & dialog native pada berkas teraudit: **0 temuan**.

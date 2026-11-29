@@ -13,6 +13,7 @@ import PaymentGateway from '../components/PaymentGateway';
 import { getKostManagerPackages } from '../adminService';
 import { getOwnerProperties } from '../userService';
 import { FORMAT_CURRENCY } from '../constants';
+import { showToast } from '../utils/uiFeedback';
 
 const getKostCoverImage = (kost: any): string => {
   if (!kost) return '';
@@ -180,6 +181,8 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
   const [userKosts, setUserKosts] = useState<any[]>([]);
   const [selectedKostId, setSelectedKostId] = useState<string>('');
   const [isManualInput, setIsManualInput] = useState<boolean>(false);
+  const [activeKmPropertyIds, setActiveKmPropertyIds] = useState<string[]>([]);
+  const [isRenewMode, setIsRenewMode] = useState<boolean>(false);
 
   const [packages, setPackages] = useState<KostManagerPackage[]>([]);
   const [selectedPackageId, setSelectedPackageId] = useState<string>('');
@@ -265,14 +268,39 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
           }
         }
 
-        // Hanya tampilkan properti milik mitra yang BELUM berstatus KostManager sebagai kandidat Upgrade
-        const upgradeEligibleProps = props.filter(p => !p.is_managed);
+        const searchParamsObj = new URLSearchParams(window.location.search);
+        const preselectId = searchParamsObj.get('propertyId');
+        const renewParam = searchParamsObj.get('renew') === 'true';
+        setIsRenewMode(renewParam);
+
+        // Fetch ongoing KM requests to prevent duplicate active applications
+        const CLOSED_KM_STATUSES = ['COMPLETED', 'ACTIVE', 'INACTIVE', 'CANCELLED', 'REJECTED', 'CLOSED', 'TERMINATED'];
+        let ongoingIds: string[] = [];
+        try {
+          const { data: existingKmReqs } = await supabase
+            .from('kostmanager_requests')
+            .select('property_id, status')
+            .eq('user_id', ownerUid);
+          if (Array.isArray(existingKmReqs)) {
+            ongoingIds = existingKmReqs
+              .filter((r: any) => r.property_id && !CLOSED_KM_STATUSES.includes((r.status || '').toUpperCase()))
+              .map((r: any) => String(r.property_id));
+            setActiveKmPropertyIds(ongoingIds);
+          }
+        } catch (kmCheckErr) {
+          console.warn('Non-blocking ongoing KM check error:', kmCheckErr);
+        }
+
+        // Kandidat Upgrade (atau Perpanjangan Paket saat renew=true)
+        const upgradeEligibleProps = props.filter(p => !p.is_managed || (renewParam && p.id === preselectId));
         setUserKosts(upgradeEligibleProps);
 
-        const preselectId = new URLSearchParams(window.location.search).get('propertyId');
         const matchedPreselect = preselectId ? upgradeEligibleProps.find(k => k.id === preselectId) : null;
 
         if (matchedPreselect) {
+          if (!renewParam && ongoingIds.includes(matchedPreselect.id)) {
+            showToast.warning('Properti ini sudah memiliki pengajuan KostManager yang sedang diproses. Pantau progresnya di Dashboard Mitra -> Program KM.');
+          }
           setIsManualInput(false);
           setSelectedKostId(matchedPreselect.id);
           let totalRoomsCalculated = 0;
@@ -390,7 +418,7 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
       return false;
     }
     if (user.verification_status !== 'verified') {
-      alert('Syarat Mendaftar KostManager: Anda harus menyelesaikan verifikasi identitas terlebih dahulu. Anda akan dialihkan otomatis ke halaman profil untuk melengkapi data dan dokumen identitas.');
+      showToast.warning('Syarat Mendaftar KostManager: Selesaikan verifikasi identitas KTP Anda terlebih dahulu.');
       if (isMitra) {
         navigate(`${Page.DASHBOARD_MITRA}/profile?edit=true&step=2`);
       } else {
@@ -409,7 +437,7 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
         navigate('/login?role=owner&mode=register');
       } else if (user.verification_status !== 'verified') {
         setIsModalOpen(false);
-        alert('Syarat Mendaftar KostManager: Anda harus menyelesaikan verifikasi identitas terlebih dahulu. Anda akan dialihkan otomatis ke halaman profil untuk melengkapi data dan dokumen identitas.');
+        showToast.warning('Syarat Mendaftar KostManager: Selesaikan verifikasi identitas KTP Anda terlebih dahulu.');
         if (isMitra) {
           navigate(`${Page.DASHBOARD_MITRA}/profile?edit=true&step=2`);
         } else {
@@ -437,7 +465,7 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
 
    const handleGetLocation = () => {
     if (!navigator.geolocation) {
-      alert('Geolocation tidak didukung oleh browser Anda.');
+      showToast.warning('Geolocation tidak didukung oleh browser Anda.');
       return;
     }
     setIsDetectingLocation(true);
@@ -486,7 +514,7 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
       }
     }, (error) => {
       setIsDetectingLocation(false);
-      alert('Gagal mendapatkan lokasi GPS: ' + error.message);
+      showToast.error('Gagal mendapatkan lokasi GPS: ' + error.message);
     });
   };
 
@@ -500,7 +528,7 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
     e.preventDefault();
     if (!checkIdentityVerification()) return;
     if (!formData.kostName || !formData.kostType || !formData.totalRooms || !formData.emptyRooms || !formData.address) {
-      alert('Mohon lengkapi seluruh formulir data kost.');
+      showToast.warning('Mohon lengkapi seluruh formulir data kost terlebih dahulu.');
       return;
     }
 
@@ -508,7 +536,7 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
     const eRooms = parseInt(formData.emptyRooms) || 0;
 
     if (eRooms > tRooms) {
-      alert('Jumlah kamar kosong tidak boleh melebihi jumlah total kamar.');
+      showToast.warning('Jumlah kamar kosong tidak boleh melebihi jumlah total kamar.');
       return;
     }
 
@@ -520,7 +548,7 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
     if (e) e.preventDefault();
     if (!checkIdentityVerification()) return;
     if (!hasAgreedMoU) {
-      alert('Mohon centang persetujuan Syarat & Ketentuan terlebih dahulu.');
+      showToast.warning('Mohon centang persetujuan Syarat & Ketentuan terlebih dahulu.');
       return;
     }
 
@@ -541,6 +569,7 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
       address: formData.address,
       googleMapsLink: formData.googleMapsLink || '',
       onboardingMode: isNewMode ? 'NEW' : 'UPGRADE',
+      isRenewal: isRenewMode && !isNewMode,
       propertyId: !isNewMode ? selectedKostId : null,
       existingPropertyTitle: selectedTargetKost?.title || null,
       location: mapCoords,
@@ -894,10 +923,55 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
 
             <button
               onClick={handleOpenRegistration}
-              className="w-full py-4 bg-orange-500 hover:bg-orange-600 text-white rounded-2xl font-black text-sm uppercase tracking-widest shadow-lg shadow-orange-500/20 active:scale-[0.98] transition-all"
+              className="w-full py-4 bg-orange-500 hover:bg-orange-600 text-white rounded-2xl font-black text-sm uppercase tracking-widest shadow-lg shadow-orange-500/20 active:scale-[0.98] transition-all cursor-pointer"
             >
               Langganan KostManager Sekarang
             </button>
+          </div>
+
+          {/* Tabel Komparasi Transparan: Self-Listing vs KostManager */}
+          <div className="max-w-3xl mx-auto mt-14 bg-white border border-gray-200/90 rounded-3xl p-6 sm:p-8 shadow-sm text-left">
+            <div className="text-center mb-6">
+              <span className="text-[10px] font-black uppercase tracking-widest text-orange-600 bg-orange-50 px-3 py-1 rounded-full border border-orange-200">
+                Perbandingan Transparan
+              </span>
+              <h4 className="text-lg sm:text-xl font-black text-gray-900 mt-2">
+                Kelola Mandiri (Gratis) vs KostManager Auto-Pilot
+              </h4>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-gray-100 text-[10px] font-black uppercase tracking-wider text-gray-400">
+                    <th className="py-3 pr-4 text-left">Fitur &amp; Kepemilikan</th>
+                    <th className="py-3 px-4 text-center">Self-Listing (Gratis)</th>
+                    <th className="py-3 pl-4 text-center text-orange-600">KostManager Auto-Pilot</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 font-semibold text-gray-700">
+                  <tr>
+                    <td className="py-3 pr-4">Foto &amp; Deskripsi Properti</td>
+                    <td className="py-3 px-4 text-center text-gray-500">Unggah Mandiri oleh Pemilik</td>
+                    <td className="py-3 pl-4 text-center text-emerald-700 font-black">Tim Agen Survey ke Lokasi</td>
+                  </tr>
+                  <tr>
+                    <td className="py-3 pr-4">Badge Kepercayaan Katalog</td>
+                    <td className="py-3 px-4 text-center text-gray-500">Tampilan Standar</td>
+                    <td className="py-3 pl-4 text-center text-emerald-700 font-black">Badge Terverifikasi Survei</td>
+                  </tr>
+                  <tr>
+                    <td className="py-3 pr-4">Operasional Chat, ACC &amp; Penagihan</td>
+                    <td className="py-3 px-4 text-center text-gray-500">Dikelola Pemilik Kost</td>
+                    <td className="py-3 pl-4 text-center text-emerald-700 font-black">Otomatis oleh Tim &amp; Sistem</td>
+                  </tr>
+                  <tr>
+                    <td className="py-3 pr-4">Jika Langganan Tidak Diperpanjang</td>
+                    <td className="py-3 px-4 text-center text-gray-500">Tetap Aktif Selamanya</td>
+                    <td className="py-3 pl-4 text-center text-amber-700">Kembali ke Mandiri (Aset Survei Ditarik)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -1055,7 +1129,7 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
                         if (userKosts.length === 0) {
                           setIsManualInput(true);
                           handleKostSelection('NEW');
-                          alert('Anda belum memiliki listing properti terdaftar. Silakan pilih opsi "Daftar Kost Baru".');
+                          showToast.info('Anda belum memiliki listing kost mandiri terdaftar. Gunakan opsi "Daftar Kost Baru".');
                           return;
                         }
                         setIsManualInput(false);
@@ -1073,7 +1147,7 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
                           if (userKosts.length === 0) {
                             setIsManualInput(true);
                             handleKostSelection('NEW');
-                            alert('Anda belum memiliki listing properti terdaftar. Silakan pilih opsi "Daftar Kost Baru".');
+                            showToast.info('Anda belum memiliki listing kost mandiri terdaftar. Gunakan opsi "Daftar Kost Baru".');
                             return;
                           }
                           setIsManualInput(false);
@@ -1306,14 +1380,23 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
                               roomsCount = rtList.reduce((acc: number, rt: any) => acc + (parseInt(rt.availableRoomCount) || 1), 0);
                             }
 
+                            const hasOngoingSurvey = !isRenewMode && activeKmPropertyIds.includes(kost.id);
                             return (
                               <div
                                 key={kost.id}
-                                onClick={() => handleKostSelection(kost.id)}
-                                className={`relative p-3 rounded-2xl border transition-all cursor-pointer flex gap-3 items-center text-left ${
-                                  isSelected
-                                    ? 'bg-orange-50/70 border-orange-500 shadow-md shadow-orange-500/10 ring-2 ring-orange-500/20'
-                                    : 'bg-white border-slate-200/90 hover:border-orange-300 hover:shadow-sm'
+                                onClick={() => {
+                                  if (hasOngoingSurvey) {
+                                    showToast.warning('Properti ini sudah memiliki pengajuan KostManager yang sedang diproses oleh tim surveyor/admin.');
+                                    return;
+                                  }
+                                  handleKostSelection(kost.id);
+                                }}
+                                className={`relative p-3 rounded-2xl border transition-all flex gap-3 items-center text-left ${
+                                  hasOngoingSurvey
+                                    ? 'bg-amber-50/40 border-amber-200 opacity-75 cursor-not-allowed'
+                                    : isSelected
+                                    ? 'bg-orange-50/70 border-orange-500 shadow-md shadow-orange-500/10 ring-2 ring-orange-500/20 cursor-pointer'
+                                    : 'bg-white border-slate-200/90 hover:border-orange-300 hover:shadow-sm cursor-pointer'
                                 }`}
                               >
                                 {/* Thumbnail Image */}
@@ -1350,13 +1433,18 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
                                     <MapPin size={10} className="text-slate-400 flex-shrink-0" />
                                     <span className="truncate">{kost.city || kost.address || 'Tanpa Alamat'}</span>
                                   </div>
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
                                     <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
                                       {kost.type || 'Campur'}
                                     </span>
                                     {roomsCount > 0 && (
                                       <span className="text-[9px] font-bold text-slate-500 flex items-center gap-0.5">
                                         <DoorOpen size={10} /> {roomsCount} Kamar
+                                      </span>
+                                    )}
+                                    {!isRenewMode && activeKmPropertyIds.includes(kost.id) && (
+                                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                                        Sedang Diproses
                                       </span>
                                     )}
                                   </div>
@@ -1757,7 +1845,7 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
                       disabled={!hasAgreedMoU}
                       onClick={() => {
                         if (!hasAgreedMoU) {
-                          alert('Mohon centang persetujuan Syarat & Ketentuan terlebih dahulu.');
+                          showToast.warning('Mohon centang persetujuan Syarat & Ketentuan terlebih dahulu.');
                           return;
                         }
                         setModalStep('summary');
@@ -1881,8 +1969,8 @@ const KostManagerLanding: React.FC<KostManagerLandingProps> = ({ user, onBack, i
             setIsModalOpen(false);
             setIsSuccess(true);
             setSearchParams({});
-            alert('Pembayaran sukses! Langganan KostManager Anda aktif dan penugasan survey telah dibuat otomatis.');
-            navigate(`${Page.DASHBOARD_MITRA}/profile/km-progress`);
+            showToast.success('Pembayaran sukses! Langganan KostManager Anda aktif dan penugasan survey telah dibuat otomatis.');
+            navigate(`${Page.DASHBOARD_MITRA}/km_progress`);
           }}
           onCancel={() => {
             setShowPayment(false);

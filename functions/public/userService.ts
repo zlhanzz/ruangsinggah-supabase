@@ -121,6 +121,7 @@ export const getRoomEffectivePrice = (room: any) => {
 export interface PropertyFilterParams {
   searchTerm?: string;
   typeFilter?: string;
+  verificationFilter?: 'Semua' | 'Terverifikasi Survei';
   selectedProvince?: string;
   selectedCity?: string;
   selectedDistrict?: string;
@@ -449,6 +450,7 @@ export async function getFilteredProperties(params: PropertyFilterParams = {}, f
     l: params.limit || 9,
     s: (params.searchTerm || '').trim().toLowerCase(),
     t: params.typeFilter || 'Semua',
+    vf: params.verificationFilter || 'Semua',
     c: params.selectedCity || 'Semua',
     d: params.selectedDistrict || 'Semua',
     ca: params.selectedCampus || 'Semua',
@@ -478,6 +480,11 @@ export async function getFilteredProperties(params: PropertyFilterParams = {}, f
     // 2. Room / Kost Type Filter
     if (params.typeFilter && params.typeFilter !== 'Semua') {
       query = query.eq('type', params.typeFilter);
+    }
+
+    // 2b. Verification / KostManager Survey Filter
+    if (params.verificationFilter === 'Terverifikasi Survei') {
+      query = query.eq('is_managed', true);
     }
 
     // 3. City Filter

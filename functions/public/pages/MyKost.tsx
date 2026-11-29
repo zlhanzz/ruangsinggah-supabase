@@ -15,6 +15,7 @@ import { getResidentStatus, syncResidentStatus, autoSyncAllSurveys, markTenantNo
 import DigitalReceiptModal, { ReceiptData } from '../components/DigitalReceiptModal';
 import { sendRentReceiptWhatsApp } from '../rentBillingService';
 import { getOrCreateChatSession, SYSTEM_ADMIN_ID } from '../chatService';
+import { showToast, showConfirm } from '../utils/uiFeedback';
 
 
 interface MyKostProps {
@@ -392,11 +393,11 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
 
         if (!isEligible) {
             if (!isCheckedIn && !kost.is_checked_out && activeTab !== 'riwayat') {
-                alert('Anda harus menyelesaikan konfirmasi Terima Kunci & Masuk terlebih dahulu sebelum dapat memberikan ulasan.');
+                showToast.warning('Anda harus menyelesaikan konfirmasi Terima Kunci & Masuk terlebih dahulu sebelum dapat memberikan ulasan.');
             } else if (isLongTerm && daysElapsed < 30) {
-                alert(`Ulasan untuk sewa jangka panjang baru dapat diberikan setelah minimal 30 hari tinggal (${Math.max(1, 30 - daysElapsed)} hari lagi).`);
+                showToast.warning(`Ulasan untuk sewa jangka panjang baru dapat diberikan setelah minimal 30 hari tinggal (${Math.max(1, 30 - daysElapsed)} hari lagi).`);
             } else {
-                alert('Ulasan baru dapat diberikan saat masa sewa akan berakhir (H-7).');
+                showToast.info('Ulasan baru dapat diberikan saat masa sewa akan berakhir (H-7).');
             }
             return;
         }
@@ -416,12 +417,12 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
         if (!selectedPropertyReviewKost || !user) return;
         const propId = selectedPropertyReviewKost.kostId || selectedPropertyReviewKost.property_id || selectedPropertyReviewKost.id;
         if (!propId) {
-            alert('ID Properti tidak ditemukan.');
+            showToast.error('ID Properti tidak ditemukan.');
             return;
         }
 
         if (ratingComment.trim().length < 5) {
-            alert('Harap tulis ulasan Anda minimal 5 karakter.');
+            showToast.warning('Harap tulis ulasan Anda minimal 5 karakter.');
             return;
         }
 
@@ -445,10 +446,10 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
             }));
 
             setShowPropertyReviewModal(false);
-            alert('Terima kasih! Ulasan dan rating Anda telah berhasil dikirim.');
+            showToast.success('Terima kasih! Ulasan dan rating Anda telah berhasil dikirim.');
         } catch (err: any) {
             console.error('Failed to submit property review:', err);
-            alert('Gagal mengirim ulasan: ' + (err.message || 'Terjadi kesalahan'));
+            showToast.error('Gagal mengirim ulasan: ' + (err.message || 'Terjadi kesalahan'));
         } finally {
             setIsSubmittingPropertyReview(false);
         }
@@ -541,23 +542,29 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
         if (isEarly) {
             confirmMsg = `Perhatian: Jadwal masuk rencana Anda adalah ${FORMAT_DATE(plannedStart)}. Konfirmasi serah terima kunci hari ini (${FORMAT_DATE(todayStr)}) akan otomatis memajukan masa sewa Anda mulai HARI INI dan mempercepat jatuh tempo sewa/perpanjangan berikutnya secara proporsional.\n\nApakah Anda sudah menerima kunci fisik dan ingin memulai masa sewa hari ini?`;
         }
-        if (!window.confirm(confirmMsg)) return;
+        const ok = await showConfirm({
+            title: isEarly ? 'Konfirmasi Check-In Lebih Awal' : 'Konfirmasi Terima Kunci',
+            message: confirmMsg,
+            variant: isEarly ? 'warning' : 'primary',
+            confirmText: 'Ya, Sudah Terima Kunci'
+        });
+        if (!ok) return;
         try {
             setIsConfirmingCheckIn(true);
             const targetId = kostItem.resident_status_id || kostItem.id;
             const res = await confirmCheckIn(targetId, 'tenant', 'Dikonfirmasi langsung oleh penyewa via aplikasi');
             if (res.success) {
                 if ((res as any).isEarly) {
-                    alert(`Selamat! Anda telah resmi menempati kamar mulai hari ini (${FORMAT_DATE((res as any).newStartDate)}). Tanggal selesai sewa dan jatuh tempo berikutnya telah otomatis disesuaikan menjadi ${FORMAT_DATE((res as any).newEndDate)}.`);
+                    showToast.success(`Resmi check-in hari ini (${FORMAT_DATE((res as any).newStartDate)}). Jatuh tempo disesuaikan ke ${FORMAT_DATE((res as any).newEndDate)}.`);
                 } else {
-                    alert('Selamat! Status hunian Anda kini telah aktif. Selamat menempati kamar baru Anda!');
+                    showToast.success('Selamat! Status hunian Anda kini telah aktif. Selamat menempati kamar baru Anda!');
                 }
                 await fetchMyKosts();
             } else {
-                alert('Gagal konfirmasi check-in: ' + (res.error || 'Terjadi kesalahan'));
+                showToast.error('Gagal konfirmasi check-in: ' + (res.error || 'Terjadi kesalahan'));
             }
         } catch (err: any) {
-            alert('Terjadi kesalahan: ' + err.message);
+            showToast.error('Terjadi kesalahan: ' + err.message);
         } finally {
             setIsConfirmingCheckIn(false);
         }
@@ -570,14 +577,14 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
             const targetId = selectedKost.resident_status_id || selectedKost.id;
             const res = await requestEarlyCheckIn(targetId, earlyCheckInDate, earlyCheckInReason);
             if (res.success) {
-                alert('Permintaan check-in lebih awal telah dikirimkan ke pemilik kost. Mohon tunggu konfirmasi.');
+                showToast.success('Permintaan check-in lebih awal telah dikirimkan ke pengelola kost.');
                 setShowEarlyCheckInModal(false);
                 await fetchMyKosts();
             } else {
-                alert('Gagal mengajukan: ' + (res.error || 'Terjadi kesalahan'));
+                showToast.error('Gagal mengajukan: ' + (res.error || 'Terjadi kesalahan'));
             }
         } catch (err: any) {
-            alert('Terjadi kesalahan: ' + err.message);
+            showToast.error('Terjadi kesalahan: ' + err.message);
         } finally {
             setEarlyCheckInLoading(false);
         }
@@ -800,7 +807,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
             setShowChatWindow(true);
         } catch (error: any) {
             console.error('Failed to open ticket chat:', error);
-            alert(`Gagal membuka chat: ${error?.message || 'Pastikan koneksi internet stabil.'}`);
+            showToast.error(`Gagal membuka chat: ${error?.message || 'Pastikan koneksi internet stabil.'}`);
         } finally {
             setIsSubmitting(false);
         }
@@ -811,7 +818,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
         const currentUid = user.uid || (user as any).id;
         if (!currentUid) {
             console.error('No valid user ID found for chat');
-            alert('Gagal membuka chat: Pengguna belum login atau sesi telah kedaluwarsa.');
+            showToast.warning('Gagal membuka chat: Pengguna belum login atau sesi telah kedaluwarsa.');
             return;
         }
         try {
@@ -848,26 +855,30 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
             setShowChatWindow(true);
         } catch (error: any) {
             console.error('Failed to open chat:', error);
-            alert(`Gagal membuka chat: ${error?.message || 'Pastikan koneksi internet stabil atau hubungi sistem admin RuangSinggah.'}`);
+            showToast.error(`Gagal membuka chat: ${error?.message || 'Pastikan koneksi internet stabil atau hubungi sistem admin RuangSinggah.'}`);
         } finally {
             setIsSubmitting(false);
         }
     };
 
     const handleCancelBooking = async (kost: any) => {
-        if (!confirm(`Apakah Anda yakin ingin membatalkan pengajuan sewa untuk ${kost.kostName}? Tindakan ini tidak dapat dibatalkan.`)) {
-            return;
-        }
+        const ok = await showConfirm({
+            title: 'Batalkan Pengajuan Sewa?',
+            message: `Apakah Anda yakin ingin membatalkan pengajuan sewa untuk ${kost.kostName}? Tindakan ini tidak dapat dikembalikan.`,
+            variant: 'danger',
+            confirmText: 'Ya, Batalkan Pengajuan'
+        });
+        if (!ok) return;
 
         try {
             setIsSubmitting(true);
             const sessionId = kost.metadata?.booking_session_id;
             await cancelBookingRequest(kost.id, sessionId);
-            alert('Pengajuan sewa berhasil dibatalkan.');
+            showToast.info('Pengajuan sewa berhasil dibatalkan.');
             await fetchMyKosts(); // Refresh list
         } catch (error) {
             console.error('Failed to cancel booking:', error);
-            alert('Gagal membatalkan pengajuan. Silakan coba lagi nanti.');
+            showToast.error('Gagal membatalkan pengajuan. Silakan coba lagi nanti.');
         } finally {
             setIsSubmitting(false);
         }
@@ -1056,6 +1067,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                             bathroomType: currentRoom?.bathroomType || (currentRoom?.bathroomFacilities?.length ? 'Kamar Mandi Dalam' : 'Kamar Mandi Luar'),
                             roomPhotos: roomPhotos,
                             isManagedKost: isKm,
+                            wasManagedTransition: Boolean(prop && !prop.is_managed && (doc.is_managed_kost === true || metadata.is_managed_kost === true || metadata.isManaged === true || metadata.managed_by === 'kostmanager')),
                             rating: Number(prop?.rating || 0),
                             reviewsCount: Array.isArray(prop?.reviews) ? prop.reviews.length : Number(prop?.metadata?.reviewsCount || (prop?.reviews ? 1 : 0)),
                             address: prop?.address || doc.address || metadata.address || '',
@@ -1349,6 +1361,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                     bathroomType: currentRoom?.bathroomType || (currentRoom?.bathroomFacilities?.length ? 'Kamar Mandi Dalam' : 'Kamar Mandi Luar'),
                     roomPhotos: roomPhotos,
                     isManagedKost: Boolean(prop.is_managed),
+                    wasManagedTransition: Boolean(!prop.is_managed && (combinedMeta.is_managed_kost === true || combinedMeta.isManaged === true || combinedMeta.managed_by === 'kostmanager' || lastTrx?.metadata?.is_managed_kost === true || r?.metadata?.is_managed_kost === true)),
                     rating: Number(prop.rating || 0),
                     reviewsCount: Array.isArray(prop.reviews) ? prop.reviews.length : Number(prop.metadata?.reviewsCount || (prop.reviews ? 1 : 0)),
                     address: prop.address || combinedMeta.address || '',
@@ -1746,7 +1759,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
         const kMeta = typeof kost.metadata === 'string' ? JSON.parse(kost.metadata) : (kost.metadata || {});
         const isCheckedIn = resolveTenancyLifecycle(kost, getCurrentDate()).isHandoverDone;
         if (!isCheckedIn) {
-            alert('Fitur Lapor Kendala Kamar baru dapat digunakan setelah Anda menyelesaikan serah terima kunci dan resmi masuk kost.');
+            showToast.warning('Fitur Lapor Kendala Kamar baru dapat digunakan setelah Anda menyelesaikan serah terima kunci dan resmi masuk kost.');
             return;
         }
         setSelectedKost(kost);
@@ -1767,7 +1780,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
         if (!files || files.length === 0) return;
         const remainingSlots = 3 - complaintPhotos.length;
         if (remainingSlots <= 0) {
-            alert('Maksimal 3 foto bukti kerusakan.');
+            showToast.warning('Maksimal 3 foto bukti kerusakan.');
             return;
         }
         const selectedFiles = Array.from(files).slice(0, remainingSlots);
@@ -1799,13 +1812,13 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                 rating: ratingValue,
                 comment: ratingComment
             });
-            alert('Terima kasih! Penilaian Anda telah disimpan.');
+            showToast.success('Terima kasih! Penilaian Anda telah disimpan.');
             setShowRatingModal(false);
             setRatingValue(5);
             setRatingComment('');
         } catch (err) {
             console.error(err);
-            alert('Gagal menyimpan penilaian.');
+            showToast.error('Gagal menyimpan penilaian.');
         } finally {
             setIsSubmitting(false);
         }
@@ -1860,12 +1873,12 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                 "Total Bayar": `Rp ${payload.total_price.toLocaleString('id-ID')}`
             });
 
-            alert('Pengajuan perpanjangan sewa berhasil dikirim dan menunggu verifikasi Admin.');
+            showToast.success('Pengajuan perpanjangan sewa berhasil dikirim dan menunggu verifikasi Admin.');
             setShowExtensionModal(false);
             setExtensionProof(null);
         } catch (err) {
             console.error(err);
-            alert('Terjadi kesalahan saat mengunggah.');
+            showToast.error('Terjadi kesalahan saat mengunggah.');
         } finally {
             setIsSubmitting(false);
         }
@@ -1912,14 +1925,14 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                 "Total Harga": `Rp ${payload.total_price.toLocaleString('id-ID')}`
             });
 
-            alert('Pembayaran tagihan ekstra berhasil dikirim dan menunggu verifikasi.');
+            showToast.success('Pembayaran tagihan ekstra berhasil dikirim dan menunggu verifikasi.');
             setShowExtraBillModal(false);
             setBillProof(null);
             setBillName('');
             setBillAmount('');
         } catch (err) {
             console.error(err);
-            alert('Terjadi kesalahan saat memproses tagihan.');
+            showToast.error('Terjadi kesalahan saat memproses tagihan.');
         } finally {
             setIsSubmitting(false);
         }
@@ -1928,7 +1941,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
     const submitComplaint = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedKost || !complaintTitle.trim() || !complaintDesc.trim()) {
-            alert('Mohon lengkapi judul dan rincian kendala.');
+            showToast.warning('Mohon lengkapi judul dan rincian kendala.');
             return;
         }
         setIsSubmitting(true);
@@ -2032,7 +2045,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                 }
             })();
 
-            alert('Laporan kendala berhasil dikirim! Pengelola kost dan tim teknis akan segera menindaklanjuti.');
+            showToast.success('Laporan kendala berhasil dikirim! Pengelola kost dan tim teknis akan segera menindaklanjuti.');
             setComplaintPhotos([]);
             setComplaintPhotoPreviews([]);
             setComplaintTitle('');
@@ -2043,7 +2056,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
             setComplaintModalTab('history');
         } catch (err: any) {
             console.error('[submitComplaint Error]', err);
-            alert(`Terjadi kesalahan saat mengirim komplain: ${err.message || 'Silakan coba lagi.'}`);
+            showToast.error(`Terjadi kesalahan saat mengirim komplain: ${err.message || 'Silakan coba lagi.'}`);
         } finally {
             setIsSubmitting(false);
         }
@@ -2076,7 +2089,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
 
             if (error) throw error;
 
-            alert('Survey berhasil dikonfirmasi! Terima kasih atas ulasan Anda.');
+            showToast.success('Survey berhasil dikonfirmasi! Terima kasih atas ulasan Anda.');
             setShowSurveyRatingModal(false);
             
             // Refresh surveys
@@ -2103,7 +2116,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
             }
         } catch (err) {
             console.error(err);
-            alert('Gagal mengonfirmasi survey.');
+            showToast.error('Gagal mengonfirmasi survey.');
         } finally {
             setIsSubmitting(false);
         }
@@ -2853,17 +2866,35 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                                                         )}
 
                                                         {kost.isManagedKost ? (
-                                                            <span className="text-[8.5px] sm:text-[9px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-xs">
-                                                                <ShieldCheck className="w-3 h-3 text-emerald-500" /> Terverifikasi RuangSinggah
+                                                            <span
+                                                                title="Dikelola langsung &amp; terverifikasi survei oleh KostManager RuangSinggah"
+                                                                className="text-[8.5px] sm:text-[9px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-xs"
+                                                            >
+                                                                <ShieldCheck className="w-3 h-3 text-emerald-500" /> Terverifikasi Survei
                                                             </span>
                                                         ) : (
                                                             <span className="text-[8.5px] sm:text-[9px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1">
-                                                                Mitra Komunitas
+                                                                Dikelola Pemilik
                                                             </span>
                                                         )}
                                                     </div>
                                                 </div>
                                             </div>
+
+                                            {/* Info Transisi Pengelolaan Eks-KostManager */}
+                                            {kost.wasManagedTransition && (
+                                                <div className="p-3.5 sm:p-4 rounded-2xl border border-amber-200 bg-amber-50/85 text-amber-950 flex items-start gap-3 shadow-2xs">
+                                                    <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                                                        <AlertTriangle className="w-4 h-4" />
+                                                    </div>
+                                                    <div className="text-xs leading-relaxed">
+                                                        <p className="font-black text-amber-950 uppercase tracking-wider text-[10px]">Peralihan Pengelolaan Kost</p>
+                                                        <p className="font-medium text-amber-900/90 mt-0.5">
+                                                            Masa layanan KostManager pada properti ini telah berakhir. Pengelolaan sewa &amp; komunikasi kini ditangani langsung oleh <strong>Pemilik Kost</strong>. Riwayat transaksi &amp; kwitansi digital Anda tetap tersimpan aman.
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            )}
 
                                             {/* Real-time Countdown Banner for AWAITING_PAYMENT */}
                                             {isAwaitingPayment && (
@@ -3367,7 +3398,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                                                                 } else if (kost.address) {
                                                                     window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(kost.address)}`, '_blank');
                                                                 } else {
-                                                                    alert('Lokasi belum tersedia');
+                                                                    showToast.warning('Lokasi kost belum tersedia.');
                                                                 }
                                                             }}
                                                             className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-3 py-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 transition-all text-[9.5px] uppercase tracking-wider active:scale-[0.98] cursor-pointer"
@@ -3421,7 +3452,7 @@ const MyKost: React.FC<MyKostProps> = ({ user }) => {
                                                             <button
                                                                 onClick={() => {
                                                                     if (!isHandoverDone) {
-                                                                        alert('Fitur Lapor Kendala Kamar baru dapat digunakan setelah Anda menyelesaikan serah terima kunci dan resmi masuk kost.');
+                                                                        showToast.warning('Fitur Lapor Kendala Kamar baru dapat digunakan setelah Anda menyelesaikan serah terima kunci dan resmi masuk kost.');
                                                                         return;
                                                                     }
                                                                     handleOpenComplaint(kost);

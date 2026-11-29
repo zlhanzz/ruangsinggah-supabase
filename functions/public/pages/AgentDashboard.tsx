@@ -27,7 +27,8 @@ import {
     Smartphone, MessageCircle, ExternalLink, ArrowLeft, UploadCloud, Edit, Mail, Heart,
     Signal, Wifi, BatteryCharging, CheckSquare, Layers, Building2,
     Loader2, GraduationCap, Store, ShoppingBag, Building, Fuel, Church,
-    ShieldAlert, CookingPot, ParkingCircle, Droplets, Armchair
+    ShieldAlert, CookingPot, ParkingCircle, Droplets, Armchair,
+    Inbox, History, FileText
 } from 'lucide-react';
 import {
     isBannerProneCategory,
@@ -47,6 +48,7 @@ import { notifySurveyStatusUpdate } from '../notificationService';
 import { notifyAdminWithdrawalRequest } from '../emailService';
 import AgentProfile from './AgentProfile';
 import { Page } from '../types';
+import { showToast, showConfirm } from '../utils/uiFeedback';
 
 const parsePaymentPeriod = (period: string) => {
     if (!period) return { amount: 1, unit: 'bulan' };
@@ -1828,7 +1830,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
         const gw = (window as any).google;
         if (!gw?.maps?.Geocoder) {
             setIsSearchingFacility(prev => ({ ...prev, [stateKey]: false }));
-            alert('Google Maps belum siap.');
+            showToast.warning('Google Maps belum siap. Coba beberapa saat lagi.');
             return;
         }
         const geocoder = new gw.maps.Geocoder();
@@ -1879,7 +1881,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                     enrichLandmarksWithGoogleDistanceMatrix(kmListingForm.location.lat, kmListingForm.location.lng, [arr[index]]);
                                 }
                             } else {
-                                alert('Lokasi tidak ditemukan di peta. Coba setel nama yang lebih spesifik.');
+                                showToast.warning('Lokasi tidak ditemukan di peta. Coba setel nama yang lebih spesifik.');
                             }
                             setIsSearchingFacility(prev => ({ ...prev, [stateKey]: false }));
                         }
@@ -2292,12 +2294,12 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
         try {
             await saveKostManagerDraftToDatabase(currentForm, kmStep, photoCategories);
             if (!silent) {
-                alert('Draf onboarding berhasil disimpan langsung ke database!');
+                showToast.success('Draf onboarding berhasil disimpan langsung ke database!');
             }
         } catch (err: any) {
             console.error("Gagal menyimpan draf ke database:", err);
             if (!silent) {
-                alert('Gagal menyimpan draf ke database: ' + err.message);
+                showToast.error('Gagal menyimpan draf ke database: ' + err.message);
             }
         }
     };
@@ -2599,9 +2601,14 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
         }
     }, [kmListingForm.location?.lat, kmListingForm.location?.lng]);
 
-    const confirmLocationChange = () => {
+    const confirmLocationChange = async () => {
         if (kmOriginalLocationRef.current && kmOriginalLocationRef.current.lat) {
-            return window.confirm("Apakah Anda yakin ingin mengubah titik lokasi GPS kost yang sudah terdaftar sebelumnya?");
+            return await showConfirm({
+                title: 'Ubah Titik GPS Kost?',
+                message: 'Apakah Anda yakin ingin mengubah titik lokasi GPS kost yang sudah terdaftar sebelumnya?',
+                variant: 'warning',
+                confirmText: 'Ya, Ubah GPS'
+            });
         }
         return true;
     };
@@ -2718,7 +2725,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
 
     const saveBankSettings = async () => {
         if (!agentBankName || !agentBankAccount || !agentAccountName) {
-            alert('Mohon lengkapi data rekening.');
+            showToast.warning('Mohon lengkapi data rekening.');
             return;
         }
         setIsSubmitting(true);
@@ -2746,10 +2753,10 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
             });
             if (authError) throw authError;
 
-            alert('Data rekening berhasil disimpan!');
+            showToast.success('Data rekening berhasil disimpan!');
         } catch (error: any) {
             console.error(error);
-            alert('Gagal menyimpan data rekening: ' + (error.message || error));
+            showToast.error('Gagal menyimpan data rekening: ' + (error.message || error));
         } finally {
             setIsSubmitting(false);
         }
@@ -3927,9 +3934,9 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
             };
             setKmListingForm(updatedForm);
             await saveKostManagerDraftToDatabase(updatedForm, kmStep, photoCategories);
-            alert('Foto tipe kamar berhasil diunggah!');
+            showToast.success('Foto tipe kamar berhasil diunggah!');
         } catch (err) {
-            alert('Gagal unggah foto: ' + (err as Error).message);
+            showToast.error('Gagal unggah foto: ' + (err as Error).message);
         } finally {
             setUploadingRooms(prev => ({ ...prev, [typeIdx]: false }));
         }
@@ -4572,7 +4579,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                 console.warn("Could not clean draft_data on finalize:", cleanErr);
             }
 
-            alert('Listing properti & kamar berhasil disimpan! Status pengajuan kini PENDING ONBOARDING.');
+            showToast.success('Listing properti & kamar berhasil disimpan! Status pengajuan kini menunggu peninjauan Admin.');
             localStorage.removeItem(`km_draft_${isEditingKostManager.id}`);
             closeKostManagerListing();
             const cleanupParamsSave = new URLSearchParams(searchParams);
@@ -4581,7 +4588,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
             await loadSurveyRequests();
         } catch (err) {
             console.error('Error saving listing:', err);
-            alert('Gagal menyimpan listing: ' + (err as Error).message);
+            showToast.error('Gagal menyimpan listing: ' + (err as Error).message);
         } finally {
             setIsSubmitting(false);
         }
@@ -4692,11 +4699,11 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
 
     const handleWithdraw = async () => {
         if (availableBalance < 10000) {
-            alert('Saldo minimal untuk penarikan adalah Rp 10.000');
+            showToast.warning('Saldo minimal untuk penarikan adalah Rp 10.000');
             return;
         }
         if (!agentBankName || !agentBankAccount || !agentAccountName) {
-            alert('Silakan lengkapi dan simpan data rekening Anda terlebih dahulu.');
+            showToast.warning('Silakan lengkapi dan simpan data rekening Anda terlebih dahulu.');
             return;
         }
         setIsWithdrawing(true);
@@ -4713,7 +4720,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                 }]);
             if (error) throw error;
 
-            alert('Pengajuan penarikan berhasil dikirim!');
+            showToast.success('Pengajuan penarikan berhasil dikirim!');
             setShowWithdrawConfirm(false);
             await loadWalletData();
 
@@ -4728,7 +4735,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
             });
         } catch (error) {
             console.error('Error submitting withdrawal:', error);
-            alert('Gagal mengirim pengajuan penarikan.');
+            showToast.error('Gagal mengirim pengajuan penarikan.');
         } finally {
             setIsWithdrawing(false);
         }
@@ -4822,7 +4829,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
         }
 
         if (missing.length > 0) {
-            alert(`Laporan belum lengkap! Mohon lengkapi bagian berikut:\n\n- ${missing.join('\n- ')}`);
+            showToast.warning(`Laporan belum lengkap: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` (+${missing.length - 3} lainnya)` : ''}`);
             return;
         }
 
@@ -4841,12 +4848,12 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
             await notifySurveyStatusUpdate(isEditingSurvey.id, 'SUBMITTED');
             localStorage.removeItem(`survey_draft_${isEditingSurvey.id}`);
             setIsEditingSurvey(null);
-            alert('Laporan berhasil dikirim! Menunggu konfirmasi dari User.');
+            showToast.success('Laporan berhasil dikirim! Menunggu konfirmasi dari User.');
             await loadSurveyRequests();
             setAgentTab('history');
         } catch (error) {
             console.error('Error updating survey:', error);
-            alert('Gagal update survey');
+            showToast.error('Gagal mengirim laporan survey');
         } finally {
             setIsSubmitting(false);
         }
@@ -4882,7 +4889,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
             }
         } catch (error) {
             console.error('Error uploading photo:', error);
-            alert('Gagal upload foto');
+            showToast.error('Gagal mengunggah foto');
         } finally {
             setIsUploadingSurveyPhoto(null);
         }
@@ -4890,7 +4897,13 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
 
     const handleRemoveSurveyPhoto = async (sectionId: string, url: string) => {
         if (!isEditingSurvey) return;
-        if (!window.confirm('Hapus foto ini?')) return;
+        const ok = await showConfirm({
+            title: 'Hapus Foto Survey',
+            message: 'Yakin ingin menghapus foto bukti ini dari laporan?',
+            variant: 'danger',
+            confirmText: 'Ya, Hapus'
+        });
+        if (!ok) return;
         try {
             await deleteSurveyPhoto(url);
             const currentPhotos = (surveyForm.evaluation_summary as any)?.[`${sectionId}_photos`] || [];
@@ -6011,7 +6024,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                                                                         setKmListingForm(updatedForm);
                                                                                                                         await saveKostManagerDraftToDatabase(updatedForm, kmStep, photoCategories);
                                                                                                                     } catch (err) {
-                                                                                                                        alert('Gagal unggah foto: ' + (err as Error).message);
+                                                                                                                        showToast.error('Gagal unggah foto: ' + (err as Error).message);
                                                                                                                     } finally {
                                                                                                                         setUploadingRooms(prev => ({ ...prev, [uploadKey]: false }));
                                                                                                                     }
@@ -6249,7 +6262,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                              type="button"
                                                              onClick={() => {
                                                                  setActiveRoomIdx(null);
-                                                                 alert('Perubahan kamar berhasil disimpan!');
+                                                                 showToast.success('Perubahan kamar berhasil disimpan!');
                                                              }}
                                                              className="w-full h-[40px] bg-[#eff4ff] hover:bg-[#dce9ff] text-[#264191] font-bold text-xs uppercase tracking-wider rounded-lg flex items-center justify-center transition-colors border border-[#d3e4fe] shadow-sm mt-2"
                                                          >
@@ -6328,31 +6341,38 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
             <div className="space-y-6 pb-32">
                 <div className="bg-white/80 backdrop-blur-md p-1.5 rounded-2xl border border-gray-100 flex gap-1 shadow-sm sticky top-0 z-10 transition-all">
                     {[
-                        { id: 'pending', label: 'Permintaan', icon: '📥' },
-                        { id: 'active', label: 'Aktif', icon: '⚡' },
-                        { id: 'history', label: 'Riwayat', icon: '📜' }
-                    ].map((t) => (
-                        <button
-                            key={t.id}
-                            onClick={() => setAgentTab(t.id as any)}
-                            className={`flex-1 py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
-                                agentTab === t.id 
-                                ? 'bg-orange-600 text-white shadow-md scale-[1.02]' 
-                                : 'text-gray-500 hover:bg-gray-100'
-                            }`}
-                        >
-                            <span>{t.icon}</span>
-                            {t.label}
-                            {uniqueSurveyRequests.filter(r => {
-                                if (t.id === 'pending') return ['PENDING_ASSIGNMENT', 'AGENT_ASSIGNED'].includes(r.status);
-                                if (t.id === 'active') return ['HEADING_TO_LOCATION', 'SURVEYING', 'RESCHEDULED', 'SUBMITTED', 'REVISION_REQUIRED', 'NEED_REVISION'].includes(r.status) && !['COMPLETED', 'APPROVED', 'ACTIVE', 'CANCELLED'].includes(r.status);
-                                if (t.id === 'history') return ['COMPLETED', 'CANCELLED', 'APPROVED', 'ACTIVE'].includes(r.status);
-                                return false;
-                            }).length > 0 && (
-                                <span className={`w-2 h-2 rounded-full ${agentTab === t.id ? 'bg-white' : 'bg-red-500'}`} />
-                            )}
-                        </button>
-                    ))}
+                        { id: 'pending', label: 'Permintaan', IconComp: Inbox },
+                        { id: 'active', label: 'Aktif', IconComp: Zap },
+                        { id: 'history', label: 'Riwayat', IconComp: History }
+                    ].map((t) => {
+                        const tabCount = uniqueSurveyRequests.filter(r => {
+                            if (t.id === 'pending') return ['PENDING_ASSIGNMENT', 'AGENT_ASSIGNED'].includes(r.status);
+                            if (t.id === 'active') return ['HEADING_TO_LOCATION', 'SURVEYING', 'RESCHEDULED', 'SUBMITTED', 'REVISION_REQUIRED', 'NEED_REVISION'].includes(r.status) && !['COMPLETED', 'APPROVED', 'ACTIVE', 'CANCELLED'].includes(r.status);
+                            if (t.id === 'history') return ['COMPLETED', 'CANCELLED', 'APPROVED', 'ACTIVE'].includes(r.status);
+                            return false;
+                        }).length;
+                        return (
+                            <button
+                                key={t.id}
+                                onClick={() => setAgentTab(t.id as any)}
+                                className={`flex-1 py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                                    agentTab === t.id 
+                                    ? 'bg-orange-600 text-white shadow-md scale-[1.02]' 
+                                    : 'text-gray-500 hover:bg-gray-100'
+                                }`}
+                            >
+                                <t.IconComp size={15} />
+                                <span>{t.label}</span>
+                                {tabCount > 0 && (
+                                    <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black leading-none ${
+                                        agentTab === t.id ? 'bg-white/25 text-white' : 'bg-orange-100 text-orange-700'
+                                    }`}>
+                                        {tabCount}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
                 </div>
 
                 <div className="grid grid-cols-1 gap-6">
@@ -6614,11 +6634,16 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                 <button 
                                                     onClick={async () => {
                                                         if (verificationStatus !== 'verified') {
-                                                            alert('Akun Anda belum terverifikasi. Silahkan lengkapi identitas di menu Profil.');
+                                                            showToast.warning('Akun Anda belum terverifikasi. Silahkan lengkapi identitas di menu Profil.');
                                                             onMenuChange('profile');
                                                             return;
                                                         }
-                                                        if (window.confirm('Terima dan konfirmasi tugas pendataan KostManager ini?')) {
+                                                        const ok = await showConfirm({
+                                                            title: 'Konfirmasi Tugas KostManager',
+                                                            message: 'Terima dan konfirmasi tugas pendataan KostManager ini?',
+                                                            confirmText: 'Ya, Terima Tugas'
+                                                        });
+                                                        if (ok) {
                                                             try {
                                                                 setIsSubmitting(true);
                                                                 await updateSurveyRequest(req.id, { 
@@ -6632,12 +6657,12 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                 notifySurveyStatusUpdate(req.id, 'SURVEYING').catch(e => {
                                                                     console.warn('[AgentDashboard] Notification notice:', e);
                                                                 });
-                                                                alert('Pesanan Dikonfirmasi & Diterima! Tugas kini ada di tab Aktif.');
+                                                                showToast.success('Pesanan dikonfirmasi & diterima! Tugas kini ada di tab Aktif.');
                                                                 await loadSurveyRequests(true);
                                                                 setAgentTab('active');
                                                             } catch (error) {
                                                                 console.error('[AgentDashboard] Error accepting task:', error);
-                                                                alert('Gagal menerima tugas: ' + ((error as Error)?.message || 'Terjadi kesalahan sistem.'));
+                                                                showToast.error('Gagal menerima tugas: ' + ((error as Error)?.message || 'Terjadi kesalahan sistem.'));
                                                             } finally {
                                                                 setIsSubmitting(false);
                                                             }
@@ -6650,11 +6675,18 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                         : 'bg-surface text-on-surface-variant border border-outline-variant cursor-not-allowed'
                                                     }`}
                                                 >
-                                                    {isSubmitting ? 'Memproses...' : '⚡ Terima & Konfirmasi Pendataan'}
+                                                    <Zap size={15} />
+                                                    <span>{isSubmitting ? 'Memproses...' : 'Terima & Konfirmasi Pendataan'}</span>
                                                 </button>
                                                 <button 
                                                     onClick={async () => {
-                                                        if (window.confirm('Yakin ingin menolak tugas ini? Tugas akan dikembalikan ke Admin untuk ditugaskan ulang ke agen lain.')) {
+                                                        const ok = await showConfirm({
+                                                            title: 'Tolak Penugasan?',
+                                                            message: 'Yakin ingin menolak tugas ini? Tugas akan dikembalikan ke Admin untuk ditugaskan ulang ke agen lain.',
+                                                            variant: 'danger',
+                                                            confirmText: 'Ya, Tolak Tugas'
+                                                        });
+                                                        if (ok) {
                                                             try {
                                                                 setIsSubmitting(true);
                                                                 await updateSurveyRequest(req.id, { 
@@ -6663,11 +6695,11 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                     agent_name: '',
                                                                     agent_phone: ''
                                                                 } as any);
-                                                                alert('Tugas berhasil ditolak. Pesanan dikembalikan ke Admin.');
+                                                                showToast.info('Tugas berhasil ditolak. Pesanan dikembalikan ke Admin.');
                                                                 await loadSurveyRequests(true);
                                                             } catch (error) {
                                                                 console.error('[AgentDashboard] Error rejecting task:', error);
-                                                                alert('Gagal menolak tugas: ' + ((error as Error)?.message || 'Terjadi kesalahan sistem.'));
+                                                                showToast.error('Gagal menolak tugas: ' + ((error as Error)?.message || 'Terjadi kesalahan sistem.'));
                                                             } finally {
                                                                 setIsSubmitting(false);
                                                             }
@@ -6808,35 +6840,45 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                         {req.status === 'AGENT_ASSIGNED' && (
                                                             <button 
                                                                 onClick={async () => {
-                                                                    if (window.confirm('Mulai perjalanan menuju lokasi kost?')) {
+                                                                    const ok = await showConfirm({
+                                                                        title: 'Berangkat ke Lokasi',
+                                                                        message: 'Mulai perjalanan menuju lokasi kost?',
+                                                                        confirmText: 'Ya, OTW Sekarang'
+                                                                    });
+                                                                    if (ok) {
                                                                         await updateSurveyRequest(req.id, { status: 'HEADING_TO_LOCATION' });
                                                                         await loadSurveyRequests(true);
                                                                     }
                                                                 }}
-                                                                className="w-full py-3.5 px-4 bg-secondary text-on-secondary rounded-xl flex items-center justify-center gap-2 hover:bg-opacity-90 transition-opacity font-bold text-label-lg shadow-sm"
+                                                                className="w-full py-3.5 px-4 bg-secondary text-on-secondary rounded-xl flex items-center justify-center gap-2 hover:bg-opacity-90 transition-opacity font-bold text-label-lg shadow-sm cursor-pointer"
                                                             >
-                                                                🚗 OTW Ke Lokasi
+                                                                <Navigation size={15} /> OTW Ke Lokasi
                                                             </button>
                                                         )}
                                                         {req.status === 'HEADING_TO_LOCATION' && (
                                                             <button 
                                                                 onClick={async () => {
-                                                                    if (window.confirm('Mulai pendataan / survey lapangan?')) {
+                                                                    const ok = await showConfirm({
+                                                                        title: 'Mulai Pendataan Lapangan',
+                                                                        message: 'Mulai pendataan / survey lapangan sekarang?',
+                                                                        confirmText: 'Ya, Mulai Survei'
+                                                                    });
+                                                                    if (ok) {
                                                                         await updateSurveyRequest(req.id, { status: 'SURVEYING' });
                                                                         await loadSurveyRequests(true);
                                                                     }
                                                                 }}
-                                                                className="w-full py-3.5 px-4 bg-primary text-white rounded-xl flex items-center justify-center gap-2 hover:bg-opacity-90 transition-opacity font-bold text-label-lg shadow-sm animate-pulse"
+                                                                className="w-full py-3.5 px-4 bg-primary text-white rounded-xl flex items-center justify-center gap-2 hover:bg-opacity-90 transition-opacity font-bold text-label-lg shadow-sm animate-pulse cursor-pointer"
                                                             >
-                                                                📷 Mulai Pendataan
+                                                                <Camera size={15} /> Mulai Pendataan
                                                             </button>
                                                         )}
                                                         {(req.status === 'SURVEYING' || req.status === 'RESCHEDULED') && (
                                                             <button 
                                                                 onClick={() => openKostManagerListing(req)} 
-                                                                className="w-full py-3.5 px-4 bg-primary text-white rounded-xl flex items-center justify-center gap-2 hover:bg-opacity-90 transition-opacity font-bold text-label-lg shadow-sm"
+                                                                className="w-full py-3.5 px-4 bg-primary text-white rounded-xl flex items-center justify-center gap-2 hover:bg-opacity-90 transition-opacity font-bold text-label-lg shadow-sm cursor-pointer"
                                                             >
-                                                                ⚡ Isi Listing & Kamar
+                                                                <Zap size={15} /> Isi Listing &amp; Kamar
                                                             </button>
                                                         )}
                                                     </div>
@@ -6988,11 +7030,16 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                             <button 
                                                 onClick={async () => {
                                                     if (verificationStatus !== 'verified') {
-                                                        alert('Akun Anda belum terverifikasi. Silahkan lengkapi identitas di menu Profil.');
+                                                        showToast.warning('Akun Anda belum terverifikasi. Silahkan lengkapi identitas di menu Profil.');
                                                         onMenuChange('profile');
                                                         return;
                                                     }
-                                                    if (window.confirm('Terima dan konfirmasi tugas survey ini?')) {
+                                                    const ok = await showConfirm({
+                                                        title: 'Konfirmasi Tugas Survey',
+                                                        message: 'Terima dan konfirmasi tugas survey ini?',
+                                                        confirmText: 'Ya, Terima Tugas'
+                                                    });
+                                                    if (ok) {
                                                         try {
                                                             setIsSubmitting(true);
                                                             await updateSurveyRequest(req.id, { 
@@ -7006,12 +7053,12 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                             notifySurveyStatusUpdate(req.id, 'SURVEYING').catch(e => {
                                                                 console.warn('[AgentDashboard] Notification notice:', e);
                                                             });
-                                                            alert('Pesanan Dikonfirmasi & Diterima! Tugas kini ada di tab Aktif.');
+                                                            showToast.success('Pesanan dikonfirmasi & diterima! Tugas kini ada di tab Aktif.');
                                                             await loadSurveyRequests(true);
                                                             setAgentTab('active');
                                                         } catch (error) {
                                                             console.error('[AgentDashboard] Error accepting task:', error);
-                                                            alert('Gagal menerima tugas: ' + ((error as Error)?.message || 'Terjadi kesalahan sistem.'));
+                                                            showToast.error('Gagal menerima tugas: ' + ((error as Error)?.message || 'Terjadi kesalahan sistem.'));
                                                         } finally {
                                                             setIsSubmitting(false);
                                                         }
@@ -7028,7 +7075,13 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                             </button>
                                             <button 
                                                 onClick={async () => {
-                                                    if (window.confirm('Yakin ingin menolak tugas ini? Tugas akan dikembalikan ke Admin untuk ditugaskan ulang ke agen lain.')) {
+                                                    const ok = await showConfirm({
+                                                        title: 'Tolak Tugas Survey?',
+                                                        message: 'Yakin ingin menolak tugas ini? Tugas akan dikembalikan ke Admin untuk ditugaskan ulang ke agen lain.',
+                                                        variant: 'danger',
+                                                        confirmText: 'Ya, Tolak Tugas'
+                                                    });
+                                                    if (ok) {
                                                         try {
                                                             setIsSubmitting(true);
                                                             await updateSurveyRequest(req.id, { 
@@ -7037,11 +7090,11 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                 agent_name: '',
                                                                 agent_phone: ''
                                                             } as any);
-                                                            alert('Tugas berhasil ditolak. Pesanan dikembalikan ke Admin.');
+                                                            showToast.info('Tugas berhasil ditolak. Pesanan dikembalikan ke Admin.');
                                                             await loadSurveyRequests(true);
                                                         } catch (error) {
                                                             console.error('[AgentDashboard] Error rejecting task:', error);
-                                                            alert('Gagal menolak tugas: ' + ((error as Error)?.message || 'Terjadi kesalahan sistem.'));
+                                                            showToast.error('Gagal menolak tugas: ' + ((error as Error)?.message || 'Terjadi kesalahan sistem.'));
                                                         } finally {
                                                             setIsSubmitting(false);
                                                         }
@@ -7066,19 +7119,19 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                             await notifySurveyStatusUpdate(req.id, 'HEADING_TO_LOCATION');
                                                             await loadSurveyRequests(true);
                                                         } catch (e) {
-                                                            alert('Gagal update status');
+                                                            showToast.error('Gagal memperbarui status perjalanan');
                                                         } finally {
                                                             setIsSubmitting(false);
                                                         }
                                                     }}
                                                     disabled={isSubmitting || req.status === 'HEADING_TO_LOCATION' || req.status === 'SURVEYING' || req.status === 'COMPLETED'}
-                                                    className={`py-3 rounded-xl text-[10px] font-black uppercase tracking-tight shadow-sm transition-all border-b-4 active:border-b-0 active:translate-y-1 ${
+                                                    className={`py-3 rounded-xl text-[10px] font-black uppercase tracking-tight shadow-sm transition-all border-b-4 active:border-b-0 active:translate-y-1 flex items-center justify-center gap-1 ${
                                                         req.status === 'HEADING_TO_LOCATION' || req.status === 'SURVEYING' || req.status === 'COMPLETED'
                                                         ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
                                                         : 'bg-orange-600 hover:bg-orange-700 text-white border-orange-800'
                                                     }`}
                                                 >
-                                                    🚗 {req.status === 'HEADING_TO_LOCATION' || req.status === 'SURVEYING' || req.status === 'COMPLETED' ? 'Sudah OTW' : 'Menuju Lokasi'}
+                                                    <Navigation size={12} /> {req.status === 'HEADING_TO_LOCATION' || req.status === 'SURVEYING' || req.status === 'COMPLETED' ? 'Sudah OTW' : 'Menuju Lokasi'}
                                                 </button>
                                                 <button 
                                                     onClick={async () => {
@@ -7088,7 +7141,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                             await notifySurveyStatusUpdate(req.id, 'SURVEYING');
                                                             await loadSurveyRequests(true);
                                                         } catch (e) {
-                                                            alert('Gagal update status');
+                                                            showToast.error('Gagal memperbarui status survei');
                                                         } finally {
                                                             setIsSubmitting(false);
                                                         }
@@ -7532,7 +7585,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                 <header className="hidden lg:flex sticky top-0 z-20 bg-white border-b border-gray-100 px-8 py-4 items-center justify-between">
                     <div>
                         <h2 className="text-xl font-black text-gray-900">
-                            { activeMenu === 'overview' ? 'Selamat Datang, Agen 👋' :
+                            { activeMenu === 'overview' ? 'Selamat Datang, Agen' :
                               activeMenu === 'tasks' ? 'Daftar Tugas Survey' :
                               activeMenu === 'wallet' ? 'Dompet & Pendapatan' : 'Profil Surveyor' }
                         </h2>
@@ -7609,11 +7662,17 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                 <div className="p-6 space-y-5">
                                     {localStorage.getItem(`survey_draft_${isEditingSurvey.id}`) && (
                                         <div className="bg-orange-50 text-orange-800 text-[11px] font-bold px-4 py-3 rounded-2xl border border-orange-100 flex items-center justify-between gap-2 mb-4 animate-in slide-in-from-top duration-200">
-                                            <span>🔄 Memulihkan draf laporan otomatis.</span>
+                                            <span className="inline-flex items-center gap-1.5"><RefreshCw size={13} className="text-orange-600" /> Memulihkan draf laporan otomatis.</span>
                                             <button
                                                 type="button"
-                                                onClick={() => {
-                                                    if (window.confirm("Hapus draf laporan ini dan mulai ulang dari awal?")) {
+                                                onClick={async () => {
+                                                    const ok = await showConfirm({
+                                                        title: 'Mulai Ulang Draf?',
+                                                        message: 'Hapus draf laporan ini dan mulai ulang dari awal?',
+                                                        variant: 'warning',
+                                                        confirmText: 'Ya, Mulai Ulang'
+                                                    });
+                                                    if (ok) {
                                                         localStorage.removeItem(`survey_draft_${isEditingSurvey.id}`);
                                                         setSurveyForm({
                                                             status: isEditingSurvey.status === 'COMPLETED' ? 'COMPLETED' : isEditingSurvey.status,
@@ -7672,22 +7731,22 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                             </div>
 
                                             {[
-                                                { id: 'kost_type', label: 'Jenis Kost', icon: '👤' },
-                                                { id: 'room_facilities', label: 'Fasilitas Kamar', icon: '🛏️' },
-                                                { id: 'bathroom_facilities', label: 'Fasilitas WC', icon: '🚿' },
-                                                { id: 'kitchen_facilities', label: 'Fasilitas Dapur', icon: '🍳' },
-                                                { id: 'public_facilities', label: 'Fasilitas Umum', icon: '🛋️' },
-                                                { id: 'water_check', label: 'Pengecekan Air', icon: '💧' },
-                                                { id: 'wifi_check', label: 'Pengecekan WiFi', icon: '📶' },
-                                                { id: 'security_check', label: 'Pengecekan Keamanan', icon: '🛡️' },
-                                                { id: 'access_check', label: 'Akses Umum/Kampus/Kantor', icon: '📍' },
-                                                { id: 'building_conditions', label: 'Kondisi Bangunan/Kamar', icon: '🏠' },
-                                                { id: 'environmental_conditions', label: 'Lingkungan Sekitar', icon: '🌳' },
+                                                { id: 'kost_type', label: 'Jenis Kost', IconComp: User },
+                                                { id: 'room_facilities', label: 'Fasilitas Kamar', IconComp: Bed },
+                                                { id: 'bathroom_facilities', label: 'Fasilitas WC', IconComp: Bath },
+                                                { id: 'kitchen_facilities', label: 'Fasilitas Dapur', IconComp: CookingPot },
+                                                { id: 'public_facilities', label: 'Fasilitas Umum', IconComp: Armchair },
+                                                { id: 'water_check', label: 'Pengecekan Air', IconComp: Droplets },
+                                                { id: 'wifi_check', label: 'Pengecekan WiFi', IconComp: Wifi },
+                                                { id: 'security_check', label: 'Pengecekan Keamanan', IconComp: ShieldCheck },
+                                                { id: 'access_check', label: 'Akses Umum/Kampus/Kantor', IconComp: MapPin },
+                                                { id: 'building_conditions', label: 'Kondisi Bangunan/Kamar', IconComp: Building2 },
+                                                { id: 'environmental_conditions', label: 'Lingkungan Sekitar', IconComp: CheckCircle2 },
                                             ].map((field) => (
                                                 <div key={field.id} className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm transition-all hover:border-orange-200">
                                                     <div className="mb-3">
                                                         <label className="text-[10px] font-black text-gray-800 uppercase tracking-widest flex items-center gap-1.5">
-                                                            <span>{field.icon}</span> {field.label}
+                                                            <field.IconComp size={14} className="text-orange-500 shrink-0" /> {field.label}
                                                         </label>
                                                     </div>
                                                     
@@ -8086,6 +8145,29 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                 );
                             })()}
 
+                            {/* Sticky Quick-Jump Section Nav Bar for Step 1 */}
+                            {kmStep === 1 && (
+                                <div className="bg-white/95 backdrop-blur-md border-b border-orange-100 px-4 py-2 shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar shadow-2xs">
+                                    {[
+                                        { id: 'km-sec-profil', label: 'Profil' },
+                                        { id: 'km-sec-gps', label: 'GPS & Peta' },
+                                        { id: 'km-sec-landmark', label: 'Landmark' },
+                                        { id: 'km-sec-fasilitas', label: 'Fasilitas' },
+                                        { id: 'km-sec-foto', label: 'Foto Properti' },
+                                        { id: 'km-sec-aturan', label: 'Peraturan' },
+                                    ].map((sec) => (
+                                        <button
+                                            key={sec.id}
+                                            type="button"
+                                            onClick={() => document.getElementById(sec.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                            className="px-2.5 py-1 rounded-full bg-orange-50/80 hover:bg-orange-100 text-orange-800 border border-orange-200/70 text-[10px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                                        >
+                                            {sec.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+
                             {/* Main Scrollable Form Container */}
                             <div className="flex-grow overflow-y-auto p-6 space-y-6 hide-scrollbar">
                                 
@@ -8156,17 +8238,43 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                             {currentEvalData.items.length > 0 && (
                                                 <div className="flex flex-col gap-1.5 pt-1 border-t border-amber-200/50">
                                                     <span className="text-[10px] font-black text-amber-900 uppercase tracking-wider flex items-center gap-1">
-                                                        <span>📌</span> Bagian yang Perlu Diperbaiki:
+                                                        <Pin size={12} className="text-amber-700" /> Bagian yang Perlu Diperbaiki (Klik untuk Loncat):
                                                     </span>
                                                     <div className="flex flex-wrap gap-1.5">
                                                         {currentEvalData.items.map((item, idx) => (
-                                                            <span 
-                                                                key={idx} 
-                                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white text-amber-950 font-extrabold text-[10px] border border-amber-200 shadow-xs"
+                                                            <button
+                                                                key={idx}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    const low = item.toLowerCase();
+                                                                    if (low.includes('kamar') || low.includes('harga') || low.includes('tarif') || low.includes('kapasitas')) {
+                                                                        setKmStep(2);
+                                                                        return;
+                                                                    }
+                                                                    if (low.includes('mitra') || low.includes('rekening') || low.includes('bank') || low.includes('mou') || low.includes('tanda tangan')) {
+                                                                        setKmStep(3);
+                                                                        return;
+                                                                    }
+                                                                    setKmStep(1);
+                                                                    const secId = (low.includes('gps') || low.includes('koordinat') || low.includes('peta'))
+                                                                        ? 'km-sec-gps'
+                                                                        : (low.includes('landmark') || low.includes('kampus') || low.includes('akses'))
+                                                                        ? 'km-sec-landmark'
+                                                                        : low.includes('fasilitas umum')
+                                                                        ? 'km-sec-fasilitas'
+                                                                        : low.includes('foto')
+                                                                        ? 'km-sec-foto'
+                                                                        : (low.includes('aturan') || low.includes('peraturan'))
+                                                                        ? 'km-sec-aturan'
+                                                                        : 'km-sec-profil';
+                                                                    setTimeout(() => document.getElementById(secId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 90);
+                                                                }}
+                                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white hover:bg-amber-50 text-amber-950 font-extrabold text-[10px] border border-amber-200 hover:border-amber-400 shadow-xs cursor-pointer transition-colors"
                                                             >
                                                                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping inline-block shrink-0" />
-                                                                {item}
-                                                            </span>
+                                                                <span>{item}</span>
+                                                                <ChevronRight size={11} className="text-amber-600" />
+                                                            </button>
                                                         ))}
                                                     </div>
                                                 </div>
@@ -8175,8 +8283,8 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                             {/* Admin Note Quote */}
                                             {currentEvalData.adminNote && (
                                                 <div className="bg-white/95 rounded-xl p-3 border border-amber-200 shadow-xs flex flex-col gap-1">
-                                                    <span className="text-[9px] font-black text-amber-800 uppercase tracking-wider">
-                                                        📝 Pesan Catatan Admin:
+                                                    <span className="text-[9px] font-black text-amber-800 uppercase tracking-wider flex items-center gap-1">
+                                                        <FileText size={11} className="text-amber-700" /> Pesan Catatan Admin:
                                                     </span>
                                                     <p className="text-xs text-gray-800 font-semibold leading-relaxed whitespace-pre-wrap italic">
                                                         "{currentEvalData.adminNote}"
@@ -8204,7 +8312,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                             kmStep === 1 ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md' : 'bg-white text-amber-900 border border-amber-300 hover:bg-amber-100'
                                                         }`}
                                                     >
-                                                        🏢 Step 1 (Properti) {kmStep === 1 && '✓'}
+                                                        <Building2 size={13} /> Step 1 (Properti) {kmStep === 1 && <Check size={12} />}
                                                     </button>
                                                 )}
                                                 {currentEvalData.hasRoom && (
@@ -8215,7 +8323,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                             kmStep === 2 ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md' : 'bg-white text-amber-900 border border-amber-300 hover:bg-amber-100'
                                                         }`}
                                                     >
-                                                        🛏️ Step 2 (Data Kamar) {kmStep === 2 && '✓'}
+                                                        <Bed size={13} /> Step 2 (Data Kamar) {kmStep === 2 && <Check size={12} />}
                                                     </button>
                                                 )}
                                                 {currentEvalData.hasPartner && (
@@ -8226,7 +8334,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                             kmStep === 3 ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md' : 'bg-white text-amber-900 border border-amber-300 hover:bg-amber-100'
                                                         }`}
                                                     >
-                                                        📋 Step 3 (Mitra &amp; Rekening) {kmStep === 3 && '✓'}
+                                                        <ClipboardList size={13} /> Step 3 (Mitra &amp; Rekening) {kmStep === 3 && <Check size={12} />}
                                                     </button>
                                                 )}
                                             </div>
@@ -8264,7 +8372,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
 
                                     return (
                                         <div className="space-y-6">
-                                            <section className={`bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${
+                                            <section id="km-sec-profil" className={`scroll-mt-14 bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${
                                                 currentEvalData.hasRevision && currentEvalData.facade
                                                     ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
                                                     : ''
@@ -8272,7 +8380,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                 {currentEvalData.hasRevision && currentEvalData.facade && (
                                                     <div className="absolute -top-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
                                                         <Sparkles size={12} />
-                                                        <span>⚠️ Perlu Revisi: Profil / Info Kost</span>
+                                                        <span>Perlu Revisi: Profil / Info Kost</span>
                                                     </div>
                                                 )}
                                                 <h3 className="font-bold text-sm text-[#0b1c30] border-b border-gray-100 pb-2">Profil & Kontak Properti</h3>
@@ -8353,7 +8461,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                     </div>
                                                     <div className="flex flex-col gap-1">
                                                         <label className="text-[10px] font-bold text-[#584235] uppercase tracking-wider flex items-center gap-1">
-                                                            📍 Kecamatan / Area
+                                                            <MapPin size={12} className="text-orange-500 shrink-0" /> Kecamatan / Area
                                                         </label>
                                                         <input
                                                             type="text"
@@ -8365,7 +8473,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                     </div>
                                                 </div>
 
-                                                <div className="flex flex-col gap-1.5">
+                                                <div id="km-sec-gps" className="scroll-mt-14 flex flex-col gap-1.5">
                                                     <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Lokasi GPS</label>
 
                                                     <div className={`rounded-xl overflow-hidden flex flex-col relative transition-all ${
@@ -8376,7 +8484,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                         {currentEvalData.hasRevision && currentEvalData.gps && (
                                                             <div className="absolute top-2 left-2 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[9px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
                                                                 <Sparkles size={11} />
-                                                                <span>⚠️ Perlu Revisi: Titik Koordinat GPS</span>
+                                                                <span>Perlu Revisi: Titik Koordinat GPS</span>
                                                             </div>
                                                         )}
                                                         <div ref={kmMapRef} className="w-full h-40 z-0 relative" style={{ minHeight: '160px', touchAction: 'none' }} />
@@ -8406,15 +8514,15 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
 
                                                         <button
                                                             type="button"
-                                                            onClick={() => {
-                                                                if (confirmLocationChange()) {
+                                                            onClick={async () => {
+                                                                if (await confirmLocationChange()) {
                                                                     if (navigator.geolocation) {
                                                                         navigator.geolocation.getCurrentPosition((pos) => {
                                                                             const plat = pos.coords.latitude;
                                                                             const plng = pos.coords.longitude;
                                                                             reverseGeocodeAndApply(plat, plng);
-                                                                            alert('Koordinat properti presisi berhasil dikunci & wilayah terdeteksi!');
-                                                                        }, err => alert('Gagal membaca GPS: ' + err.message));
+                                                                            showToast.success('Koordinat properti presisi berhasil dikunci & wilayah terdeteksi!');
+                                                                        }, err => showToast.error('Gagal membaca GPS: ' + err.message));
                                                                     }
                                                                 }
                                                             }}
@@ -8499,7 +8607,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                                 modalMapInstance.current.setCenter({ lat, lng });
                                                                                 modalMapInstance.current.setZoom(17);
                                                                             }
-                                                                        }, err => alert('Gagal mendapatkan GPS: ' + err.message));
+                                                                        }, err => showToast.error('Gagal mendapatkan GPS: ' + err.message));
                                                                     }
                                                                 }}
                                                                 className="h-10 px-3.5 bg-orange-50 hover:bg-orange-100 text-orange-600 border border-orange-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
@@ -8550,7 +8658,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                             )}
                                             </section>
 
-                                            <section className={`bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${
+                                            <section id="km-sec-landmark" className={`scroll-mt-14 bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${
                                                 currentEvalData.hasRevision && currentEvalData.landmark
                                                     ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
                                                     : ''
@@ -8558,7 +8666,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                 {currentEvalData.hasRevision && currentEvalData.landmark && (
                                                     <div className="absolute -top-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
                                                         <Sparkles size={12} />
-                                                        <span>⚠️ Perlu Revisi: Landmark / Kampus</span>
+                                                        <span>Perlu Revisi: Landmark / Kampus</span>
                                                     </div>
                                                 )}
                                                 <div className="flex items-center justify-between">
@@ -8774,12 +8882,12 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                             type="button"
                                                                             onClick={() => {
                                                                                 if (!newLandmarkName.trim()) {
-                                                                                    alert('Ketik nama landmark / bangunan yang dicari terlebih dahulu');
+                                                                                    showToast.warning('Ketik nama landmark / bangunan yang dicari terlebih dahulu');
                                                                                     return;
                                                                                 }
                                                                                 const gw = (window as any).google;
                                                                                 if (!gw?.maps?.Geocoder) {
-                                                                                    alert('Google Maps belum siap. Coba beberapa saat lagi.');
+                                                                                    showToast.warning('Google Maps belum siap. Coba beberapa saat lagi.');
                                                                                     return;
                                                                                 }
                                                                                 const geocoder = new gw.maps.Geocoder();
@@ -8790,9 +8898,9 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                                             const loc = results[0].geometry.location;
                                                                                             setLandmarkLocation({ lat: loc.lat(), lng: loc.lng() });
                                                                                             setLandmarkSuggestions([]);
-                                                                                            alert(`Lokasi ditemukan: ${results[0].formatted_address}`);
+                                                                                            showToast.success(`Lokasi ditemukan: ${results[0].formatted_address}`);
                                                                                         } else {
-                                                                                            alert('Lokasi tidak ditemukan. Coba nama yang lebih spesifik atau gunakan tab "Konversi Link GMaps".');
+                                                                                            showToast.warning('Lokasi tidak ditemukan. Coba nama yang lebih spesifik atau gunakan tab "Konversi Link GMaps".');
                                                                                         }
                                                                                     }
                                                                                 );
@@ -8826,10 +8934,11 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                                         setNewLandmarkName(shortName);
                                                                                         setLandmarkSuggestions([]);
                                                                                     }}
-                                                                                    className="p-2.5 text-[11px] text-gray-700 font-medium hover:bg-orange-50 cursor-pointer transition-colors text-left truncate"
+                                                                                    className="p-2.5 text-[11px] text-gray-700 font-medium hover:bg-orange-50 cursor-pointer transition-colors text-left truncate flex items-center gap-1.5"
                                                                                     title={suggestion.description}
                                                                                 >
-                                                                                    📍 {suggestion.description || suggestion.structured_formatting?.main_text}
+                                                                                    <MapPin size={12} className="text-orange-500 shrink-0" />
+                                                                                    <span className="truncate">{suggestion.description || suggestion.structured_formatting?.main_text}</span>
                                                                                 </div>
                                                                             ))}
                                                                         </div>
@@ -8866,21 +8975,21 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                                         if (parsed.name) {
                                                                                             setNewLandmarkName(parsed.name);
                                                                                         }
-                                                                                        alert('Berhasil mengonversi koordinat dari input!');
+                                                                                        showToast.success('Berhasil mengonversi koordinat dari input!');
                                                                                     } else if (googleMapsUrlInput.includes('maps.app.goo.gl') || googleMapsUrlInput.includes('goo.gl')) {
-                                                                                        alert('Mengonversi short link Google Maps... Silakan tunggu sebentar.');
+                                                                                        showToast.info('Mengonversi short link Google Maps... Silakan tunggu sebentar.');
                                                                                         const shortParsed = await parseShortLinkCoordinates(googleMapsUrlInput);
                                                                                         if (shortParsed) {
                                                                                             setLandmarkLocation(shortParsed);
                                                                                             if (shortParsed.name) {
                                                                                                 setNewLandmarkName(shortParsed.name);
                                                                                             }
-                                                                                            alert('Berhasil mengonversi koordinat dari short link maps!');
+                                                                                            showToast.success('Berhasil mengonversi koordinat dari short link maps!');
                                                                                         } else {
-                                                                                            alert('Gagal mengonversi short link. Pastikan link maps valid dan aktif.');
+                                                                                            showToast.error('Gagal mengonversi short link. Pastikan link maps valid dan aktif.');
                                                                                         }
                                                                                     } else {
-                                                                                        alert('Format tidak dikenali atau koordinat tidak ditemukan.');
+                                                                                        showToast.warning('Format tidak dikenali atau koordinat tidak ditemukan.');
                                                                                     }
                                                                                 }}
                                                                                 className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs uppercase px-4 rounded-xl border border-blue-200 transition-colors"
@@ -8917,7 +9026,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                     type="button"
                                                                     onClick={() => {
                                                                         if (!newLandmarkName.trim()) {
-                                                                            alert('Silakan isi nama landmark terlebih dahulu.');
+                                                                            showToast.warning('Silakan isi nama landmark terlebih dahulu.');
                                                                             return;
                                                                         }
                                                                         const newLm = { name: newLandmarkName.trim(), lat: landmarkLocation.lat, lng: landmarkLocation.lng };
@@ -8934,7 +9043,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                         setNewLandmarkName('');
                                                                         setGoogleMapsUrlInput('');
                                                                         setShowAddLandmarkForm(false);
-                                                                        alert('Landmark berhasil ditambahkan!');
+                                                                        showToast.success('Landmark berhasil ditambahkan!');
                                                                     }}
                                                                     className="flex-1 h-[40px] bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-1 transition-colors"
                                                                 >
@@ -8957,7 +9066,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                 </div>
                                             </section>
 
-                                            <section className={`bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${
+                                            <section id="km-sec-fasilitas" className={`scroll-mt-14 bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${
                                                 currentEvalData.hasRevision && currentEvalData.publicFacilities
                                                     ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
                                                     : ''
@@ -8965,7 +9074,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                 {currentEvalData.hasRevision && currentEvalData.publicFacilities && (
                                                     <div className="absolute -top-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
                                                         <Sparkles size={12} />
-                                                        <span>⚠️ Perlu Revisi: Fasilitas Umum</span>
+                                                        <span>Perlu Revisi: Fasilitas Umum</span>
                                                     </div>
                                                 )}
                                                 <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Fasilitas Umum</label>
@@ -9356,7 +9465,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                 </div>
                                             </section>
 
-                                            <section className={`bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${
+                                            <section id="km-sec-foto" className={`scroll-mt-14 bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${
                                                 currentEvalData.hasRevision && (currentEvalData.facade || currentEvalData.publicFacilities)
                                                     ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
                                                     : ''
@@ -9364,7 +9473,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                 {currentEvalData.hasRevision && (currentEvalData.facade || currentEvalData.publicFacilities) && (
                                                     <div className="absolute -top-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
                                                         <Sparkles size={12} />
-                                                        <span>⚠️ Perlu Revisi: Foto Area Properti</span>
+                                                        <span>Perlu Revisi: Foto Area Properti</span>
                                                     </div>
                                                 )}
                                                 <div className="flex items-center justify-between">
@@ -9553,7 +9662,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                                                 setKmListingForm(updatedForm);
                                                                                                 await saveKostManagerDraftToDatabase(updatedForm, kmStep, photoCategories);
                                                                                             } catch (err) {
-                                                                                                alert('Gagal unggah foto: ' + (err as Error).message);
+                                                                                                showToast.error('Gagal unggah foto: ' + (err as Error).message);
                                                                                             } finally {
                                                                                                 setUploadingPublicAreas(prev => ({ ...prev, [uploadKey]: false }));
                                                                                             }
@@ -9605,7 +9714,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                 </div>
                                             </section>
 
-                                            <section className={`bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${
+                                            <section id="km-sec-aturan" className={`scroll-mt-14 bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${
                                                 currentEvalData.hasRevision && currentEvalData.rules
                                                     ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
                                                     : ''
@@ -9613,7 +9722,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                 {currentEvalData.hasRevision && currentEvalData.rules && (
                                                     <div className="absolute -top-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
                                                         <Sparkles size={12} />
-                                                        <span>⚠️ Perlu Revisi: Peraturan Kost</span>
+                                                        <span>Perlu Revisi: Peraturan Kost</span>
                                                     </div>
                                                 )}
                                                 <div className="flex items-center justify-between">
@@ -10133,7 +10242,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                               photoCategories: dynamicCats,
                                                                               images: dynamicCats.map(() => '')
                                                                           });
-                                                                          alert(`Tarif & Fasilitas berhasil disalin dari Kamar ${sourceRoom.name}!`);
+                                                                          showToast.success(`Tarif & Fasilitas berhasil disalin dari Kamar ${sourceRoom.name}!`);
                                                                       }
                                                                   }}
                                                                   className="w-full h-[40px] px-3 border border-[#b4cdfe] rounded-lg text-xs bg-white font-bold outline-none text-[#264191]"
@@ -10691,7 +10800,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                                                                         photoCategories
                                                                                                                     });
                                                                                                                 } catch (err) {
-                                                                                                                    alert('Gagal unggah foto: ' + (err as Error).message);
+                                                                                                                    showToast.error('Gagal unggah foto: ' + (err as Error).message);
                                                                                                                 } finally {
                                                                                                                     setUploadingRooms(prev => ({ ...prev, [uploadKey]: false }));
                                                                                                                 }
@@ -10900,7 +11009,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                   type="button"
                                                                   onClick={async () => {
                                                                       if (!temporaryRoom.name.trim()) {
-                                                                          alert('Silakan isi nomor kamar terlebih dahulu.');
+                                                                          showToast.warning('Silakan isi nomor kamar terlebih dahulu.');
                                                                           return;
                                                                       }
                                                                       const updatedForm = {
@@ -10909,7 +11018,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                       };
                                                                       setKmListingForm(updatedForm);
                                                                       setTemporaryRoom(null);
-                                                                      alert('Kamar baru berhasil disimpan ke daftar!');
+                                                                      showToast.success('Kamar baru berhasil disimpan ke daftar!');
                                                                       await handleSaveDraftDirectly(updatedForm, true);
                                                                   }}
                                                                   className="w-full h-[40px] bg-[#ff7a00] hover:bg-orange-600 text-white font-bold text-xs uppercase tracking-wider rounded-lg flex items-center justify-center transition-colors shadow-sm"
@@ -11578,7 +11687,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                             type="button"
                                              onClick={async () => {
                                                  if (!kmListingForm.totalRooms || kmListingForm.totalRooms < 1) {
-                                                     alert('Silakan masukkan total jumlah kamar terlebih dahulu.');
+                                                     showToast.warning('Silakan masukkan total jumlah kamar terlebih dahulu.');
                                                      return;
                                                  }
                                                  setKmStep(2);
@@ -11633,7 +11742,7 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                             className={`flex-[2] h-[48px] rounded-full font-bold text-xs uppercase tracking-wider shadow-md active:scale-95 transition-all flex items-center justify-center gap-1.5 ${(agreedToTerms && signatureData) ? (isEditingKostManager?.status === 'SUBMITTED' ? 'bg-emerald-600 hover:bg-emerald-700 text-white hover:shadow-lg' : 'bg-[#ff7a00] hover:bg-orange-600 text-white hover:shadow-lg') : 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none'}`}
                                         >
                                             <UploadCloud className="w-4 h-4 shrink-0" />
-                                            {isSubmitting ? 'Mengirim...' : ((isEditingKostManager?.status === 'REVISION_REQUIRED' || isEditingKostManager?.notes?.includes('[REVISI')) ? '🔄 Kirim Ulang Hasil Revisi ke Admin' : isEditingKostManager?.status === 'SUBMITTED' ? '🔄 Perbarui & Kirim Ulang ke Admin' : 'Selesaikan & Submit')}
+                                            <span>{isSubmitting ? 'Mengirim...' : ((isEditingKostManager?.status === 'REVISION_REQUIRED' || isEditingKostManager?.notes?.includes('[REVISI')) ? 'Kirim Ulang Hasil Revisi ke Admin' : isEditingKostManager?.status === 'SUBMITTED' ? 'Perbarui & Kirim Ulang ke Admin' : 'Selesaikan & Submit')}</span>
                                         </button>
                                     </>
                                 )}

@@ -27,6 +27,7 @@ import {
   isPropertyFavoritedLocally, 
   FAVORITES_UPDATED_EVENT 
 } from '../favoriteService';
+import { showToast, showConfirm } from '../utils/uiFeedback';
 
 interface KostDetailProps {
   kost: Kost;
@@ -381,11 +382,11 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reportDescription.trim()) {
-      alert("Harap tuliskan penjelasan kendala atau rincian masalah yang ditemukan.");
+      showToast.warning("Harap tuliskan penjelasan kendala atau rincian masalah yang ditemukan.");
       return;
     }
     if (!reporterPhone.trim()) {
-      alert("Harap masukkan nomor WhatsApp aktif Anda untuk konfirmasi.");
+      showToast.warning("Harap masukkan nomor WhatsApp aktif Anda untuk konfirmasi.");
       return;
     }
 
@@ -425,7 +426,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
 
       setReportSuccess(true);
     } catch (err: any) {
-      alert("Gagal mengirim laporan: " + (err.message || err));
+      showToast.error("Gagal mengirim laporan: " + (err.message || err));
     } finally {
       setIsSubmittingReport(false);
     }
@@ -928,21 +929,26 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
   const nextPhoto = () => setCurrentPhoto((prev) => (prev + 1) % (displayedImages.length || 1));
   const prevPhoto = () => setCurrentPhoto((prev) => (prev - 1 + (displayedImages.length || 1)) % (displayedImages.length || 1));
 
-  const handleBookingClick = () => {
+  const handleBookingClick = async () => {
     if (kost.isManaged) {
       if (!selectedChildRoom || !selectedChildRoom.isAvailable) {
-        alert("Silakan pilih nomor kamar yang masih tersedia terlebih dahulu.");
+        showToast.warning("Silakan pilih nomor kamar yang masih tersedia terlebih dahulu.");
         return;
       }
     } else {
       if (!selectedRoom.isAvailable) {
-        alert("Mohon maaf, tipe kamar ini sedang penuh.");
+        showToast.warning("Mohon maaf, tipe kamar ini sedang penuh.");
         return;
       }
     }
 
     if (!user) {
-      if (confirm("Anda harus login untuk melakukan booking. Login sekarang?")) {
+      const ok = await showConfirm({
+        title: 'Login Diperlukan',
+        message: 'Anda harus masuk ke akun terlebih dahulu untuk mengajukan booking kamar ini. Lanjut ke halaman login?',
+        confirmText: 'Masuk / Daftar'
+      });
+      if (ok) {
         onLoginRedirect?.();
       }
       return;
@@ -970,7 +976,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
       setIsBookingModalOpen(false);
 
       if (!user) {
-        alert('Anda harus login untuk melakukan pengajuan sewa.');
+        showToast.warning('Anda harus login untuk melakukan pengajuan sewa.');
         return;
       }
 
@@ -1031,7 +1037,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
       setBookingSuccess(true);
     } catch (err) {
       console.error('Failed to submit booking request:', err);
-      alert('Gagal mengirim pengajuan sewa. Silakan coba lagi.');
+      showToast.error('Gagal mengirim pengajuan sewa. Silakan coba lagi.');
     }
   };
 
@@ -1050,7 +1056,12 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
 
   const handleOpenChat = async () => {
     if (!user) {
-      if (confirm("Anda harus login untuk memulai chat dengan pemilik. Login sekarang?")) {
+      const ok = await showConfirm({
+        title: 'Login Diperlukan',
+        message: 'Anda harus masuk ke akun terlebih dahulu untuk memulai chat dengan pengelola kost. Login sekarang?',
+        confirmText: 'Masuk / Daftar'
+      });
+      if (ok) {
         onLoginRedirect?.();
       }
       return;
@@ -1080,7 +1091,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
       setShowChatWindow(true);
     } catch (error) {
       console.error('Failed to open chat:', error);
-      alert('Gagal membuka chat. Silakan coba lagi nanti.');
+      showToast.error('Gagal membuka chat. Silakan coba lagi nanti.');
     } finally {
       setIsSubmittingChat(false);
     }
@@ -1644,7 +1655,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
 
       {/* Banner Mode Pratinjau Pemilik / Admin jika belum published */}
       {kost.status !== 'published' && (
-        <div className="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-white px-4 py-3 shadow-md border-b border-amber-600">
+        <div className="sticky top-0 z-50 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-white px-4 py-3 shadow-md border-b border-amber-600">
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2 font-bold">
               <Clock size={16} className="shrink-0 animate-pulse" />
@@ -1880,9 +1891,12 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                   </span>
 
                   {kost.isManaged && (
-                    <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider">
-                      <Check size={13} className="text-emerald-600 stroke-[3] shrink-0" />
-                      <span>Terverifikasi RuangSinggah</span>
+                    <span
+                      title="Properti telah disurvei fisik langsung oleh tim agen KostManager RuangSinggah. Foto, ukuran kamar, dan fasilitas sesuai kondisi di lapangan."
+                      className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider cursor-help"
+                    >
+                      <ShieldCheck size={13} className="text-emerald-600 shrink-0" />
+                      <span>Terverifikasi Survei</span>
                     </span>
                   )}
                 </div>
@@ -2953,7 +2967,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
 
                       const handleMainActionClick = () => {
                         if (isUnpublished) {
-                          alert('Ini adalah mode pratinjau pemilik. Calon penyewa belum dapat mengajukan sewa sampai listing disetujui dan berstatus tayang publik oleh admin.');
+                          showToast.info('Mode Pratinjau Pemilik: Calon penyewa belum dapat mengajukan sewa sampai listing disetujui dan berstatus tayang publik oleh admin.');
                           return;
                         }
 

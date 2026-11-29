@@ -806,16 +806,22 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
             {/* Icon + Header */}
             <div className="text-center mb-5">
-              <div className="w-16 h-16 rounded-2xl bg-orange-100 flex items-center justify-center mx-auto mb-4 text-3xl">
-                🏠
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center mx-auto mb-4 shadow-lg shadow-orange-500/20">
+                <Building2 size={30} />
               </div>
               <h3 className="text-xl font-black text-gray-900 mb-2">Upgrade Akun</h3>
               <p className="text-sm text-gray-500 leading-relaxed">
                 Email <strong className="text-gray-800">{formData.email}</strong> sudah terdaftar sebagai{' '}
                 <span className="text-blue-600 font-bold">Pencari Kost</span>.
               </p>
-              <p className="text-xs text-gray-400 mt-2 leading-relaxed">
-                Klik <span className="font-bold text-orange-500">Ya, Upgrade Sekarang</span> untuk mengkonfirmasi menggunakan kata sandi yang Anda masukkan dan mengubah akun menjadi <span className="text-orange-600 font-bold">Pemilik Kost</span>.
+              <div className="mt-3 p-3 rounded-2xl bg-orange-50/70 border border-orange-100 text-left space-y-1.5 text-[11px] text-gray-700 font-medium">
+                <p className="font-black text-orange-800 uppercase tracking-wider text-[10px]">Ringkasan Perubahan Akses</p>
+                <p className="flex items-center gap-1.5"><CheckCircle2 size={12} className="text-emerald-600 shrink-0" /> Riwayat akun pencari kost tetap tersimpan aman</p>
+                <p className="flex items-center gap-1.5"><CheckCircle2 size={12} className="text-emerald-600 shrink-0" /> Verifikasi WhatsApp &amp; KTP diperlukan (~2 menit) sebelum terbit</p>
+                <p className="flex items-center gap-1.5"><CheckCircle2 size={12} className="text-emerald-600 shrink-0" /> Bebas pilih Kelola Mandiri atau KostManager Auto-Pilot</p>
+              </div>
+              <p className="text-xs text-gray-400 mt-3 leading-relaxed">
+                Klik <span className="font-bold text-orange-500">Ya, Upgrade Sekarang</span> untuk mengkonfirmasi kata sandi dan mengubah akun menjadi <span className="text-orange-600 font-bold">Pemilik Kost</span>.
               </p>
             </div>
 

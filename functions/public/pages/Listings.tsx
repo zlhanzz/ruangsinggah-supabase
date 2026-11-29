@@ -13,6 +13,7 @@ const ITEMS_PER_PAGE = 9; // 3 Baris x 3 Kolom pada Desktop
 const defaultFilters: FilterState = {
   searchTerm: '',
   typeFilter: 'Semua',
+  verificationFilter: 'Semua',
   selectedProvince: 'Semua',
   selectedCity: 'Semua',
   selectedDistrict: 'Semua',
@@ -129,6 +130,8 @@ const Listings: React.FC<ListingsProps> = ({ onKostClick, listings: initialListi
     const qDistrict = queryParams.get('district');
     const qCampus = queryParams.get('campus');
     const qType = queryParams.get('type');
+    const qVerified = queryParams.get('verified') || queryParams.get('verification');
+    const qManaged = queryParams.get('managed');
     const qMaxPrice = queryParams.get('maxPrice');
 
     let finalCampus = qCampus || 'Semua';
@@ -151,9 +154,15 @@ const Listings: React.FC<ListingsProps> = ({ onKostClick, listings: initialListi
       finalSearch = areaSlug.replace(/-/g, ' ');
     }
 
+    const isSurveyVerifiedQuery =
+      qManaged === 'true' ||
+      qVerified === 'survey' ||
+      qVerified === 'Terverifikasi Survei';
+
     const newFilters: FilterState = {
       searchTerm: finalSearch || defaultFilters.searchTerm,
       typeFilter: qType || defaultFilters.typeFilter,
+      verificationFilter: isSurveyVerifiedQuery ? 'Terverifikasi Survei' : (defaultFilters.verificationFilter || 'Semua'),
       selectedProvince: qProvince || defaultFilters.selectedProvince,
       selectedCity: qCity || defaultFilters.selectedCity,
       selectedDistrict: qDistrict || defaultFilters.selectedDistrict,
@@ -176,6 +185,7 @@ const Listings: React.FC<ListingsProps> = ({ onKostClick, listings: initialListi
         const { kosts: fetchedKosts, totalCount: fetchedTotal } = await getFilteredProperties({
           searchTerm: appliedFilters.searchTerm,
           typeFilter: appliedFilters.typeFilter,
+          verificationFilter: appliedFilters.verificationFilter || 'Semua',
           selectedProvince: appliedFilters.selectedProvince,
           selectedCity: appliedFilters.selectedCity,
           selectedDistrict: appliedFilters.selectedDistrict,
@@ -272,6 +282,7 @@ const Listings: React.FC<ListingsProps> = ({ onKostClick, listings: initialListi
     let count = 0;
     if (appliedFilters.searchTerm) count++;
     if (appliedFilters.typeFilter !== 'Semua') count++;
+    if (appliedFilters.verificationFilter && appliedFilters.verificationFilter !== 'Semua') count++;
     if (appliedFilters.selectedProvince !== 'Semua') count++;
     if (appliedFilters.selectedCity !== 'Semua') count++;
     if (appliedFilters.selectedDistrict !== 'Semua') count++;

@@ -16,6 +16,7 @@ import {
     Crosshair, CheckCircle2, Sparkles, LocateFixed, FileText, RotateCcw, Save, Droplets, Bed, ShieldAlert,
     Pencil, Layers, Info, Zap, CookingPot, Clock
 } from 'lucide-react';
+import { showToast, showConfirm } from '../utils/uiFeedback';
 
 interface KostFormMitraProps {
     user?: any;
@@ -474,7 +475,7 @@ const MapPicker: React.FC<{
 
     const handleCurrentLocation = () => {
         if (!navigator.geolocation) {
-            alert('Browser Anda tidak mendukung deteksi lokasi otomatis.');
+            showToast.warning('Browser Anda tidak mendukung deteksi lokasi otomatis.');
             return;
         }
         setIsLocating(true);
@@ -496,7 +497,7 @@ const MapPicker: React.FC<{
                 if (err.code === 1) msg = 'Izin akses lokasi ditolak oleh browser. Silakan aktifkan izin lokasi di pengaturan browser Anda.';
                 else if (err.code === 2) msg = 'Sinyal GPS / posisi perangkat tidak dapat ditentukan.';
                 else if (err.code === 3) msg = 'Waktu permintaan lokasi GPS habis (timeout). Silakan coba kembali.';
-                alert(msg);
+                showToast.error(msg);
             },
             { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
         );
@@ -754,7 +755,7 @@ const MapPicker: React.FC<{
                                 type="button"
                                 onClick={() => {
                                     if (!navigator.geolocation) {
-                                        alert('Browser Anda tidak mendukung deteksi lokasi otomatis.');
+                                        showToast.warning('Browser Anda tidak mendukung deteksi lokasi otomatis.');
                                         return;
                                     }
                                     setIsLocatingModal(true);
@@ -775,7 +776,7 @@ const MapPicker: React.FC<{
                                             if (err.code === 1) msg = 'Izin akses lokasi ditolak oleh browser. Silakan aktifkan izin lokasi di pengaturan browser Anda.';
                                             else if (err.code === 2) msg = 'Sinyal GPS / posisi perangkat tidak dapat ditentukan.';
                                             else if (err.code === 3) msg = 'Waktu permintaan lokasi GPS habis (timeout).';
-                                            alert(msg);
+                                            showToast.error(msg);
                                         },
                                         { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
                                     );
@@ -2759,9 +2760,15 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
     };
     
     // Handle reset edit draft to database original values
-    const handleResetToOriginal = () => {
+    const handleResetToOriginal = async () => {
         if (!editingKost) return;
-        if (window.confirm('Batalkan perubahan draft lokal dan kembalikan form ke data asli properti?')) {
+        const confirmed = await showConfirm({
+            title: 'Reset ke Data Asli',
+            message: 'Batalkan perubahan draft lokal dan kembalikan formulir ke data asli properti dari database?',
+            confirmText: 'Ya, Reset Draft',
+            variant: 'warning',
+        });
+        if (confirmed) {
             try {
                 localStorage.removeItem(storageKey);
                 window.dispatchEvent(new Event('kost_draft_updated'));
@@ -2772,6 +2779,7 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
             setNewPhotoItems([]);
             setRestoredDraftInfo(null);
             setError('');
+            showToast.info('Formulir dikembalikan ke data asli.');
         }
     };
 
@@ -2962,7 +2970,7 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
         const gw = (window as any).google;
         if (!gw?.maps?.Geocoder) {
             setIsSearchingFacility(prev => ({ ...prev, [stateKey]: false }));
-            alert('Google Maps belum siap.');
+            showToast.warning('Google Maps belum siap. Silakan tunggu sebentar.');
             return;
         }
         const geocoder = new gw.maps.Geocoder();
@@ -3006,7 +3014,7 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
                                 arr[index] = { ...arr[index], lat, lng, distance: distString };
                                 upd(field, arr);
                             } else {
-                                alert('Lokasi tidak ditemukan di peta. Coba setel nama yang lebih spesifik.');
+                                showToast.warning('Lokasi tidak ditemukan di peta. Coba setel nama yang lebih spesifik.');
                             }
                             setIsSearchingFacility(prev => ({ ...prev, [stateKey]: false }));
                         }
@@ -3791,7 +3799,7 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
             }
 
             if (!sourceFile) {
-                alert('File foto tidak ditemukan untuk dipindai ulang. Silakan hapus dan unggah kembali foto ini.');
+                showToast.warning('File foto tidak ditemukan untuk dipindai ulang. Silakan hapus dan unggah kembali foto ini.');
                 return;
             }
 
@@ -3837,11 +3845,11 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
             if (isBlurred) {
                 setBannerNotice('Spanduk kontak pada foto berhasil dideteksi dan disamarkan secara otomatis dengan stempel resmi ruangsinggah.id demi alasan keamanan transaksi!');
             } else {
-                alert('AI telah memindai foto ini dan tidak menemukan spanduk nomor kontak/telepon.');
+                showToast.info('AI telah memindai foto ini dan tidak menemukan spanduk nomor kontak/telepon.');
             }
         } catch (err: any) {
             console.error('Error re-scanning photo:', err);
-            alert('Terjadi kesalahan saat memindai ulang foto: ' + (err?.message || 'Gangguan teknis'));
+            showToast.error('Terjadi kesalahan saat memindai ulang foto: ' + (err?.message || 'Gangguan teknis'));
         } finally {
             setReScanningId(null);
         }
@@ -4016,7 +4024,7 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
         const info = getMultiplierInfo(targetPeriod);
         if (!info) return;
         if (info.basePrice <= 0) {
-            alert(`Harap isi harga ${info.basePeriod.label} terlebih dahulu dari opsi yang telah Anda pilih agar bisa menggunakan tombol kalkulasi kelipatan otomatis pada ${info.targetPeriod.label}.`);
+            showToast.warning(`Harap isi harga ${info.basePeriod.label} terlebih dahulu dari opsi yang telah Anda pilih agar bisa menggunakan kalkulasi kelipatan otomatis pada ${info.targetPeriod.label}.`);
             return;
         }
         const calculatedPrice = info.basePrice * info.multiplier;
@@ -4029,7 +4037,7 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
         const base = activeMonthPeriods[0];
         const basePrice = draftRoom.pricing?.find(p => p.period === base.key)?.price || 0;
         if (basePrice <= 0) {
-            alert(`Harap isi harga ${base.label} terlebih dahulu dari opsi yang telah Anda pilih agar bisa menggunakan tombol kalkulasi kelipatan otomatis.`);
+            showToast.warning(`Harap isi harga ${base.label} terlebih dahulu dari opsi yang telah Anda pilih agar bisa menggunakan kalkulasi kelipatan otomatis.`);
             return;
         }
         setDraftRoom(prev => {
@@ -4048,44 +4056,44 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
 
     const saveDraftRoom = () => {
         if (!draftRoom.name?.trim()) {
-            alert('Nama tipe kamar wajib diisi.');
+            showToast.warning('Nama tipe kamar wajib diisi.');
             setRoomSubStep(1);
             return;
         }
         if (!draftRoom.size?.trim()) {
-            alert('Ukuran kamar wajib diisi (contoh: 3x4 m).');
+            showToast.warning('Ukuran kamar wajib diisi (contoh: 3x4 m).');
             setRoomSubStep(1);
             return;
         }
         if ((draftRoom.maxOccupants || 0) < 1) {
-            alert('Silakan tentukan kapasitas maksimal penghuni kamar (1, 2, atau 3 Orang).');
+            showToast.warning('Silakan tentukan kapasitas maksimal penghuni kamar (1, 2, atau 3 Orang).');
             setRoomSubStep(2);
             return;
         }
         if ((draftRoom.maxOccupants || 0) > 1 && hasExtraFee === null) {
-            alert('Silakan tentukan apakah ada biaya sewa tambahan untuk penghuni ekstra (Pilih "Tidak, Biaya Tetap Sama" atau "Ya, Ada Biaya Tambahan").');
+            showToast.warning('Silakan tentukan apakah ada biaya sewa tambahan untuk penghuni ekstra (Pilih "Tidak, Biaya Tetap Sama" atau "Ya, Ada Biaya Tambahan").');
             setRoomSubStep(2);
             return;
         }
         if ((draftRoom.availableRoomCount || 0) < 1) {
-            alert('Jumlah ketersediaan kamar minimal 1 unit.');
+            showToast.warning('Jumlah ketersediaan kamar minimal 1 unit.');
             setRoomSubStep(2);
             return;
         }
         if (hasExtraFee === true && (draftRoom.additionalCostPerPerson || 0) <= 0) {
-            alert('Anda mengaktifkan opsi Biaya Sewa Tambahan Penghuni. Silakan isi nominal biaya tambahan per orang (harus lebih dari Rp 0).');
+            showToast.warning('Anda mengaktifkan opsi Biaya Sewa Tambahan Penghuni. Silakan isi nominal biaya tambahan per orang (harus lebih dari Rp 0).');
             setRoomSubStep(3);
             return;
         }
         if (!draftRoom.pricing || draftRoom.pricing.length === 0) {
-            alert('Silakan pilih minimal satu skema periode sewa yang ditawarkan untuk tipe kamar ini.');
+            showToast.warning('Silakan pilih minimal satu skema periode sewa yang ditawarkan untuk tipe kamar ini.');
             setRoomSubStep(3);
             return;
         }
         const invalidPricing = draftRoom.pricing.filter(p => (p.price || 0) <= 0);
         if (invalidPricing.length > 0) {
             const periodNames = invalidPricing.map(p => periodLabels[p.period] || p.period).join(', ');
-            alert(`Silakan isi nominal harga sewa untuk periode ${periodNames} (harus lebih dari Rp 0).`);
+            showToast.warning(`Silakan isi nominal harga sewa untuk periode ${periodNames} (harus lebih dari Rp 0).`);
             setRoomSubStep(3);
             return;
         }
@@ -4581,7 +4589,7 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
                     }).catch(() => {});
                 }
 
-                alert(neededSelfSetup
+                showToast.success(neededSelfSetup
                     ? 'Data & foto mandiri berhasil dilengkapi! Kost Anda kini aktif tayang sebagai Kost Biasa.'
                     : 'Perubahan berhasil disimpan! Data kost Anda telah diperbarui dan langsung aktif tayang pada listing publik.');
             } else {
@@ -4632,7 +4640,7 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
                     console.warn('[NOTIF_ADMIN_AUDIT] Gagal mengirim notifikasi audit admin:', notifErr);
                 });
 
-                alert('🎉 Selamat! Pendaftaran kost Anda berhasil dipublikasikan dan sudah langsung aktif tayang di katalog pencarian RuangSinggah.id! Surat pemberitahuan resmi telah dikirimkan ke email Anda.');
+                showToast.success('Selamat! Pendaftaran kost Anda berhasil dipublikasikan dan langsung aktif tayang di katalog RuangSinggah.id. Surat pemberitahuan telah dikirim ke email Anda.');
             }
             onSuccess();
         } catch (e: any) {
@@ -5057,11 +5065,11 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
                                             type="button"
                                             onClick={() => {
                                                 if (!draftRoom.name?.trim()) {
-                                                    alert('Nama tipe kamar wajib diisi.');
+                                                    showToast.warning('Nama tipe kamar wajib diisi.');
                                                     return;
                                                 }
                                                 if (!draftRoom.size?.trim()) {
-                                                    alert('Ukuran kamar wajib diisi (contoh: 3x4 m).');
+                                                    showToast.warning('Ukuran kamar wajib diisi (contoh: 3x4 m).');
                                                     return;
                                                 }
                                                 setRoomSubStep(2);
@@ -5224,15 +5232,15 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
                                             type="button"
                                             onClick={() => {
                                                 if (!draftRoom.maxOccupants || draftRoom.maxOccupants < 1) {
-                                                    alert('Silakan tentukan kapasitas maksimal penghuni kamar (1, 2, atau 3 Orang).');
+                                                    showToast.warning('Silakan tentukan kapasitas maksimal penghuni kamar (1, 2, atau 3 Orang).');
                                                     return;
                                                 }
                                                 if (draftRoom.maxOccupants > 1 && hasExtraFee === null) {
-                                                    alert('Silakan tentukan apakah ada biaya sewa tambahan jika kamar dihuni lebih dari 1 orang (Pilih "Tidak, Biaya Tetap Sama" atau "Ya, Ada Biaya Tambahan").');
+                                                    showToast.warning('Silakan tentukan apakah ada biaya sewa tambahan jika kamar dihuni lebih dari 1 orang (Pilih "Tidak, Biaya Tetap Sama" atau "Ya, Ada Biaya Tambahan").');
                                                     return;
                                                 }
                                                 if ((draftRoom.availableRoomCount || 0) < 1) {
-                                                    alert('Jumlah ketersediaan kamar minimal 1 unit.');
+                                                    showToast.warning('Jumlah ketersediaan kamar minimal 1 unit.');
                                                     return;
                                                 }
                                                 setRoomSubStep(3);
@@ -6884,15 +6892,60 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
                 </div>
             )}
 
+            {/* Checklist Panduan Khusus Mode Revisi / Lengkapi Data Eks-KM */}
+            {(isEditing && ((editingKost as any)?.metadata?.km_requires_self_setup === true || (editingKost as any)?.revisionNotes || (editingKost as any)?.metadata?.revision_notes)) && (() => {
+                const isEksKm = (editingKost as any)?.metadata?.km_requires_self_setup === true;
+                const revNote = (editingKost as any)?.revisionNotes || (editingKost as any)?.metadata?.revision_notes;
+                const totalPhotosNow = (form.imageUrls?.length || 0) + newPhotoItems.length;
+                const missingItems: { label: string; targetStep: number }[] = [];
+                if (!form.title?.trim() || !form.description?.trim()) missingItems.push({ label: 'Deskripsi / Info Dasar', targetStep: 0 });
+                if (!form.address?.trim() || !form.location?.lat) missingItems.push({ label: 'Alamat & Pin Peta', targetStep: 1 });
+                if (!form.roomTypes || form.roomTypes.length === 0) missingItems.push({ label: 'Tipe Kamar & Harga', targetStep: 2 });
+                if (totalPhotosNow < 3) missingItems.push({ label: `Foto Minimal 3 (Saat ini ${totalPhotosNow})`, targetStep: 4 });
+
+                return (
+                    <div className="mx-5 mt-3 p-3.5 rounded-2xl border border-amber-300 bg-amber-50/90 space-y-2 shrink-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-black text-amber-950 uppercase tracking-wide flex items-center gap-1.5">
+                                <AlertCircle size={14} className="text-amber-600 shrink-0" />
+                                {isEksKm ? 'Lengkapi Data Mandiri (Eks-KostManager)' : 'Permintaan Revisi Admin'}
+                            </p>
+                            <span className="text-[10px] font-bold text-amber-800">Klik tab langkah mana saja di bawah untuk langsung loncat</span>
+                        </div>
+                        {revNote && (
+                            <p className="text-[11px] font-semibold text-amber-900 bg-white/80 px-3 py-2 rounded-xl border border-amber-200/80">
+                                Catatan: {revNote}
+                            </p>
+                        )}
+                        {missingItems.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                {missingItems.map((m) => (
+                                    <button
+                                        key={m.label}
+                                        type="button"
+                                        onClick={() => { setError(''); setStep(m.targetStep); }}
+                                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-orange-50 text-amber-900 border border-amber-300 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors"
+                                    >
+                                        <span>{m.label}</span> <ChevronRight size={11} />
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                );
+            })()}
+
             {/* Step Indicators */}
             <div className="px-5 pt-4 pb-2 shrink-0">
                 <div className="flex items-center gap-1">
-                    {activeSteps.map((s, i) => (
+                    {activeSteps.map((s, i) => {
+                        const canClick = isEditing ? i !== step : i < step;
+                        return (
                         <React.Fragment key={s.id}>
                             <button
                                 type="button"
                                 onClick={() => {
-                                    if (i < step) {
+                                    if (canClick) {
                                         setError('');
                                         saveDraftDirect(form, i, managementOption, newPhotoItems, isAdditionalFeeActive);
                                         setStep(i);
@@ -6901,6 +6954,7 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
                                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wide transition-all ${
                                     i === step ? 'bg-orange-500 text-white shadow-md' :
                                     i < step ? 'bg-green-100 text-green-600 cursor-pointer' :
+                                    isEditing ? 'bg-orange-50 text-orange-700 hover:bg-orange-100 cursor-pointer border border-orange-200' :
                                     'bg-gray-100 text-gray-400'
                                 }`}>
                                 {i < step ? <Check size={10} /> : s.icon}
@@ -6910,7 +6964,8 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
                                 <div className={`flex-1 h-0.5 rounded-full transition-all ${i < step ? 'bg-green-300' : 'bg-gray-100'}`} />
                             )}
                         </React.Fragment>
-                    ))}
+                        );
+                    })}
                 </div>
                 <div className="h-1 bg-gray-100 rounded-full mt-3 overflow-hidden">
                     <div className="h-full bg-orange-500 rounded-full transition-all duration-500" style={{ width: `${((step + 1) / activeSteps.length) * 100}%` }} />

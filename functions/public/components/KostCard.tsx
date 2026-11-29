@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Kost } from '../types';
 import { FORMAT_CURRENCY } from '../constants';
 import { getRoomEffectivePrice } from '../userService';
-import { Star, MapPin, ImageOff } from 'lucide-react';
+import { Star, MapPin, ImageOff, ShieldCheck } from 'lucide-react';
 
 interface KostCardProps {
   kost: Kost;
@@ -112,8 +112,12 @@ const KostCard: React.FC<KostCardProps> = ({ kost, onClick, onDelete }) => {
             KOST {kost.type.toUpperCase()}
           </span>
           {Boolean(kost.isManaged || (kost as any).is_managed) && (
-            <span className="bg-[#2563eb] text-white px-2.5 py-1 rounded-md text-[10px] font-extrabold uppercase tracking-wider shadow-xs">
-              TERVERIFIKASI
+            <span
+              title="Properti telah disurvei fisik langsung &amp; dikelola oleh tim KostManager RuangSinggah"
+              className="bg-[#2563eb] text-white px-2.5 py-1 rounded-md text-[10px] font-extrabold uppercase tracking-wider shadow-xs inline-flex items-center gap-1"
+            >
+              <ShieldCheck className="w-3 h-3 shrink-0" />
+              <span>Terverifikasi Survei</span>
             </span>
           )}
           {variantCount > 1 && (

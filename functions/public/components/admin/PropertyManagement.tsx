@@ -13,6 +13,7 @@ import {
     HelpCircle, ChevronRight, AlertTriangle, ShieldAlert, ArrowLeftRight,
     Camera, Video, BookOpen, Wifi, Map, DollarSign, Calendar, Flag, MessageSquare
 } from 'lucide-react';
+import { showToast, showConfirm } from '../../utils/uiFeedback';
 
 interface PropertyManagementProps {
     adminListings: BasicPropertyInfo[];
@@ -23,7 +24,7 @@ interface PropertyManagementProps {
     onDeleteProperty: (id: string, name: string) => void;
 }
 
-type TabType = 'all' | 'kostmanager' | 'self_listing' | 'pending_draft' | 'suspended' | 'reports';
+type TabType = 'all' | 'kostmanager' | 'self_listing' | 'pending_review' | 'needs_action_mitra' | 'suspended' | 'reports';
 
 const PropertyManagement: React.FC<PropertyManagementProps> = ({
     adminListings,
@@ -91,7 +92,14 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
         const kmCount = adminListings.filter(p => p.isManaged).length;
         const selfCount = adminListings.filter(p => !p.isManaged).length;
         const publishedCount = adminListings.filter(p => p.status === 'published').length;
-        const pendingOrDraftCount = adminListings.filter(p => p.status === 'draft' || p.status === 'pending_review' || !p.status).length;
+        const isNeedsMitraAction = (p: BasicPropertyInfo) =>
+            p.status !== 'published' &&
+            p.status !== 'suspended' &&
+            Boolean(p.revisionNotes || (p as any).metadata?.revision_notes || (p as any).metadata?.km_requires_self_setup === true);
+        const pendingReviewCount = adminListings.filter(
+            p => (p.status === 'draft' || p.status === 'pending_review' || !p.status) && !isNeedsMitraAction(p)
+        ).length;
+        const needsActionMitraCount = adminListings.filter(isNeedsMitraAction).length;
         const suspendedCount = adminListings.filter(p => p.status === 'suspended').length;
         const pendingReportsCount = reports.filter(r => r.status === 'pending').length;
 
@@ -100,7 +108,8 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
             kmCount,
             selfCount,
             publishedCount,
-            pendingOrDraftCount,
+            pendingReviewCount,
+            needsActionMitraCount,
             suspendedCount,
             pendingReportsCount
         };
@@ -109,10 +118,18 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
     // ── Filtered Listings ─────────────────────────────────────────────────────
     const filteredListings = useMemo(() => {
         return adminListings.filter(item => {
+            const needsMitraAction =
+                item.status !== 'published' &&
+                item.status !== 'suspended' &&
+                Boolean(item.revisionNotes || (item as any).metadata?.revision_notes || (item as any).metadata?.km_requires_self_setup === true);
+            const isPendingReview =
+                (item.status === 'draft' || item.status === 'pending_review' || !item.status) && !needsMitraAction;
+
             // Tab condition
             if (currentTab === 'kostmanager' && !item.isManaged) return false;
             if (currentTab === 'self_listing' && item.isManaged) return false;
-            if (currentTab === 'pending_draft' && item.status !== 'draft' && item.status !== 'pending_review' && item.status) return false;
+            if (currentTab === 'pending_review' && !isPendingReview) return false;
+            if (currentTab === 'needs_action_mitra' && !needsMitraAction) return false;
             if (currentTab === 'suspended' && item.status !== 'suspended') return false;
 
             // Property type filter
@@ -169,7 +186,13 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
     };
 
     const handlePublish = async (prop: BasicPropertyInfo) => {
-        if (!window.confirm(`Publikasikan listing "${prop.title || prop.namaKost}" agar aktif tayang di katalog publik?`)) return;
+        const confirmed = await showConfirm({
+            title: `Publikasikan ${prop.title || prop.namaKost}`,
+            message: `Publikasikan listing "${prop.title || prop.namaKost}" agar aktif tayang di katalog pencarian publik?`,
+            confirmText: 'Setujui & Tayangkan',
+            variant: 'primary',
+        });
+        if (!confirmed) return;
         setIsProcessingAction(true);
         try {
             await updatePropertyStatus(prop.id, 'published');
@@ -177,16 +200,22 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
             if (selectedPropertyForReview?.id === prop.id) {
                 setSelectedPropertyForReview(prev => prev ? { ...prev, status: 'published' } : null);
             }
-            alert('Listing berhasil dipublikasikan!');
+            showToast.success('Listing berhasil dipublikasikan!');
         } catch (e: any) {
-            alert('Gagal mempublikasikan listing: ' + (e.message || e));
+            showToast.error('Gagal mempublikasikan listing: ' + (e.message || e));
         } finally {
             setIsProcessingAction(false);
         }
     };
 
     const handleUnpublishToDraft = async (prop: BasicPropertyInfo) => {
-        if (!window.confirm(`Jadikan listing "${prop.title || prop.namaKost}" sebagai Draft (disembunyikan dari katalog)?`)) return;
+        const confirmed = await showConfirm({
+            title: `Taruh ke Draft`,
+            message: `Jadikan listing "${prop.title || prop.namaKost}" sebagai Draft (disembunyikan sementara dari katalog publik)?`,
+            confirmText: 'Jadikan Draft',
+            variant: 'warning',
+        });
+        if (!confirmed) return;
         setIsProcessingAction(true);
         try {
             await updatePropertyStatus(prop.id, 'draft');
@@ -194,9 +223,9 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
             if (selectedPropertyForReview?.id === prop.id) {
                 setSelectedPropertyForReview(prev => prev ? { ...prev, status: 'draft' } : null);
             }
-            alert('Listing dialihkan ke status Draft.');
+            showToast.info('Listing dialihkan ke status Draft.');
         } catch (e: any) {
-            alert('Gagal mengubah status: ' + (e.message || e));
+            showToast.error('Gagal mengubah status: ' + (e.message || e));
         } finally {
             setIsProcessingAction(false);
         }
@@ -215,9 +244,9 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
                     revisionRequestedAt: new Date().toISOString()
                 } : null);
             }
-            alert('Catatan evaluasi revisi berhasil dikirimkan ke mitra dan status dialihkan ke Draft.');
+            showToast.success('Catatan evaluasi revisi berhasil dikirim ke mitra.');
         } catch (e: any) {
-            alert('Gagal mengirim catatan revisi: ' + (e.message || e));
+            showToast.error('Gagal mengirim catatan revisi: ' + (e.message || e));
         } finally {
             setIsProcessingAction(false);
         }
@@ -232,7 +261,7 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
     const handleConfirmFreeze = async () => {
         if (!propertyToFreeze) return;
         if (!freezeReason.trim()) {
-            alert('Harap masukkan alasan pembekuan / catatan penalti agar mitra dapat memperbaikinya.');
+            showToast.warning('Harap masukkan alasan pembekuan / catatan penalti agar mitra dapat memperbaikinya.');
             return;
         }
 
@@ -258,16 +287,22 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
             setPropertyToFreeze(null);
             setFreezeReason('');
             setRelatedReportIdForFreeze(null);
-            alert('Listing berhasil dibekukan.');
+            showToast.warning('Listing berhasil dibekukan.');
         } catch (e: any) {
-            alert('Gagal membekukan listing: ' + (e.message || e));
+            showToast.error('Gagal membekukan listing: ' + (e.message || e));
         } finally {
             setIsProcessingAction(false);
         }
     };
 
     const handleUnfreeze = async (prop: BasicPropertyInfo) => {
-        if (!window.confirm(`Buka pembekuan listing "${prop.title || prop.namaKost}" dan aktifkan kembali ke katalog?`)) return;
+        const confirmed = await showConfirm({
+            title: `Buka Pembekuan: ${prop.title || prop.namaKost}`,
+            message: `Buka pembekuan listing "${prop.title || prop.namaKost}" dan aktifkan kembali ke katalog publik?`,
+            confirmText: 'Buka Pembekuan',
+            variant: 'primary',
+        });
+        if (!confirmed) return;
         setIsProcessingAction(true);
         try {
             await unfreezeProperty(prop.id);
@@ -275,9 +310,9 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
             if (selectedPropertyForReview?.id === prop.id) {
                 setSelectedPropertyForReview(prev => prev ? { ...prev, status: 'published', suspendReason: '' } : null);
             }
-            alert('Pembekuan berhasil dibuka, listing kembali aktif!');
+            showToast.success('Pembekuan berhasil dibuka, listing kembali aktif!');
         } catch (e: any) {
-            alert('Gagal membuka pembekuan: ' + (e.message || e));
+            showToast.error('Gagal membuka pembekuan: ' + (e.message || e));
         } finally {
             setIsProcessingAction(false);
         }
@@ -285,8 +320,14 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
 
     const handleToggleVerification = async (prop: BasicPropertyInfo) => {
         const nextState = !prop.isVerified;
-        const actionLabel = nextState ? 'memberikan centang biru (Terverifikasi)' : 'mencabut status verifikasi';
-        if (!window.confirm(`Yakin ingin ${actionLabel} pada listing "${prop.title || prop.namaKost}"?`)) return;
+        const actionLabel = nextState ? 'memberikan badge Terverifikasi' : 'mencabut status verifikasi';
+        const confirmed = await showConfirm({
+            title: 'Ubah Status Verifikasi Properti',
+            message: `Yakin ingin ${actionLabel} pada listing "${prop.title || prop.namaKost}"?`,
+            confirmText: 'Ya, Ubah',
+            variant: 'warning',
+        });
+        if (!confirmed) return;
 
         setIsProcessingAction(true);
         try {
@@ -295,9 +336,9 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
             if (selectedPropertyForReview?.id === prop.id) {
                 setSelectedPropertyForReview(prev => prev ? { ...prev, isVerified: nextState } : null);
             }
-            alert(`Berhasil memperbarui status verifikasi.`);
+            showToast.success('Status verifikasi properti berhasil diperbarui.');
         } catch (e: any) {
-            alert('Gagal mengubah verifikasi: ' + (e.message || e));
+            showToast.error('Gagal mengubah verifikasi: ' + (e.message || e));
         } finally {
             setIsProcessingAction(false);
         }
@@ -305,7 +346,7 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
 
     const handleOpenWhatsApp = (phone?: string, kostTitle?: string, isSuspended?: boolean, reason?: string) => {
         if (!phone) {
-            alert('Nomor WhatsApp tidak tersedia.');
+            showToast.warning('Nomor WhatsApp pemilik belum tersedia.');
             return;
         }
         let cleanPhone = phone.replace(/\D/g, '');
@@ -336,9 +377,9 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
         try {
             await updatePropertyReportStatus(reportId, status);
             await loadReportsData();
-            alert(`Status laporan diperbarui ke ${status}.`);
+            showToast.success(`Status laporan diperbarui ke ${status}.`);
         } catch (e: any) {
-            alert('Gagal memperbarui status laporan: ' + (e.message || e));
+            showToast.error('Gagal memperbarui status laporan: ' + (e.message || e));
         } finally {
             setIsProcessingAction(false);
         }
@@ -449,38 +490,38 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
                     <p className="text-[9px] text-blue-600/80 font-bold mt-1 uppercase tracking-wider">Mandiri Oleh Mitra</p>
                 </div>
 
-                {/* 4. Menunggu Review / Draft */}
+                {/* 4. Siap Review Admin */}
                 <div
-                    onClick={() => setCurrentTab('pending_draft')}
+                    onClick={() => setCurrentTab('pending_review')}
                     className={`bg-white p-4 sm:p-5 rounded-3xl border transition-all cursor-pointer shadow-sm hover:shadow-md ${
-                        currentTab === 'pending_draft' ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-gray-100'
+                        currentTab === 'pending_review' ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-gray-100'
                     }`}
                 >
                     <div className="flex items-center justify-between mb-2">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-amber-600">Draft / Review</span>
+                        <span className="text-[10px] font-black uppercase tracking-widest text-amber-600">Siap Review</span>
                         <div className="w-7 h-7 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
                             <Clock size={14} />
                         </div>
                     </div>
-                    <p className="text-2xl font-black text-amber-600 tracking-tight">{stats.pendingOrDraftCount}</p>
-                    <p className="text-[9px] text-amber-600/80 font-bold mt-1 uppercase tracking-wider">Belum Tayang</p>
+                    <p className="text-2xl font-black text-amber-600 tracking-tight">{stats.pendingReviewCount}</p>
+                    <p className="text-[9px] text-amber-600/80 font-bold mt-1 uppercase tracking-wider">Antrean ACC Admin</p>
                 </div>
 
-                {/* 5. Dibekukan (Penalti / Revisi) */}
+                {/* 5. Menunggu Mitra (Revisi / Eks-KM) */}
                 <div
-                    onClick={() => setCurrentTab('suspended')}
+                    onClick={() => setCurrentTab('needs_action_mitra')}
                     className={`bg-white p-4 sm:p-5 rounded-3xl border transition-all cursor-pointer shadow-sm hover:shadow-md ${
-                        currentTab === 'suspended' ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-gray-100'
+                        currentTab === 'needs_action_mitra' ? 'border-slate-700 ring-2 ring-slate-500/20' : 'border-gray-100'
                     }`}
                 >
                     <div className="flex items-center justify-between mb-2">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-rose-600">Dibekukan</span>
-                        <div className="w-7 h-7 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
-                            <Snowflake size={14} />
+                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-600">Aksi Mitra</span>
+                        <div className="w-7 h-7 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                            <AlertCircle size={14} />
                         </div>
                     </div>
-                    <p className="text-2xl font-black text-rose-600 tracking-tight">{stats.suspendedCount}</p>
-                    <p className="text-[9px] text-rose-600/80 font-bold mt-1 uppercase tracking-wider">Penalti / Revisi</p>
+                    <p className="text-2xl font-black text-slate-800 tracking-tight">{stats.needsActionMitraCount}</p>
+                    <p className="text-[9px] text-slate-500 font-bold mt-1 uppercase tracking-wider">Revisi / Eks-KM</p>
                 </div>
 
                 {/* 6. Laporan Pengguna (Aduan Masuk) */}
@@ -507,11 +548,12 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
                 <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-gray-100 scrollbar-none">
                     {[
                         { id: 'all', label: 'Semua Properti', count: stats.total },
-                        { id: 'kostmanager', label: 'KostManager (Terverifikasi)', count: stats.kmCount, badgeColor: 'bg-emerald-100 text-emerald-700' },
+                        { id: 'kostmanager', label: 'KostManager (Auto-Pilot)', count: stats.kmCount, badgeColor: 'bg-emerald-100 text-emerald-700' },
                         { id: 'self_listing', label: 'Self Listing (Mandiri)', count: stats.selfCount, badgeColor: 'bg-blue-100 text-blue-700' },
-                        { id: 'pending_draft', label: 'Draft / Belum Tayang', count: stats.pendingOrDraftCount, badgeColor: 'bg-amber-100 text-amber-700' },
+                        { id: 'pending_review', label: 'Siap Review Admin', count: stats.pendingReviewCount, badgeColor: 'bg-amber-100 text-amber-700' },
+                        { id: 'needs_action_mitra', label: 'Revisi / Eks-KM', count: stats.needsActionMitraCount, badgeColor: 'bg-slate-200 text-slate-800' },
                         { id: 'suspended', label: 'Dibekukan / Penalti', count: stats.suspendedCount, badgeColor: 'bg-rose-100 text-rose-700' },
-                        { id: 'reports', label: '🚨 Aduan Pengguna', count: stats.pendingReportsCount, badgeColor: 'bg-red-100 text-red-700 font-extrabold animate-pulse' }
+                        { id: 'reports', label: 'Aduan Pengguna', icon: <Flag size={12} className="text-rose-500" />, count: stats.pendingReportsCount, badgeColor: 'bg-red-100 text-red-700 font-extrabold animate-pulse' }
                     ].map(tab => (
                         <button
                             key={tab.id}
@@ -522,6 +564,7 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
                                     : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
                             }`}
                         >
+                            {'icon' in tab && tab.icon ? tab.icon : null}
                             <span>{tab.label}</span>
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                 currentTab === tab.id ? 'bg-white/20 text-white' : (tab.badgeColor || 'bg-gray-100 text-gray-600')
@@ -682,9 +725,21 @@ const PropertyManagement: React.FC<PropertyManagementProps> = ({
                                                             </span>
                                                         )}
                                                         {isDraft && (
-                                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-xl text-[10px] font-black uppercase tracking-wider">
-                                                                <Clock size={11} /> Draft / Pending
-                                                            </span>
+                                                            <div className="flex flex-wrap gap-1">
+                                                                {(item as any).metadata?.km_requires_self_setup === true ? (
+                                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 text-white border border-slate-700 rounded-xl text-[10px] font-black uppercase tracking-wider">
+                                                                        <AlertCircle size={11} /> Eks-KM (Menunggu Mitra)
+                                                                    </span>
+                                                                ) : (item.revisionNotes || (item as any).metadata?.revision_notes) ? (
+                                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-800 border border-amber-300 rounded-xl text-[10px] font-black uppercase tracking-wider">
+                                                                        <AlertTriangle size={11} /> Perlu Revisi Mitra
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-xl text-[10px] font-black uppercase tracking-wider">
+                                                                        <Clock size={11} /> Siap Review Admin
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         )}
                                                         {isSuspended && (
                                                             <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-[10px] font-black uppercase tracking-wider" title={item.suspendReason}>

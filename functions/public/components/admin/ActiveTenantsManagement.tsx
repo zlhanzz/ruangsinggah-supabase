@@ -6,6 +6,7 @@ import { FORMAT_CURRENCY } from '../../constants';
 import { getCurrentDate, parseDateSafely, calculateDaysRemaining } from '../../utils/timeUtils';
 import { Search, User, Home, Calendar, Clock, MessageCircle, ExternalLink, Info, RefreshCcw, History, FileText, LogOut, Zap, ShieldAlert } from 'lucide-react';
 import PaymentHistoryModal from '../PaymentHistoryModal';
+import { showToast, showConfirm } from '../../utils/uiFeedback';
 
 interface ActiveTenantsManagementProps {
     residentStatus: any[];
@@ -141,21 +142,33 @@ const ActiveTenantsManagement: React.FC<ActiveTenantsManagementProps> = ({
     }, [confirmedTenants, searchQuery, statusFilter]);
 
     const handleUpdateStatus = async (id: string, newStatus: string) => {
-        if (!window.confirm(`Ubah status tagihan ini menjadi ${newStatus}?`)) return;
+        const confirmed = await showConfirm({
+            title: 'Ubah Status Tagihan',
+            message: `Ubah status tagihan ini menjadi ${newStatus}?`,
+            confirmText: 'Ya, Ubah Status',
+            variant: 'warning',
+        });
+        if (!confirmed) return;
         setIsSubmitting(true);
         try {
             await updateTransactionStatus(id, newStatus);
-            alert('Status tagihan berhasil diperbarui');
+            showToast.success('Status tagihan berhasil diperbarui.');
             refreshData();
         } catch (error: any) {
-            alert('Gagal memperbarui: ' + error.message);
+            showToast.error('Gagal memperbarui: ' + error.message);
         } finally {
             setIsSubmitting(false);
         }
     };
 
     const handleSyncAll = async () => {
-        if (!window.confirm('Sinkronisasi akan memeriksa seluruh transaksi LUNAS dan memastikan datanya masuk ke tabel Penghuni Aktif. Lanjutkan?')) return;
+        const confirmed = await showConfirm({
+            title: 'Sinkronisasi Penghuni Aktif',
+            message: 'Sinkronisasi akan memeriksa seluruh transaksi LUNAS dan memastikan datanya masuk ke tabel Penghuni Aktif.',
+            confirmText: 'Mulai Sinkronisasi',
+            variant: 'primary',
+        });
+        if (!confirmed) return;
         setIsSyncing(true);
         try {
             const { data: trxs } = await supabase.from('transactions')
@@ -168,17 +181,24 @@ const ActiveTenantsManagement: React.FC<ActiveTenantsManagementProps> = ({
                     await syncResidentStatus(t.id);
                 }
             }
-            alert('Sinkronisasi data berhasil.');
+            showToast.success('Sinkronisasi data berhasil.');
             refreshData();
         } catch (err: any) {
-            alert('Gagal sinkron: ' + err.message);
+            showToast.error('Gagal sinkron: ' + err.message);
         } finally {
             setIsSyncing(false);
         }
     };
 
     const handleDeleteResident = async (residentId: string, name: string, userId?: string, kostId?: string, roomType?: string) => {
-        if (!window.confirm(`Apakah Anda yakin ingin memproses check-out untuk ${name}? Status akan diubah menjadi Selesai (CHECKED_OUT), riwayat transaksi tetap terjaga, dan kuota kamar akan dikembalikan.`)) return;
+        const confirmed = await showConfirm({
+            title: `Konfirmasi Check-Out ${name}`,
+            message: `Apakah Anda yakin ingin memproses check-out untuk ${name}?`,
+            details: 'Status akan diubah menjadi Selesai (CHECKED_OUT), riwayat transaksi tetap terjaga, dan kuota kamar akan dikembalikan.',
+            confirmText: 'Proses Check-Out',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         
         setIsSubmitting(true);
         try {
@@ -194,18 +214,21 @@ const ActiveTenantsManagement: React.FC<ActiveTenantsManagementProps> = ({
                 });
                 if (!res.success) throw new Error(res.error || 'Gagal check-out');
             }
-            alert(`${name} berhasil di-checkout & kuota kamar diperbarui.`);
+            showToast.success(`${name} berhasil di-checkout & kuota kamar diperbarui.`);
             refreshData();
         } catch (err: any) {
             console.error("[CHECKOUT] Checkout failed:", err);
-            alert("Gagal mengeluarkan penghuni: " + err.message);
+            showToast.error("Gagal mengeluarkan penghuni: " + err.message);
         } finally {
             setIsSubmitting(false);
         }
     };
 
     const handleWhatsApp = (trx: any) => {
-        if (!trx.phone) return alert('Nomor HP tidak tersedia');
+        if (!trx.phone) {
+            showToast.warning('Nomor HP penghuni belum tersedia.');
+            return;
+        }
         const cleanPhone = trx.phone.replace(/\D/g, '');
         const waPhone = cleanPhone.startsWith('0') ? '62' + cleanPhone.substring(1) : cleanPhone;
         const days = calculateDaysRemaining(trx.endDate);

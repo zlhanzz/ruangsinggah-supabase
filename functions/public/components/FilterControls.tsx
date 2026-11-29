@@ -1,11 +1,12 @@
 import React, { useMemo } from 'react';
 import { FORMAT_CURRENCY } from '../constants';
-import { Filter, RotateCcw } from 'lucide-react';
+import { Filter, RotateCcw, ShieldCheck } from 'lucide-react';
 import { GeoRelationEntry } from '../userService';
 
 export interface FilterState {
   searchTerm: string;
   typeFilter: string;
+  verificationFilter?: 'Semua' | 'Terverifikasi Survei';
   selectedProvince: string;
   selectedCity: string;
   selectedDistrict: string;
@@ -160,6 +161,36 @@ const FilterControls: React.FC<FilterControlsProps> = ({
           onChange={(e) => setFilters({ searchTerm: e.target.value })} 
           onKeyDown={handleKeyDown}
         />
+      </div>
+
+      {/* Status Verifikasi Survei */}
+      <div className="space-y-1.5">
+        <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest">Verifikasi Properti</label>
+        <div className="grid grid-cols-2 gap-1.5">
+          {[
+            { key: 'Semua' as const, label: 'Semua Kost' },
+            { key: 'Terverifikasi Survei' as const, label: 'Terverifikasi Survei' }
+          ].map((opt) => {
+            const isActive = (filters.verificationFilter || 'Semua') === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setFilters({ verificationFilter: opt.key })}
+                className={`px-2.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                  isActive
+                    ? opt.key === 'Terverifikasi Survei'
+                      ? 'bg-[#ff7a00] text-white border-[#ff7a00] shadow-xs'
+                      : 'bg-gray-900 text-white border-gray-900 shadow-xs'
+                    : 'bg-white text-gray-600 border-gray-200 hover:border-orange-300'
+                }`}
+              >
+                {opt.key === 'Terverifikasi Survei' && <ShieldCheck className="w-3 h-3 shrink-0" />}
+                <span className="truncate">{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Tipe Kost */}

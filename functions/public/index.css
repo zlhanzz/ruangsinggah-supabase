@@ -156,26 +156,6 @@ input::-ms-clear {
   animation: rs-shimmer 1.1s infinite ease-in-out;
 }
 
-/* Material Symbols & Icons Typography normalization */
-.material-symbols-outlined, 
-.material-icons, 
-.material-icons-outlined {
-  font-family: 'Material Symbols Outlined', 'Material Icons', sans-serif;
-  display: inline-flex !important;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  font-style: normal;
-  letter-spacing: normal;
-  text-transform: none;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  -webkit-font-feature-settings: 'liga';
-  font-feature-settings: 'liga';
-  -webkit-font-smoothing: antialiased;
-}
-
 /* --- GOOGLE STITCH HOME & LAYOUT STYLES --- */
 :root {
   --tertiary-fixed: #e9ddff;
