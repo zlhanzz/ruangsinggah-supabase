@@ -1,44 +1,33 @@
-# WALKTHROUGH: Penguatan Operasional Payout, Observabilitas Error, Zero-TS-Error & Automated Testing
+# WALKTHROUGH: Opsi A — Privasi Lokasi Gaya Airbnb (Non-Login) & On-Demand Lazy Load Google Maps SDK
 
-Seluruh pekerjaan pada **Fase 2** `IMPLEMENTATION_PLAN.md` lanjutan telah selesai diimplementasikan, terverifikasi lulus uji otomatis serta kompilasi penuh backend maupun frontend (`0` TypeScript errors), dan siap untuk tahap deploy oleh User.
+Seluruh rencana pada **Fase 2** `IMPLEMENTATION_PLAN.md` untuk **Opsi A Privasi Lokasi** dan **On-Demand Lazy Load Google Maps SDK** telah selesai dikerjakan, lolos uji verifikasi penuh (`tsc --noEmit`, `vite build`, `functions test`, dan assertion `locationPrivacy`), serta memulihkan markup header desktop `AgentDashboard.tsx`.
 
 ---
 
 ## 1. Daftar Perubahan Mendetail
 
-### A. Proteksi Anti-*Double-Payout* (`withdrawal_requests`) & RLS
-1. **`functions/public/WITHDRAWAL_REQUESTS_DDL.sql`** (*Baru*) & **`functions/public/MIGRATION_OPERATIONAL_COMMERCIAL.sql`** (*Baru*):
-   - Menambahkan kolom audit (`transfer_reference`, `rejection_reason`, `processed_by`, `processed_at`, `idempotency_key`), RLS ketat (`withdrawal_select_own_or_admin`, `withdrawal_insert_own_pending`, `withdrawal_update_admin_only`, `withdrawal_delete_admin_only`), dan trigger PostgreSQL `guard_withdrawal_state_transition()` yang memblokir transisi status berulang.
-   - Mendefinisikan tabel `public.client_error_logs` beserta kebijakan RLS.
-2. **`functions/src/securityHelpers.ts`** & **`functions/src/index.ts`**:
-   - Menambahkan helper `validateWithdrawalRequestEligibility` dan `validateWithdrawalTransition` serta endpoint `processWithdrawalAction` (JWT Admin + `.eq('status', 'pending')` + notifikasi).
-3. **`functions/public/components/admin/WithdrawalManagement.tsx`**, **`MitraDashboard.tsx`**, & **`AgentDashboard.tsx`**:
-   - Modal konfirmasi terstruktur (*Nomor Referensi Transfer* / *Alasan Penolakan*), `showToast`, ikon SVG `lucide-react`, penguncian `.eq('status', 'pending')`, dan pengecekan pending/saldo terbaru pra-insert.
+### A. On-Demand Lazy Load Google Maps SDK
+1. **`functions/public/index.html`**: Menghapus tag `<script src="https://maps.googleapis.com/maps/api/js?...">` global dari `<head>`.
+2. **`functions/public/utils/googleMapsLoader.ts`** (*Baru*): Singleton `loadGoogleMapsScript()` yang memuat SDK secara *on-demand* hanya pada 7 pemakai peta internal (`KostFormMitra.tsx`, `AgentDashboard.tsx`, `Dashboard.tsx`, `KostManagerLanding.tsx`, `KostManagerManagement.tsx`, `KostManagerPortal.tsx`, `KostManagerPropertyFormModal.tsx`).
+3. **`functions/public/pages/AgentDashboard.tsx`**: Memulihkan tag penutup `<header>` desktop yang terpotong sebelumnya.
 
-### B. Telemetri & Observabilitas Error Produksi
-- **`functions/public/utils/errorTelemetry.ts`** (*Baru*), **`ErrorBoundary.tsx`**, **`App.tsx`**, **`PaymentGateway.tsx`**, **`SystemErrorLogs.tsx`** (*Baru*), & **`Dashboard.tsx`**:
-  - Melaporkan error runtime terdeduplikasi ke `client_error_logs` dan menampilkannya pada tab Admin **Log Error Sistem**.
-
-### C. Pembersihan Total Error TypeScript Frontend (`107 -> 0 Error`)
-- Memperbaiki **`tsconfig.json`**, **`vite-env.d.ts`**, **`types.ts`**, **`KostFormMitra.tsx`**, **`SurveyManagement.tsx`** (termasuk bug `uploadSurveyPhoto` & path `../../supabase`), **`KostManagerPortal.tsx`**, **`MyKost.tsx`**, **`adminService.ts`**, **`KostManagerManagement.tsx`**, **`Profile.tsx`**, **`ErrorBoundary.tsx`**, dan **`Navbar.tsx`**.
-
-### D. Automated Contract Tests
-- **`functions/tests/commercial_contracts.test.mjs`** (*Baru*) & **`functions/package.json`**: Menambahkan `npm test` (`tsc && node --test tests/*.test.mjs`).
+### B. Privasi Lokasi Gaya Airbnb untuk Non-Login (Opsi A)
+1. **`functions/public/utils/locationPrivacy.ts`** (*Baru*): `getApproximateCoordinates(lat, lng, seedId)` (offset deterministik `220m–320m`) dan `maskStreetAddress(fullAddress, area, city)`.
+2. **`functions/public/pages/KostDetail.tsx`**: Menyamarkan alamat header & JSON-LD (`geo` dihilangkan untuk non-login), menampilkan iframe area (`z=15`) + ring estimasi `±300m` + CTA **"Masuk untuk Lokasi Akurat"**, dan mengarahkan tombol *"Rute"* non-login ke login.
+3. **`functions/public/components/KostCard.tsx`**, **`Home.tsx`**, **`Listings.tsx`**, & **`Profile.tsx`**: Menambahkan prop `showExactAddress` (`Boolean(user)`).
 
 ---
 
 ## 2. Hasil Pengujian & Verifikasi Aktual
 
-1. **`npm.cmd --prefix functions test`**: **Lulus (`Exit Code 0`)** — `tsc` 0 error dan **5/5 unit/contract tests lulus (`pass 5, fail 0, skipped 0`)**.
-2. **`npm.cmd --prefix functions/public run lint` (`tsc --noEmit`)**: **Lulus (`Exit Code 0`)** — **0 error TypeScript**.
-3. **`npm.cmd --prefix functions/public run build`**: **Lulus (`Exit Code 0`)** — `✓ 2519 modules transformed.`, `✓ built in 24.78s`.
+1. **Verifikasi Unit `locationPrivacy.ts`**: **5/5 assertion lulus** (`LOCATION_PRIVACY_TESTS_PASSED`, `offset = 298.1m`).
+2. **`npm.cmd --prefix functions/public run lint`**: **Exit Code `0` (`0` error)**.
+3. **`npm.cmd --prefix functions/public run build`**: **Exit Code `0` (`✓ 2521 modules transformed.`, `✓ built in 29.18s`)**.
+4. **`npm.cmd --prefix functions test`**: **Exit Code `0` (`5/5` contract tests lulus)**.
 
 ---
 
-## 3. Panduan Verifikasi & Deploy Manual (Khusus User)
+## 3. Panduan Verifikasi & Deploy Manual (User)
 
-1. Eksekusi `functions/public/MIGRATION_OPERATIONAL_COMMERCIAL.sql` di **Supabase Dashboard → SQL Editor**.
-2. Saat siap ke production, jalankan:
-   ```powershell
-   firebase deploy --only functions,hosting
-   ```
+1. Pasang **HTTP Referrer Restriction**, **API Restrictions**, dan **Budget Alert** pada `VITE_GOOGLE_MAPS_API_KEY` di Google Cloud Console.
+2. Saat siap merilis ke produksi, jalankan `firebase deploy --only functions,hosting`.

@@ -2,6 +2,27 @@
 
 ## Fitur Selesai (Completed Features)
 
+### 505. Opsi A — Privasi Lokasi Gaya Airbnb (Non-Login) & On-Demand Lazy Load Google Maps SDK (`locationPrivacy.ts`, `googleMapsLoader.ts`, `index.html`, `KostDetail.tsx`, `KostCard.tsx`, `Home.tsx`, `Listings.tsx`, `Profile.tsx`, `KostFormMitra.tsx`, `AgentDashboard.tsx`, `Dashboard.tsx`, `KostManagerLanding.tsx`, `KostManagerManagement.tsx`, `KostManagerPortal.tsx`, `KostManagerPropertyFormModal.tsx`) (November 2026)
+- **Permintaan & Tujuan**:
+  - Mengoptimalkan beban halaman publik & keamanan API Google Maps dengan menghapus pemuatan global `<script maps.googleapis.com>` di `index.html` menjadi *on-demand lazy loader*.
+  - Menerapkan **Opsi A (Gaya Airbnb)** untuk mencegah bypass/disintermediation lokasi kost sebelum login sambil tetap menjaga kejelasan jarak kampus agar *bounce rate* tetap rendah.
+- **Implementasi Solusi**:
+  1. **On-Demand Lazy Loader Google Maps SDK (`utils/googleMapsLoader.ts`, `index.html`)**:
+     - Menghapus `<script src="https://maps.googleapis.com/maps/api/js?...">` dari `functions/public/index.html`.
+     - Membuat singleton `loadGoogleMapsScript()` dan menghubungkannya ke 7 konsumen peta internal (`KostFormMitra.tsx`, `AgentDashboard.tsx`, `Dashboard.tsx`, `KostManagerLanding.tsx` saat klik *"Pilih di Peta"*, `KostManagerManagement.tsx`, `KostManagerPortal.tsx`, dan `KostManagerPropertyFormModal.tsx`), sehingga pengunjung publik men-download `0 KB` SDK eksternal Google Maps.
+  2. **Privasi Lokasi Gaya Airbnb untuk Non-Login (`utils/locationPrivacy.ts`, `KostDetail.tsx`, `KostCard.tsx`, `Home.tsx`, `Listings.tsx`, `Profile.tsx`)**:
+     - `getApproximateCoordinates(lat, lng, seedId)`: Menggeser koordinat secara deterministik berbasis hash ID sekitar ~`220m–320m` saat pengguna belum login (`!canSeeExactLocation`).
+     - `maskStreetAddress(fullAddress, area, city)`: Menyamarkan nama jalan detail, nomor rumah, blok, lorong, dan RT/RW menjadi label area/kecamatan (`Area <Kecamatan>, <Kota>`).
+     - Memperbarui `KostDetail.tsx` (header alamat + tombol login, `jsonLd` `streetAddress` & penyembunyian `geo` tepat dari DOM, peta iframe area `z=15` berlingkar estimasi `±300m` + CTA *"Masuk untuk Lokasi Akurat"*, dan guard klik tombol *"Rute"* kampus/fasilitas) serta `KostCard.tsx` (`showExactAddress={Boolean(user)}`).
+  3. **Pemulihan JSX Header Desktop (`AgentDashboard.tsx`)**:
+     - Memulihkan blok markup `<header>` desktop yang terpotong sebelumnya sehingga JSX valid dan `tsc --noEmit` lulus bersih.
+- **Verifikasi**:
+  - `node --experimental-strip-types` verifikasi unit `locationPrivacy.ts`: **5/5 assertion lulus** (`offset = 298.1m`, deterministik, zero-coord aman, masking jalan/nomor rumah bersih).
+  - `npm.cmd --prefix functions/public run lint` (`tsc --noEmit`): **Exit Code `0` (`0` error TypeScript)**.
+  - `npm.cmd --prefix functions/public run build`: **Exit Code `0` (`✓ 2521 modules transformed.`, `✓ built in 29.18s`)**.
+  - `npm.cmd --prefix functions test`: **Exit Code `0` (`5/5` contract tests lulus)**.
+  - Audit `git grep`: `0` tag `maps.googleapis.com` di `index.html` maupun `public/index.html`.
+
 ### 504. Penguatan Operasional Payout Anti-Double-Payout, Telemetri Error Produksi, Zero-TS-Error Frontend (`107 -> 0`), & Automated Contract Test Suite (`WITHDRAWAL_REQUESTS_DDL.sql`, `MIGRATION_OPERATIONAL_COMMERCIAL.sql`, `securityHelpers.ts`, `index.ts`, `WithdrawalManagement.tsx`, `MitraDashboard.tsx`, `AgentDashboard.tsx`, `errorTelemetry.ts`, `SystemErrorLogs.tsx`, `ErrorBoundary.tsx`, `App.tsx`, `PaymentGateway.tsx`, `Dashboard.tsx`, `tsconfig.json`, `vite-env.d.ts`, `types.ts`, `KostFormMitra.tsx`, `SurveyManagement.tsx`, `KostManagerPortal.tsx`, `MyKost.tsx`, `adminService.ts`, `Profile.tsx`, `Navbar.tsx`, `KostManagerManagement.tsx`, `commercial_contracts.test.mjs`) (November 2026)
 - **Permintaan & Tujuan**:
   - Menutup 4 celah operasional & kualitas rekayasa lanjutan sebelum *Open Commercial Launch*: pencegahan pencairan ganda (*double-payout*) pada `withdrawal_requests`, pengadaan observabilitas error produksi, pembersihan total **107 error TypeScript frontend (`tsc --noEmit`)**, serta penyediaan *automated test suite* kontrak bisnis kritis.

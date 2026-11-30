@@ -17,6 +17,7 @@ import {
     Pencil, Layers, Info, Zap, CookingPot, Clock
 } from 'lucide-react';
 import { showToast, showConfirm } from '../utils/uiFeedback';
+import { loadGoogleMapsScript } from '../utils/googleMapsLoader';
 
 interface KostFormMitraProps {
     user?: any;
@@ -251,6 +252,10 @@ const MapPicker: React.FC<{
     const debounceRef = useRef<NodeJS.Timeout | null>(null);
 
     const [isMapModalOpen, setIsMapModalOpen] = useState(false);
+    const [mapsReady, setMapsReady] = useState(Boolean((window as any).google?.maps));
+    useEffect(() => {
+        loadGoogleMapsScript().then(() => setMapsReady(true)).catch(() => {});
+    }, []);
     const [pendingLocationChange, setPendingLocationChange] = useState<{ lat: number; lng: number } | null>(null);
     const [modalTempLocation, setModalTempLocation] = useState<{ lat: number; lng: number }>({ lat, lng });
     const [isLocating, setIsLocating] = useState(false);
@@ -324,7 +329,7 @@ const MapPicker: React.FC<{
                 modalMarkerInstance.current = null;
             }
         };
-    }, [isMapModalOpen]);
+    }, [isMapModalOpen, mapsReady]);
 
     const handleModalSearch = (text: string) => {
         setModalSearchQuery(text);
@@ -539,7 +544,7 @@ const MapPicker: React.FC<{
 
         mapInstance.current = map;
         markerInstance.current = marker;
-    }, []);
+    }, [mapsReady]);
 
     useEffect(() => {
         if (markerInstance.current && mapInstance.current) {
@@ -959,6 +964,10 @@ const FacilityLocationModal: React.FC<FacilityLocationModalProps> = ({
     const [isSearching, setIsSearching] = useState(false);
     const [isGoogleVerified, setIsGoogleVerified] = useState(false);
     const searchDebounceRef = useRef<NodeJS.Timeout | null>(null);
+    const [mapsReady, setMapsReady] = useState(Boolean((window as any).google?.maps));
+    useEffect(() => {
+        loadGoogleMapsScript().then(() => setMapsReady(true)).catch(() => {});
+    }, []);
 
     // Hitung jarak Haversine real-time ke lokasi kost
     const currentDistanceKm = (kostLat && kostLng) 
@@ -1071,7 +1080,7 @@ const FacilityLocationModal: React.FC<FacilityLocationModalProps> = ({
                 polylineRef.current = null;
             }
         };
-    }, []);
+    }, [mapsReady]);
 
     // Pencarian gerbang / tempat di dalam modal
     const handleModalSearch = (text: string) => {
@@ -2371,9 +2380,10 @@ const KostFormMitra: React.FC<KostFormMitraProps> = ({ user, editingKost, onClos
         return 0;
     });
 
-    // ── Background Pre-Warming Engine AI Banner Detection ──────────────────────
+    // ── Background Pre-Warming Engine AI Banner Detection & Google Maps SDK ──
     useEffect(() => {
         warmUpBannerDetectionEngine();
+        loadGoogleMapsScript().catch(() => {});
     }, []);
 
     useEffect(() => {

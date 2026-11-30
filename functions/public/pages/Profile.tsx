@@ -1176,6 +1176,7 @@ const Profile: React.FC<ProfileProps> = ({ user, onLogout, onSaveSuccess, forceE
                 <div key={kost.id} className="relative group">
                   <KostCard
                     kost={kost}
+                    showExactAddress={true}
                     onClick={() => {
                       const slug = createKostSlug(kost);
                       navigate(`/kost/${slug || kost.id}`);

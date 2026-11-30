@@ -14,6 +14,7 @@ import { getKostManagerPackages } from '../adminService';
 import { getOwnerProperties } from '../userService';
 import { FORMAT_CURRENCY } from '../constants';
 import { showToast } from '../utils/uiFeedback';
+import { loadGoogleMapsScript } from '../utils/googleMapsLoader';
 
 const getKostCoverImage = (kost: any): string => {
   if (!kost) return '';
@@ -50,64 +51,72 @@ const LocationPicker: React.FC<{ lat: number; lng: number; onLocationChange: (la
     };
 
     useEffect(() => {
-        if (!mapContainerRef.current) return;
-        if (mapInstance.current) return;
+        let cancelled = false;
+        const initPickerMap = async () => {
+            if (!mapContainerRef.current || mapInstance.current) return;
+            let google = (window as any).google;
+            if (!google?.maps) {
+                try {
+                    google = await loadGoogleMapsScript();
+                } catch (err) {
+                    console.error("Google Maps API not loaded", err);
+                    return;
+                }
+            }
+            if (cancelled || !mapContainerRef.current || mapInstance.current || !google?.maps) return;
 
-        const google = (window as any).google;
-        if (!google?.maps) {
-            console.error("Google Maps API not loaded");
-            return;
-        }
+            const initialLatLng = { lat, lng };
 
-        const initialLatLng = { lat, lng };
-
-        const map = new google.maps.Map(mapContainerRef.current, {
-            center: initialLatLng,
-            zoom: 15,
-            mapTypeControl: false,
-            streetViewControl: false,
-            fullscreenControl: false,
-            gestureHandling: 'greedy',
-        });
-
-        const marker = new google.maps.Marker({
-            position: initialLatLng,
-            map,
-            draggable: true,
-        });
-
-        geocoderInstance.current = new google.maps.Geocoder();
-
-        marker.addListener('dragend', () => {
-            const pos = marker.getPosition();
-            reverseGeocode(pos.lat(), pos.lng());
-        });
-
-        map.addListener('click', (e: any) => {
-            marker.setPosition(e.latLng);
-            reverseGeocode(e.latLng.lat(), e.latLng.lng());
-        });
-
-        mapInstance.current = map;
-        markerInstance.current = marker;
-
-        if (searchInputRef.current) {
-            const autocomplete = new google.maps.places.Autocomplete(searchInputRef.current, {
-                componentRestrictions: { country: 'id' },
-                fields: ['geometry', 'formatted_address'],
+            const map = new google.maps.Map(mapContainerRef.current, {
+                center: initialLatLng,
+                zoom: 15,
+                mapTypeControl: false,
+                streetViewControl: false,
+                fullscreenControl: false,
+                gestureHandling: 'greedy',
             });
-            autocomplete.addListener('place_changed', () => {
-                const place = autocomplete.getPlace();
-                if (!place.geometry?.location) return;
-                const newLat = place.geometry.location.lat();
-                const newLng = place.geometry.location.lng();
-                map.setCenter({ lat: newLat, lng: newLng });
-                map.setZoom(17);
-                marker.setPosition({ lat: newLat, lng: newLng });
-                setSearchQuery(place.formatted_address || '');
-                onLocationChange(newLat, newLng, place.formatted_address || '');
+
+            const marker = new google.maps.Marker({
+                position: initialLatLng,
+                map,
+                draggable: true,
             });
-        }
+
+            geocoderInstance.current = new google.maps.Geocoder();
+
+            marker.addListener('dragend', () => {
+                const pos = marker.getPosition();
+                reverseGeocode(pos.lat(), pos.lng());
+            });
+
+            map.addListener('click', (e: any) => {
+                marker.setPosition(e.latLng);
+                reverseGeocode(e.latLng.lat(), e.latLng.lng());
+            });
+
+            mapInstance.current = map;
+            markerInstance.current = marker;
+
+            if (searchInputRef.current) {
+                const autocomplete = new google.maps.places.Autocomplete(searchInputRef.current, {
+                    componentRestrictions: { country: 'id' },
+                    fields: ['geometry', 'formatted_address'],
+                });
+                autocomplete.addListener('place_changed', () => {
+                    const place = autocomplete.getPlace();
+                    if (!place.geometry?.location) return;
+                    const newLat = place.geometry.location.lat();
+                    const newLng = place.geometry.location.lng();
+                    map.setCenter({ lat: newLat, lng: newLng });
+                    map.setZoom(17);
+                    marker.setPosition({ lat: newLat, lng: newLng });
+                    setSearchQuery(place.formatted_address || '');
+                    onLocationChange(newLat, newLng, place.formatted_address || '');
+                });
+            }
+        };
+        void initPickerMap();
+        return () => { cancelled = true; };
     }, []);
 
     useEffect(() => {

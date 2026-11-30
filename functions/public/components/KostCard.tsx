@@ -3,14 +3,16 @@ import { Kost } from '../types';
 import { FORMAT_CURRENCY } from '../constants';
 import { getRoomEffectivePrice } from '../userService';
 import { Star, MapPin, ImageOff, ShieldCheck } from 'lucide-react';
+import { maskStreetAddress } from '../utils/locationPrivacy';
 
 interface KostCardProps {
   kost: Kost;
   onClick?: (id: string) => void;
   onDelete?: (id: string, type: 'kost' | 'database', name: string) => void;
+  showExactAddress?: boolean;
 }
 
-const KostCard: React.FC<KostCardProps> = ({ kost, onClick, onDelete }) => {
+const KostCard: React.FC<KostCardProps> = ({ kost, onClick, onDelete, showExactAddress = false }) => {
   const [imageError, setImageError] = useState(false);
 
   const isManaged = Boolean(kost.isManaged || (kost as any).is_managed);
@@ -168,7 +170,7 @@ const KostCard: React.FC<KostCardProps> = ({ kost, onClick, onDelete }) => {
           
           <div className="text-[#8c7263] text-xs font-medium flex items-center gap-1.5">
             <MapPin size={14} className="text-[#8c7263] shrink-0" />
-            <span className="truncate">{kost.address}</span>
+            <span className="truncate">{showExactAddress ? kost.address : maskStreetAddress(kost.address, kost.area, kost.city)}</span>
           </div>
         </div>
 

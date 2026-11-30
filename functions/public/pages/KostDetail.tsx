@@ -28,6 +28,7 @@ import {
   FAVORITES_UPDATED_EVENT 
 } from '../favoriteService';
 import { showToast, showConfirm } from '../utils/uiFeedback';
+import { getApproximateCoordinates, maskStreetAddress } from '../utils/locationPrivacy';
 
 interface KostDetailProps {
   kost: Kost;
@@ -81,9 +82,15 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
     );
   };
 
+  // === PRIVASI LOKASI GAYA AIRBNB (Opsi A: Non-login melihat area ±300m) ===
+  const canSeeExactLocation = Boolean(user?.uid || (user as any)?.id || hideBookingAndChat);
+  const displayAddress = canSeeExactLocation
+    ? (kost.address || '')
+    : maskStreetAddress(kost.address, kost.area, kost.city);
+
   // === SEO: Dynamic Meta Tags ===
   const kostName = kost.name || 'Kost Makassar';
-  const kostArea = kost.area || kost.address || 'Makassar';
+  const kostArea = kost.area || (canSeeExactLocation ? kost.address : '') || 'Makassar';
   const kostPrice = kost.price ? FORMAT_CURRENCY(kost.price) : '';
   const kostGender = (kost as any).gender === 'putra' ? 'Putra' : (kost as any).gender === 'putri' ? 'Putri' : (kost as any).gender === 'campur' ? 'Campur' : '';
   const genderLabel = kostGender ? ` Kost ${kostGender}` : ' Kost';
@@ -122,7 +129,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
     image: firstImage,
     address: {
       '@type': 'PostalAddress',
-      streetAddress: kost.address || '',
+      streetAddress: displayAddress,
       addressLocality: kostArea,
       addressRegion: 'Sulawesi Selatan',
       addressCountry: 'ID'
@@ -133,7 +140,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
       name: f,
       value: true
     })),
-    ...(kost.lat && kost.lng ? {
+    ...(canSeeExactLocation && kost.lat && kost.lng ? {
       geo: {
         '@type': 'GeoCoordinates',
         latitude: kost.lat,
@@ -1260,7 +1267,20 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
   const [activeRoute, setActiveRoute] = useState<ActiveRouteInfo | null>(null);
   const mapPreviewRef = React.useRef<HTMLDivElement>(null);
 
+  const triggerLocationLoginPrompt = () => {
+    showToast.info('Silakan login gratis untuk melihat titik GPS akurat, rute interaktif, dan alamat lengkap.');
+    if (onLoginRedirect) {
+      onLoginRedirect();
+    } else {
+      navigate(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    }
+  };
+
   const handleSelectRoute = (dest: ActiveRouteInfo) => {
+    if (!canSeeExactLocation) {
+      triggerLocationLoginPrompt();
+      return;
+    }
     // Jika rute yang sama diklik lagi, toggle off (kembali ke titik kost)
     if (activeRoute && activeRoute.name === dest.name && activeRoute.lat === dest.lat && activeRoute.lng === dest.lng) {
       setActiveRoute(null);
@@ -1280,21 +1300,32 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
   const originLat = kost.location?.lat || 0;
   const originLng = kost.location?.lng || 0;
 
-  // Dynamic Embed URL: Direction vs Single Pin
+  const approxCoords = useMemo(
+    () => getApproximateCoordinates(originLat, originLng, kost.id || kost.title || ''),
+    [originLat, originLng, kost.id, kost.title]
+  );
+
+  // Dynamic Embed URL: Exact vs Approximate Area (Opsi A)
   const currentEmbedUrl = useMemo(() => {
+    if (!canSeeExactLocation) {
+      return `https://maps.google.com/maps?q=${approxCoords.lat},${approxCoords.lng}&z=15&output=embed`;
+    }
     if (activeRoute && activeRoute.lat && activeRoute.lng && originLat && originLng) {
       return `https://maps.google.com/maps?saddr=${originLat},${originLng}&daddr=${activeRoute.lat},${activeRoute.lng}&output=embed`;
     }
     return `https://maps.google.com/maps?q=${originLat},${originLng}&z=16&output=embed`;
-  }, [originLat, originLng, activeRoute]);
+  }, [canSeeExactLocation, approxCoords.lat, approxCoords.lng, originLat, originLng, activeRoute]);
 
   // Dynamic External Navigation URL
   const externalMapsUrl = useMemo(() => {
+    if (!canSeeExactLocation) {
+      return `https://www.google.com/maps/search/?api=1&query=${approxCoords.lat},${approxCoords.lng}`;
+    }
     if (activeRoute && activeRoute.lat && activeRoute.lng && originLat && originLng) {
       return `https://www.google.com/maps/dir/?api=1&origin=${originLat},${originLng}&destination=${activeRoute.lat},${activeRoute.lng}`;
     }
     return `https://www.google.com/maps/search/?api=1&query=${originLat},${originLng}`;
-  }, [originLat, originLng, activeRoute]);
+  }, [canSeeExactLocation, approxCoords.lat, approxCoords.lng, originLat, originLng, activeRoute]);
 
   const periodLabels: Record<string, string> = {
     'harian': 'Per Hari',
@@ -1940,9 +1971,23 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
               </h1>
 
               {/* Address / Location */}
-              <div className="flex items-start text-gray-600 font-medium text-xs sm:text-sm lg:text-base gap-2">
-                <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 shrink-0 mt-0.5" />
-                <span className="leading-relaxed">{kost.address}, {kost.city}</span>
+              <div className="flex flex-wrap items-center text-gray-600 font-medium text-xs sm:text-sm lg:text-base gap-2">
+                <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 shrink-0" />
+                <span className="leading-relaxed">
+                  {canSeeExactLocation
+                    ? `${displayAddress}${kost.city && !displayAddress.toLowerCase().includes(kost.city.toLowerCase()) ? `, ${kost.city}` : ''}`
+                    : displayAddress}
+                </span>
+                {!canSeeExactLocation && (
+                  <button
+                    type="button"
+                    onClick={triggerLocationLoginPrompt}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[11px] font-bold transition-colors cursor-pointer"
+                  >
+                    <Lock size={11} />
+                    <span>Login untuk alamat lengkap</span>
+                  </button>
+                )}
               </div>
 
               {/* Optional Highlights / Keunggulan Chips */}
@@ -2270,7 +2315,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                         activeRoute ? 'h-96 sm:h-[420px] md:h-[460px]' : 'h-60 sm:h-72'
                       }`}>
                         {/* Floating Pill: Reset ke Titik Kost (Hanya saat rute aktif) */}
-                        {activeRoute && (
+                        {canSeeExactLocation && activeRoute && (
                           <button
                             type="button"
                             onClick={handleResetRoute}
@@ -2284,15 +2329,52 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
 
                         <iframe
                           key={currentEmbedUrl}
-                          title={activeRoute ? `Rute ke ${activeRoute.name}` : "Kost Location"}
+                          title={!canSeeExactLocation ? "Perkiraan Area Kost" : (activeRoute ? `Rute ke ${activeRoute.name}` : "Kost Location")}
                           width="100%"
                           height="100%"
                           style={{ border: 0 }}
                           loading="lazy"
                           allowFullScreen
                           src={currentEmbedUrl}
-                          className="w-full h-full object-cover"
+                          className={`w-full h-full object-cover ${!canSeeExactLocation ? 'pointer-events-none select-none' : ''}`}
                         ></iframe>
+
+                        {!canSeeExactLocation && (
+                          <>
+                            {/* Airbnb-style approximate area ring */}
+                            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-900/5">
+                              <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-full bg-orange-500/18 border-2 border-dashed border-orange-500/70 shadow-inner flex items-center justify-center">
+                                <div className="w-9 h-9 rounded-full bg-orange-600/90 text-white shadow-lg flex items-center justify-center">
+                                  <MapPin size={18} />
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Floating Unlock Location Banner */}
+                            <div className="absolute inset-x-3 bottom-3 z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white/95 backdrop-blur-md border border-orange-200/80 rounded-2xl px-4 py-3 shadow-lg">
+                              <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                                <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
+                                  <Lock size={15} />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-xs font-black text-gray-900 leading-tight">
+                                    Perkiraan Area Sekitar (±300m)
+                                  </p>
+                                  <p className="text-[11px] font-medium text-gray-500 leading-snug mt-0.5">
+                                    Login gratis untuk melihat titik GPS tepat, alamat lengkap &amp; rute ke kampus.
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={triggerLocationLoginPrompt}
+                                className="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-[11px] font-black uppercase tracking-wider shadow-sm transition-all active:scale-95 shrink-0 cursor-pointer"
+                              >
+                                Masuk untuk Lokasi Akurat
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     </div>
                   )}

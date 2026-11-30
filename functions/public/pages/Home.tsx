@@ -286,7 +286,7 @@ const Home: React.FC<HomeProps> = ({ onPageChange, onKostSelect, user, listings 
             ))
           ) : (
             featuredKosts.map((kost) => (
-              <KostCard key={kost.id} kost={kost} onClick={onKostSelect} />
+              <KostCard key={kost.id} kost={kost} onClick={onKostSelect} showExactAddress={Boolean(user)} />
             ))
           )}
 

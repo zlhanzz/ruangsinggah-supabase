@@ -13,6 +13,7 @@ import {
 } from '../../autoSensorService';
 import { PhotoSensorModal } from '../common/PhotoSensorModal';
 import { KmExtraFieldsSection } from '../common/KmExtraFieldsSection';
+import { loadGoogleMapsScript } from '../../utils/googleMapsLoader';
 import { 
     Zap, Home, ClipboardList, Wallet, User, Users, ShieldCheck, 
     Menu, X, LogOut, Bell, MessageSquare, Search,
@@ -635,6 +636,10 @@ export const KostManagerPropertyFormModal: React.FC<KostManagerPropertyFormModal
     const [landmarkSuggestions, setLandmarkSuggestions] = useState<any[]>([]);
 
     // Google Maps States
+    const [mapsReady, setMapsReady] = useState(Boolean((window as any).google?.maps));
+    useEffect(() => {
+        loadGoogleMapsScript().then(() => setMapsReady(true)).catch(() => {});
+    }, []);
     const kmMapRef = useRef<HTMLDivElement>(null);
     const kmMapInstance = useRef<any>(null);
     const kmMarkerInstance = useRef<any>(null);
@@ -843,7 +848,7 @@ export const KostManagerPropertyFormModal: React.FC<KostManagerPropertyFormModal
         } catch (e) {
             console.error('Mini Map Init Error:', e);
         }
-    }, [kmStep]);
+    }, [kmStep, mapsReady]);
 
     // Fullscreen Pop-up Map Initialization Effect
     useEffect(() => {
@@ -907,7 +912,7 @@ export const KostManagerPropertyFormModal: React.FC<KostManagerPropertyFormModal
                 modalMarkerInstance.current = null;
             }
         };
-    }, [isMapModalOpen]);
+    }, [isMapModalOpen, mapsReady]);
 
     const handleModalSearch = (text: string) => {
         setModalSearchQuery(text);

@@ -58,6 +58,7 @@ import {
 import { showToast, showConfirm } from '../utils/uiFeedback';
 import { getCurrentDate, setMockDate, getMockDateStr } from '../utils/timeUtils';
 import TimeSimulator from '../components/TimeSimulator';
+import { loadGoogleMapsScript } from '../utils/googleMapsLoader';
 
 
 
@@ -134,74 +135,82 @@ const LocationPicker: React.FC<{ lat: number; lng: number; onLocationChange: (la
     };
 
     useEffect(() => {
-        if (!mapContainerRef.current) return;
-        if (mapInstance.current) return;
+        let cancelled = false;
+        const initPickerMap = async () => {
+            if (!mapContainerRef.current || mapInstance.current) return;
 
-        const google = (window as any).google;
-        if (!google?.maps) {
-            console.error("Google Maps API not loaded");
-            return;
-        }
+            let google = (window as any).google;
+            if (!google?.maps) {
+                try {
+                    google = await loadGoogleMapsScript();
+                } catch (err) {
+                    console.error("Google Maps API not loaded", err);
+                    return;
+                }
+            }
+            if (cancelled || !mapContainerRef.current || mapInstance.current || !google?.maps) return;
 
-        const initialLatLng = { lat, lng };
+            const initialLatLng = { lat, lng };
 
-        const map = new google.maps.Map(mapContainerRef.current, {
-            center: initialLatLng,
-            zoom: 15,
-            mapTypeControl: false,
-            streetViewControl: false,
-            fullscreenControl: false,
-            gestureHandling: 'greedy',
-        });
-
-        const marker = new google.maps.Marker({
-            position: initialLatLng,
-            map,
-            draggable: true,
-        });
-
-        const geocoder = new google.maps.Geocoder();
-        geocoderInstance.current = geocoder;
-
-        marker.addListener('dragend', () => {
-            const pos = marker.getPosition();
-            reverseGeocode(pos.lat(), pos.lng());
-        });
-
-        map.addListener('click', (e: any) => {
-            marker.setPosition(e.latLng);
-            reverseGeocode(e.latLng.lat(), e.latLng.lng());
-        });
-
-        mapInstance.current = map;
-        markerInstance.current = marker;
-
-        // Setup Places Autocomplete on search input
-        if (searchInputRef.current) {
-            const autocomplete = new google.maps.places.Autocomplete(searchInputRef.current, {
-                componentRestrictions: { country: 'id' },
-                fields: ['geometry', 'formatted_address', 'address_components'],
+            const map = new google.maps.Map(mapContainerRef.current, {
+                center: initialLatLng,
+                zoom: 15,
+                mapTypeControl: false,
+                streetViewControl: false,
+                fullscreenControl: false,
+                gestureHandling: 'greedy',
             });
-            autocomplete.addListener('place_changed', () => {
-                const place = autocomplete.getPlace();
-                if (!place.geometry?.location) return;
-                const newLat = place.geometry.location.lat();
-                const newLng = place.geometry.location.lng();
-                map.setCenter({ lat: newLat, lng: newLng });
-                map.setZoom(17);
-                marker.setPosition({ lat: newLat, lng: newLng });
-                const components = place.address_components || [];
-                const getComp = (type: string) => components.find((c: any) => c.types.includes(type))?.long_name || '';
-                const rawCity = getComp('administrative_area_level_2') || getComp('locality') || getComp('administrative_area_level_1');
-                const rawArea = getComp('administrative_area_level_3') || getComp('sublocality_level_1') || getComp('sublocality') || getComp('neighborhood');
-                const city = rawCity.replace(/^(Kota\s+Administrasi\s+|Kota\s+|Kabupaten\s+|Kab\.\s+)/i, '').trim();
-                const area = rawArea.replace(/^(Kecamatan\s+|Kec\.\s+)/i, '').trim();
-                setSearchQuery(place.formatted_address || '');
-                onLocationChange(newLat, newLng, place.formatted_address || '', city, area);
-            });
-            autocompleteInstance.current = autocomplete;
-        }
 
+            const marker = new google.maps.Marker({
+                position: initialLatLng,
+                map,
+                draggable: true,
+            });
+
+            const geocoder = new google.maps.Geocoder();
+            geocoderInstance.current = geocoder;
+
+            marker.addListener('dragend', () => {
+                const pos = marker.getPosition();
+                reverseGeocode(pos.lat(), pos.lng());
+            });
+
+            map.addListener('click', (e: any) => {
+                marker.setPosition(e.latLng);
+                reverseGeocode(e.latLng.lat(), e.latLng.lng());
+            });
+
+            mapInstance.current = map;
+            markerInstance.current = marker;
+
+            // Setup Places Autocomplete on search input
+            if (searchInputRef.current) {
+                const autocomplete = new google.maps.places.Autocomplete(searchInputRef.current, {
+                    componentRestrictions: { country: 'id' },
+                    fields: ['geometry', 'formatted_address', 'address_components'],
+                });
+                autocomplete.addListener('place_changed', () => {
+                    const place = autocomplete.getPlace();
+                    if (!place.geometry?.location) return;
+                    const newLat = place.geometry.location.lat();
+                    const newLng = place.geometry.location.lng();
+                    map.setCenter({ lat: newLat, lng: newLng });
+                    map.setZoom(17);
+                    marker.setPosition({ lat: newLat, lng: newLng });
+                    const components = place.address_components || [];
+                    const getComp = (type: string) => components.find((c: any) => c.types.includes(type))?.long_name || '';
+                    const rawCity = getComp('administrative_area_level_2') || getComp('locality') || getComp('administrative_area_level_1');
+                    const rawArea = getComp('administrative_area_level_3') || getComp('sublocality_level_1') || getComp('sublocality') || getComp('neighborhood');
+                    const city = rawCity.replace(/^(Kota\s+Administrasi\s+|Kota\s+|Kabupaten\s+|Kab\.\s+)/i, '').trim();
+                    const area = rawArea.replace(/^(Kecamatan\s+|Kec\.\s+)/i, '').trim();
+                    setSearchQuery(place.formatted_address || '');
+                    onLocationChange(newLat, newLng, place.formatted_address || '', city, area);
+                });
+                autocompleteInstance.current = autocomplete;
+            }
+        };
+        void initPickerMap();
+        return () => { cancelled = true; };
     }, []);
 
     // Update marker & map center if props change from outside

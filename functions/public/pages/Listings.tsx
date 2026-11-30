@@ -466,7 +466,7 @@ const Listings: React.FC<ListingsProps> = ({ onKostClick, listings: initialListi
                       {/* Property Cards Grid (Server Filtered & Paginated) */}
                       <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 transition-opacity duration-200 ${loading ? 'opacity-60' : 'opacity-100'}`}>
                           {kosts.map(kost => (
-                              <KostCard key={kost.id} kost={kost} onClick={onKostClick} onDelete={onDelete} />
+                              <KostCard key={kost.id} kost={kost} onClick={onKostClick} onDelete={onDelete} showExactAddress={Boolean(user)} />
                           ))}
                       </div>
 

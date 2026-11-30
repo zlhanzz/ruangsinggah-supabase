@@ -28,6 +28,7 @@ import {
     deactivateKostManagerAndRestoreSelfListing
 } from '../../adminService';
 import { showToast, showConfirm } from '../../utils/uiFeedback';
+import { loadGoogleMapsScript } from '../../utils/googleMapsLoader';
 import { invalidatePropertiesCache } from '../../userService';
 import { notifySurveyRevisionRequested } from '../../notificationService';
 import { 
@@ -511,6 +512,13 @@ const KostManagerManagement: React.FC<KostManagerManagementProps> = ({
                     setLoadingDistances(false);
                     console.warn('[GoogleMapsService] Error:', err);
                 }
+            } else if (attempts === 0) {
+                attempts++;
+                loadGoogleMapsScript()
+                    .then(() => {
+                        if (!isCancelled) tryQueryGoogleMaps();
+                    })
+                    .catch(() => {});
             } else if (attempts < 8) {
                 attempts++;
                 setTimeout(tryQueryGoogleMaps, 350);
