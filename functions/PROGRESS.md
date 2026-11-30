@@ -2,6 +2,20 @@
 
 ## Fitur Selesai (Completed Features)
 
+### 506. Interaksi Swipe Real-Time ala Instagram pada Slide Foto Galeri `KostDetail.tsx` (`KostDetail.tsx`) (November 2026)
+- **Permintaan & Tujuan**:
+  - Memungkinkan pengguna menggeser foto (*swipe/drag*) ke kiri maupun ke kanan secara langsung seperti Instagram pada galeri foto [KostDetail.tsx](file:///c:/Users/ZHULL/Desktop/Firebase%20to%20Supabase/functions/public/pages/KostDetail.tsx), sambil **tetap mempertahankan 100% layout visual yang ada** (aspek rasio, badge counter `X / N FOTO`, caption overlay, dan strip thumbnail horizontal).
+- **Implementasi Solusi**:
+  1. **Live 1:1 Horizontal Drag Follow (`KostDetail.tsx`)**:
+     - Menambahkan handler sentuh (`onTouchStart` / `onTouchMove` / `onTouchEnd` / `onTouchCancel`) dan pointer mouse (`onMouseDown` / `onMouseMove` / `onMouseUp` / `onMouseLeave`) pada bingkai galeri utama (`galleryViewportRef`) dengan `touch-pan-y select-none` serta `draggable={false}` pada elemen `<img>`.
+     - Deteksi penguncian sumbu awal `6px`: bila gestur vertikal lebih dominan pada perangkat sentuh, drag otomatis menyerahkan kontrol agar scroll halaman vertikal tetap mulus.
+     - Selama digeser, slide bergerak real-time (`translate3d(calc(-${currentPhoto * 100}% + ${dragOffsetPx}px), 0, 0)`) dengan efek *rubber-band* (`0.28x`) pada ujung foto pertama/terakhir, lalu snap halus `duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]` memakai ambang batas jarak / *quick flick* (`< 240ms`).
+  2. **Sinkronisasi Auto-Center Strip Thumbnail (`thumbnailStripRef`)**:
+     - Menambahkan `scrollTo({ left, behavior: 'smooth' })` internal pada strip thumbnail setiap kali `currentPhoto` berubah, sehingga thumbnail aktif selalu tampil di tengah strip tanpa mengganggu guliran vertikal halaman.
+- **Verifikasi**:
+  - `npm.cmd --prefix functions/public run lint` (`tsc --noEmit`): **Exit Code `0` (`0` error TypeScript)**.
+  - `npm.cmd --prefix functions/public run build`: **Exit Code `0` (`✓ 2521 modules transformed.`, `✓ built in 37.81s`)**.
+
 ### 505. Opsi A — Privasi Lokasi Gaya Airbnb (Non-Login) & On-Demand Lazy Load Google Maps SDK (`locationPrivacy.ts`, `googleMapsLoader.ts`, `index.html`, `KostDetail.tsx`, `KostCard.tsx`, `Home.tsx`, `Listings.tsx`, `Profile.tsx`, `KostFormMitra.tsx`, `AgentDashboard.tsx`, `Dashboard.tsx`, `KostManagerLanding.tsx`, `KostManagerManagement.tsx`, `KostManagerPortal.tsx`, `KostManagerPropertyFormModal.tsx`) (November 2026)
 - **Permintaan & Tujuan**:
   - Mengoptimalkan beban halaman publik & keamanan API Google Maps dengan menghapus pemuatan global `<script maps.googleapis.com>` di `index.html` menjadi *on-demand lazy loader*.

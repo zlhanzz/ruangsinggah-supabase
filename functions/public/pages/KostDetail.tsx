@@ -70,6 +70,18 @@ const InfoSection: React.FC<{ title: string; children: React.ReactNode; defaultO
 
 const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user, onLoginRedirect, validateProfile, hideBookingAndChat = false }) => {
   const [currentPhoto, setCurrentPhoto] = useState(0);
+  const [dragOffsetPx, setDragOffsetPx] = useState(0);
+  const [isDraggingSlide, setIsDraggingSlide] = useState(false);
+  const galleryViewportRef = React.useRef<HTMLDivElement>(null);
+  const thumbnailStripRef = React.useRef<HTMLDivElement>(null);
+  const swipeStateRef = React.useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    startTime: number;
+    lockedAxis: 'x' | 'y' | null;
+    lastDx: number;
+  }>({ active: false, startX: 0, startY: 0, startTime: 0, lockedAxis: null, lastDx: 0 });
   const [selectedParentTypeIdx, setSelectedParentTypeIdx] = useState(0);
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
   const [hasSelectedSpecificRoom, setHasSelectedSpecificRoom] = useState(false);
@@ -936,6 +948,82 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
   const nextPhoto = () => setCurrentPhoto((prev) => (prev + 1) % (displayedImages.length || 1));
   const prevPhoto = () => setCurrentPhoto((prev) => (prev - 1 + (displayedImages.length || 1)) % (displayedImages.length || 1));
 
+  // Auto-center active thumbnail inside horizontal strip without scrolling page vertically
+  useEffect(() => {
+    const strip = thumbnailStripRef.current;
+    if (!strip) return;
+    const activeBtn = strip.children[currentPhoto] as HTMLElement | undefined;
+    if (!activeBtn) return;
+    const targetLeft = activeBtn.offsetLeft - strip.clientWidth / 2 + activeBtn.clientWidth / 2;
+    strip.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+  }, [currentPhoto, displayedImages.length]);
+
+  const startGalleryDrag = (clientX: number, clientY: number, target: EventTarget | null) => {
+    if (displayedImages.length <= 1) return;
+    if (target instanceof Element && target.closest('button')) return;
+    swipeStateRef.current = {
+      active: true,
+      startX: clientX,
+      startY: clientY,
+      startTime: Date.now(),
+      lockedAxis: null,
+      lastDx: 0
+    };
+  };
+
+  const moveGalleryDrag = (clientX: number, clientY: number, isTouch: boolean) => {
+    const st = swipeStateRef.current;
+    if (!st.active) return;
+
+    const dx = clientX - st.startX;
+    const dy = clientY - st.startY;
+
+    if (!st.lockedAxis) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      if (isTouch && Math.abs(dy) > Math.abs(dx)) {
+        // User intends vertical page scrolling -> yield immediately
+        st.active = false;
+        st.lockedAxis = 'y';
+        setIsDraggingSlide(false);
+        setDragOffsetPx(0);
+        return;
+      }
+      st.lockedAxis = 'x';
+      setIsDraggingSlide(true);
+    }
+
+    if (st.lockedAxis === 'x') {
+      const atStart = currentPhoto === 0 && dx > 0;
+      const atEnd = currentPhoto >= displayedImages.length - 1 && dx < 0;
+      const damped = (atStart || atEnd) ? dx * 0.28 : dx;
+      st.lastDx = dx;
+      setDragOffsetPx(damped);
+    }
+  };
+
+  const endGalleryDrag = () => {
+    const st = swipeStateRef.current;
+    if (!st.active) return;
+    st.active = false;
+
+    const rawDx = st.lastDx;
+    const elapsed = Date.now() - st.startTime;
+    const width = galleryViewportRef.current?.clientWidth || 360;
+    const threshold = Math.min(72, Math.max(36, width * 0.14));
+    const isQuickFlick = elapsed < 240 && Math.abs(rawDx) > 22;
+
+    if (st.lockedAxis === 'x' && (Math.abs(rawDx) > threshold || isQuickFlick)) {
+      if (rawDx < 0 && currentPhoto < displayedImages.length - 1) {
+        setCurrentPhoto((prev) => Math.min(displayedImages.length - 1, prev + 1));
+      } else if (rawDx > 0 && currentPhoto > 0) {
+        setCurrentPhoto((prev) => Math.max(0, prev - 1));
+      }
+    }
+
+    setIsDraggingSlide(false);
+    setDragOffsetPx(0);
+  };
+
   const handleBookingClick = async () => {
     if (kost.isManaged) {
       if (!selectedChildRoom || !selectedChildRoom.isAvailable) {
@@ -1735,27 +1823,53 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
           <div className="lg:col-span-2 space-y-8 lg:space-y-12">
             {/* Gallery Section with Isolated Room Photos */}
             <div>
-              <div className="relative group aspect-square lg:aspect-video rounded-3xl lg:rounded-[3rem] overflow-hidden shadow-2xl bg-gray-900 border border-gray-100 mb-4">
-                <div className="absolute inset-0 flex transition-transform duration-700 ease-out" style={{ transform: `translateX(-${currentPhoto * 100}%)` }}>
+              <div
+                ref={galleryViewportRef}
+                onTouchStart={(e) => {
+                  if (e.touches.length === 1) {
+                    startGalleryDrag(e.touches[0].clientX, e.touches[0].clientY, e.target);
+                  }
+                }}
+                onTouchMove={(e) => {
+                  if (e.touches.length === 1) {
+                    moveGalleryDrag(e.touches[0].clientX, e.touches[0].clientY, true);
+                  }
+                }}
+                onTouchEnd={endGalleryDrag}
+                onTouchCancel={endGalleryDrag}
+                onMouseDown={(e) => {
+                  if (e.button === 0) {
+                    startGalleryDrag(e.clientX, e.clientY, e.target);
+                  }
+                }}
+                onMouseMove={(e) => moveGalleryDrag(e.clientX, e.clientY, false)}
+                onMouseUp={endGalleryDrag}
+                onMouseLeave={endGalleryDrag}
+                className={`relative group aspect-square lg:aspect-video rounded-3xl lg:rounded-[3rem] overflow-hidden shadow-2xl bg-gray-900 border border-gray-100 mb-4 touch-pan-y select-none ${displayedImages.length > 1 ? (isDraggingSlide ? 'cursor-grabbing' : 'cursor-grab') : ''}`}
+              >
+                <div
+                  className={`absolute inset-0 flex ${isDraggingSlide ? 'transition-none' : 'transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'}`}
+                  style={{ transform: `translate3d(calc(-${currentPhoto * 100}% + ${dragOffsetPx}px), 0, 0)` }}
+                >
                   {displayedImages.map((img, idx) => (
-                    <img key={idx} src={img} className="w-full h-full object-cover shrink-0" alt={`Slide ${idx + 1}`} />
+                    <img key={idx} src={img} draggable={false} className="w-full h-full object-cover shrink-0 select-none" alt={`Slide ${idx + 1}`} />
                   ))}
                 </div>
 
                 {/* Left/Right Navigation Controls */}
                 {displayedImages.length > 1 && (
-                  <div className="absolute inset-0 flex items-center justify-between p-4 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button onClick={prevPhoto} className="p-3 bg-black/40 backdrop-blur-md text-white rounded-full hover:bg-white hover:text-orange-500 transition-all border border-white/20 cursor-pointer">
+                  <div className="absolute inset-0 flex items-center justify-between p-4 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                    <button onClick={prevPhoto} className="pointer-events-auto p-3 bg-black/40 backdrop-blur-md text-white rounded-full hover:bg-white hover:text-orange-500 transition-all border border-white/20 cursor-pointer">
                       <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M15 19l-7-7 7-7" /></svg>
                     </button>
-                    <button onClick={nextPhoto} className="p-3 bg-black/40 backdrop-blur-md text-white rounded-full hover:bg-white hover:text-orange-500 transition-all border border-white/20 cursor-pointer">
+                    <button onClick={nextPhoto} className="pointer-events-auto p-3 bg-black/40 backdrop-blur-md text-white rounded-full hover:bg-white hover:text-orange-500 transition-all border border-white/20 cursor-pointer">
                       <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M9 5l7 7-7 7" /></svg>
                     </button>
                   </div>
                 )}
 
                 {/* Active Photo Info & Counter Badge */}
-                <div className="absolute bottom-6 right-6 max-w-[85%] bg-black/60 backdrop-blur-md text-white px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest border border-white/15 flex items-center gap-2">
+                <div className="pointer-events-none absolute bottom-6 right-6 max-w-[85%] bg-black/60 backdrop-blur-md text-white px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest border border-white/15 flex items-center gap-2">
                   <Camera size={12} className="text-orange-400 shrink-0" />
                   <span className="shrink-0">{currentPhoto + 1} / {displayedImages.length} FOTO</span>
                   {(currentPhotoItem?.label || currentPhotoItem?.category) ? (
@@ -1783,7 +1897,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
 
               {/* Thumbnails Strip (Preview Foto Carousel - 1 Baris Horizontal Rapi) */}
               {displayedImages.length > 1 && (
-                <div className="flex gap-3 overflow-x-auto pb-2 px-1 scrollbar-hide mb-4">
+                <div ref={thumbnailStripRef} className="flex gap-3 overflow-x-auto pb-2 px-1 scrollbar-hide mb-4">
                   {displayedImages.map((img, idx) => (
                     <button
                       key={idx}
