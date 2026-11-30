@@ -2,17 +2,26 @@
 
 // --- IMPOR YANG DIBUTUHKAN ---
 import * as functions from 'firebase-functions/v2';
+import { setGlobalOptions } from 'firebase-functions/v2/options';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { URL } from 'url';
 import {
   verifyMidtransSignature,
   verifyWebhookAmountMatch,
   requireVerifiedAdmin,
+  requireVerifiedUser,
   resolveAuthoritativePaymentAmount,
   buildVerifiedItemDetails,
   isValidUuid,
-  validateWithdrawalTransition
+  validateWithdrawalTransition,
+  getClientIp,
+  checkInMemoryRateLimit,
+  verifyTurnstileToken,
+  sanitizeAuthSignupRequest,
+  isAllowedMapShortUrl
 } from './securityHelpers.js';
+
+setGlobalOptions({ maxInstances: 20 });
 // Heavy imports (admin, Storage, googleDriveUtils) are lazy-loaded below to avoid deployment timeouts
 
 
@@ -21,6 +30,7 @@ import { defineString } from 'firebase-functions/params';
 const supabaseUrlParam = defineString('SUPABASE_URL');
 const supabaseKeyParam = defineString('SUPABASE_SERVICE_ROLE_KEY');
 const brevoApiKeyParam = defineString('BREVO_API_KEY');
+const turnstileSecretParam = defineString('TURNSTILE_SECRET_KEY', { default: '' });
 
 const midtransMerchantIdParam = defineString('MIDTRANS_MERCHANT_ID');
 const midtransClientKeyParam = defineString('MIDTRANS_CLIENT_KEY');
@@ -915,6 +925,20 @@ async function completeBookingProcess(supabase: any, orderId: string) {
  */
 export const createMidtransPayment = functions.https.onRequest({ cors: true }, async (req, res) => {
   const { productId, productType, userId, metadata, existingOrderId } = req.body;
+
+  const clientIp = getClientIp(req);
+  const ipRate = checkInMemoryRateLimit({ key: `payment:ip:${clientIp}`, maxRequests: 20, windowMs: 60 * 1000 });
+  if (!ipRate.allowed) {
+    res.status(429).send({ message: `Terlalu banyak permintaan pembayaran. Coba lagi dalam ${ipRate.retryAfterSeconds} detik.` });
+    return;
+  }
+  if (userId) {
+    const userRate = checkInMemoryRateLimit({ key: `payment:user:${String(userId)}`, maxRequests: 10, windowMs: 60 * 1000 });
+    if (!userRate.allowed) {
+      res.status(429).send({ message: `Batas percobaan pembayaran tercapai. Tunggu ${userRate.retryAfterSeconds} detik.` });
+      return;
+    }
+  }
   
   // [SECURITY] Anti-Spam Validation
   const spamCheck = validateAntiSpam(req.body);
@@ -2189,17 +2213,54 @@ export async function syncResidentStatus(trxId: string, options: { overrideMasaS
  * handleCustomAuthEmail: Generates a Supabase auth link and sends it via Brevo.
  */
 export const handleCustomAuthEmail = functions.https.onRequest({ cors: true }, async (req, res) => {
-  const { type, email, password, metadata: userMetadata } = req.body;
+  if (req.method !== 'POST') {
+    res.status(405).send({ message: 'Method not allowed' });
+    return;
+  }
+
   try {
+    const clientIp = getClientIp(req);
+    const ipRate = checkInMemoryRateLimit({ key: `auth_email:ip:${clientIp}`, maxRequests: 10, windowMs: 10 * 60 * 1000 });
+    if (!ipRate.allowed) {
+      res.status(429).send({ message: `Terlalu banyak percobaan. Silakan tunggu ${ipRate.retryAfterSeconds} detik.` });
+      return;
+    }
+
+    const turnstileCheck = await verifyTurnstileToken({
+      token: req.body?.turnstileToken,
+      remoteIp: clientIp,
+      secretKey: turnstileSecretParam.value()
+    });
+    if (!turnstileCheck.ok) {
+      res.status(403).send({ message: turnstileCheck.reason || 'Verifikasi keamanan gagal.' });
+      return;
+    }
+
+    const sanitized = sanitizeAuthSignupRequest(req.body);
+    if (!sanitized.valid || !sanitized.type || !sanitized.email) {
+      res.status(400).send({ message: sanitized.reason || 'Permintaan tidak valid.' });
+      return;
+    }
+
+    const emailRate = checkInMemoryRateLimit({ key: `auth_email:addr:${sanitized.email}`, maxRequests: 4, windowMs: 10 * 60 * 1000 });
+    if (!emailRate.allowed) {
+      res.status(429).send({ message: `Email ke alamat ini baru saja dikirim. Tunggu ${emailRate.retryAfterSeconds} detik.` });
+      return;
+    }
+
     const supabase = getSupabase();
     if (!supabase) throw new Error('DB Client error');
 
-    const redirectUrl = req.body.redirectTo || 'https://ruangsinggah.id/login';
+    const { password } = req.body || {};
+    const type = sanitized.type;
+    const email = sanitized.email;
+    const redirectUrl = sanitized.redirectTo || 'https://ruangsinggah.id/login';
+
     const { data, error } = await supabase.auth.admin.generateLink({
       type,
       email,
-      password: password || Math.random().toString(36).slice(-10),
-      options: { data: userMetadata || {}, redirectTo: redirectUrl }
+      password: type === 'signup' ? (password || Math.random().toString(36).slice(-10)) : undefined,
+      options: { data: sanitized.safeMetadata || {}, redirectTo: redirectUrl }
     });
     if (error) throw error;
     
@@ -2350,6 +2411,20 @@ export const sendSurveyStatusEmail = functions.https.onRequest({ cors: true }, a
     const supabase = getSupabase();
     if (!supabase) throw new Error('DB Error');
 
+    const caller = await requireVerifiedUser(req, res, supabase);
+    if (!caller) return;
+
+    const rate = checkInMemoryRateLimit({ key: `survey_email:user:${caller.id}`, maxRequests: 15, windowMs: 60 * 1000 });
+    if (!rate.allowed) {
+      res.status(429).send({ message: `Terlalu banyak notifikasi dikirim. Coba lagi dalam ${rate.retryAfterSeconds} detik.` });
+      return;
+    }
+
+    if (directAgentEmail && !caller.isAdmin) {
+      res.status(403).send({ message: 'Forbidden: Only admins may specify custom recipient emails.' });
+      return;
+    }
+
     let survey: any = null;
     if (surveyId) {
       // 1. Coba cari di survey_requests
@@ -2372,6 +2447,7 @@ export const sendSurveyStatusEmail = functions.https.onRequest({ cors: true }, a
         if (kmSurv) {
           survey = {
             id: kmSurv.id,
+            user_id: kmSurv.kostmanager_requests?.user_id,
             kost_name: kmSurv.kostmanager_requests?.kost_name || directKostName || 'Kost',
             kost_address: kmSurv.kostmanager_requests?.kost_address || '',
             assigned_agent_id: kmSurv.assigned_agent_id,
@@ -2380,6 +2456,13 @@ export const sendSurveyStatusEmail = functions.https.onRequest({ cors: true }, a
           };
         }
       }
+    }
+
+    const isPrivilegedRole = caller.isAdmin || caller.role === 'survey_agent' || caller.role === 'agent';
+    const isRelatedUser = survey && (survey.assigned_agent_id === caller.id || survey.user_id === caller.id);
+    if (!isPrivilegedRole && !isRelatedUser) {
+      res.status(403).send({ message: 'Forbidden: Not authorized to trigger survey notification for this record.' });
+      return;
     }
 
     const userName = survey?.users?.full_name || 'Pelanggan';
@@ -2715,6 +2798,10 @@ export const sendMitraStatusEmail = functions.https.onRequest({ cors: true }, as
   }
 
   try {
+    const supabase = getSupabase();
+    const adminUser = await requireVerifiedAdmin(req, res, supabase);
+    if (!adminUser) return;
+
     const brevoApiKey = brevoApiKeyParam.value();
     if (!brevoApiKey) throw new Error('BREVO_API_KEY missing');
 
@@ -2894,6 +2981,10 @@ export const sendPropertyPublishedEmail = functions.https.onRequest({ cors: true
   }
 
   try {
+    const supabase = getSupabase();
+    const adminUser = await requireVerifiedAdmin(req, res, supabase);
+    if (!adminUser) return;
+
     const brevoApiKey = brevoApiKeyParam.value();
     if (!brevoApiKey) throw new Error('BREVO_API_KEY missing');
 
@@ -3037,6 +3128,28 @@ export const sendOtpEmail = functions.https.onRequest({ cors: true }, async (req
   }
 
   try {
+    const supabase = getSupabase();
+    const caller = await requireVerifiedUser(req, res, supabase);
+    if (!caller) return;
+
+    const targetEmail = String(email).trim().toLowerCase();
+    if (!caller.isAdmin && caller.email?.toLowerCase() !== targetEmail) {
+      res.status(403).send({ message: 'Forbidden: OTP email may only be sent to your own registered email.' });
+      return;
+    }
+
+    const cleanOtp = String(otp).trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      res.status(400).send({ message: 'Format kode OTP tidak valid.' });
+      return;
+    }
+
+    const otpRate = checkInMemoryRateLimit({ key: `otp_email:user:${caller.id}`, maxRequests: 4, windowMs: 5 * 60 * 1000 });
+    if (!otpRate.allowed) {
+      res.status(429).send({ message: `Permintaan OTP terlalu sering. Tunggu ${otpRate.retryAfterSeconds} detik.` });
+      return;
+    }
+
     const brevoApiKey = brevoApiKeyParam.value();
     if (!brevoApiKey) throw new Error('BREVO_API_KEY missing');
 
@@ -3091,20 +3204,48 @@ export const sendOtpEmail = functions.https.onRequest({ cors: true }, async (req
 // --- MAP SHORT LINK RESOLVER ENDPOINT ---
 export const resolveMapShortLink = functions.https.onRequest({ cors: true }, async (req, res) => {
   try {
+    const supabase = getSupabase();
+    const caller = await requireVerifiedUser(req, res, supabase);
+    if (!caller) return;
+
+    const mapRate = checkInMemoryRateLimit({ key: `map_short:user:${caller.id}`, maxRequests: 25, windowMs: 60 * 1000 });
+    if (!mapRate.allowed) {
+      res.status(429).send({ error: `Rate limit exceeded. Retry in ${mapRate.retryAfterSeconds}s.` });
+      return;
+    }
+
     const shortUrl = req.query.url as string;
     if (!shortUrl) {
       res.status(400).send({ error: 'URL parameter is required' });
       return;
     }
 
+    if (!isAllowedMapShortUrl(shortUrl)) {
+      res.status(400).send({ error: 'Only official HTTPS Google Maps URLs are permitted.' });
+      return;
+    }
+
     console.log("resolveMapShortLink: resolving URL:", shortUrl);
 
-    const response = await fetch(shortUrl, {
-      method: 'GET',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-      }
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    let response: Response;
+    try {
+      response = await fetch(shortUrl, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+        }
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    if (response.url && !isAllowedMapShortUrl(response.url)) {
+      res.status(400).send({ error: 'Redirect target is not a permitted Google Maps URL.' });
+      return;
+    }
 
     const html = await response.text();
     console.log("resolveMapShortLink: fetched page length:", html.length);

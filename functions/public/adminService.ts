@@ -12,6 +12,31 @@ import {
   processPhotoWithAutoSensor as processPhotoCore
 } from './autoSensorService';
 
+async function triggerMitraStatusEmail(payload: {
+  email: string;
+  name: string;
+  status: string;
+  reason?: string;
+  type: 'registration' | 'verification';
+}): Promise<void> {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const res = await fetch('https://us-central1-ruangsinggahid-3afb2.cloudfunctions.net/sendMitraStatusEmail', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {})
+      },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      console.warn('Failed to send status email notification via Cloud Function');
+    }
+  } catch (err) {
+    console.warn('Error sending status email notification:', err);
+  }
+}
+
 // ---- TYPE DEF ----
 export interface BasicPropertyInfo extends Omit<Partial<Kost>, 'status' | 'imageUrls' | 'videoUrls'> {
   id: string;
@@ -4813,18 +4838,12 @@ export async function updateAgentVerificationStatus(agentId: string, status: 've
   // Send status email if possible
   const { data: usr } = await supabase.from('users').select('email, name, full_name').eq('id', agentId).single();
   if (usr && usr.email) {
-    fetch('https://us-central1-ruangsinggahid-3afb2.cloudfunctions.net/sendMitraStatusEmail', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: usr.email,
-        name: usr.full_name || usr.name,
-        status: finalStatus,
-        reason,
-        type: 'verification'
-      })
-    }).catch(err => {
-      console.warn('Error sending status email notification:', err);
+    triggerMitraStatusEmail({
+      email: usr.email,
+      name: usr.full_name || usr.name,
+      status: finalStatus,
+      reason,
+      type: 'verification'
     });
   }
 }
@@ -4912,18 +4931,12 @@ export async function unbanAgentRequest(userId: string): Promise<void> {
 
   const { data: usr } = await supabase.from('users').select('email, name, full_name').eq('id', userId).single();
   if (usr && usr.email) {
-    fetch('https://us-central1-ruangsinggahid-3afb2.cloudfunctions.net/sendMitraStatusEmail', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: usr.email,
-        name: usr.full_name || usr.name,
-        status: 'unbanned',
-        reason: 'Akun agen Anda telah diaktifkan kembali oleh admin. Anda sekarang dapat mengajukan verifikasi ulang.',
-        type: 'verification'
-      })
-    }).catch(err => {
-      console.warn('Error sending status email notification:', err);
+    triggerMitraStatusEmail({
+      email: usr.email,
+      name: usr.full_name || usr.name,
+      status: 'unbanned',
+      reason: 'Akun agen Anda telah diaktifkan kembali oleh admin. Anda sekarang dapat mengajukan verifikasi ulang.',
+      type: 'verification'
     });
   }
 }
@@ -5189,22 +5202,12 @@ export async function updateMitraRequestStatus(
 
   // 4. Trigger sendMitraStatusEmail Cloud Function
   if (targetEmail) {
-    fetch('https://us-central1-ruangsinggahid-3afb2.cloudfunctions.net/sendMitraStatusEmail', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: targetEmail,
-        name: targetName,
-        status: finalStatus,
-        reason,
-        type
-      })
-    }).then(res => {
-      if (!res.ok) {
-        console.warn('Failed to send status email notification via Cloud Function');
-      }
-    }).catch(err => {
-      console.warn('Error sending status email notification:', err);
+    triggerMitraStatusEmail({
+      email: targetEmail,
+      name: targetName,
+      status: finalStatus,
+      reason,
+      type
     });
   }
 }
@@ -5267,22 +5270,12 @@ export async function banMitraRequest(
   }
 
   if (targetEmail) {
-    fetch('https://us-central1-ruangsinggahid-3afb2.cloudfunctions.net/sendMitraStatusEmail', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: targetEmail,
-        name: targetName,
-        status: 'banned',
-        reason,
-        type
-      })
-    }).then(res => {
-      if (!res.ok) {
-        console.warn('Failed to send status email notification via Cloud Function');
-      }
-    }).catch(err => {
-      console.warn('Error sending status email notification:', err);
+    triggerMitraStatusEmail({
+      email: targetEmail,
+      name: targetName,
+      status: 'banned',
+      reason,
+      type
     });
   }
 }
@@ -6042,18 +6035,12 @@ export async function unbanMitraRequest(userId: string): Promise<void> {
 
   const { data: usr } = await supabase.from('users').select('email, name, full_name').eq('id', userId).single();
   if (usr && usr.email) {
-    fetch('https://us-central1-ruangsinggahid-3afb2.cloudfunctions.net/sendMitraStatusEmail', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: usr.email,
-        name: usr.full_name || usr.name,
-        status: 'unbanned',
-        reason: 'Akun Anda telah diaktifkan kembali oleh admin. Anda sekarang dapat mengajukan verifikasi ulang.',
-        type: 'verification'
-      })
-    }).catch(err => {
-      console.warn('Error sending status email notification:', err);
+    triggerMitraStatusEmail({
+      email: usr.email,
+      name: usr.full_name || usr.name,
+      status: 'unbanned',
+      reason: 'Akun Anda telah diaktifkan kembali oleh admin. Anda sekarang dapat mengajukan verifikasi ulang.',
+      type: 'verification'
     });
   }
 }

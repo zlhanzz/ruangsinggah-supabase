@@ -7,7 +7,12 @@ import {
   resolveAuthoritativePaymentAmount,
   buildVerifiedItemDetails,
   validateWithdrawalRequestEligibility,
-  validateWithdrawalTransition
+  validateWithdrawalTransition,
+  sanitizeAuthSignupRequest,
+  isAllowedMapShortUrl,
+  checkInMemoryRateLimit,
+  resetRateLimitStore,
+  verifyTurnstileToken
 } from '../lib/securityHelpers.js';
 
 function makeMockSupabase({
@@ -259,4 +264,98 @@ test('Withdrawal state machine enforces one-way transition & mandatory audit fie
     }).valid,
     false
   );
+});
+
+test('Auth signup sanitization blocks role privilege escalation and open redirects', () => {
+  const adminAttempt = sanitizeAuthSignupRequest({
+    type: 'signup',
+    email: 'Hacker@Example.com',
+    redirectTo: 'https://ruangsinggah.id/login?verified=true',
+    metadata: { role: 'admin', is_admin: true, full_name: 'Attacker' }
+  });
+  assert.equal(adminAttempt.valid, true);
+  assert.equal(adminAttempt.safeMetadata.role, 'user');
+  assert.equal(adminAttempt.safeMetadata.is_admin, undefined);
+
+  const validOwner = sanitizeAuthSignupRequest({
+    type: 'signup',
+    email: 'owner@ruangsinggah.id',
+    redirectTo: 'https://ruangsinggah.id/login?verified=true&role=owner',
+    metadata: { role: 'owner', referred_by: 'abc123' }
+  });
+  assert.equal(validOwner.valid, true);
+  assert.equal(validOwner.safeMetadata.role, 'owner');
+  assert.equal(validOwner.safeMetadata.referred_by, 'ABC123');
+
+  const evilRedirect = sanitizeAuthSignupRequest({
+    type: 'recovery',
+    email: 'victim@ruangsinggah.id',
+    redirectTo: 'https://evil-phishing.com/steal-token'
+  });
+  assert.equal(evilRedirect.valid, false);
+
+  const unsupportedType = sanitizeAuthSignupRequest({
+    type: 'invite',
+    email: 'victim@ruangsinggah.id'
+  });
+  assert.equal(unsupportedType.valid, false);
+});
+
+test('SSRF allowlist only permits official HTTPS Google Maps URLs', () => {
+  assert.equal(isAllowedMapShortUrl('https://maps.app.goo.gl/AbCdEf123'), true);
+  assert.equal(isAllowedMapShortUrl('https://goo.gl/maps/XYZ'), true);
+  assert.equal(isAllowedMapShortUrl('https://www.google.com/maps/place/Makassar'), true);
+
+  assert.equal(isAllowedMapShortUrl('http://127.0.0.1:8080/admin'), false);
+  assert.equal(isAllowedMapShortUrl('http://169.254.169.254/latest/meta-data/'), false);
+  assert.equal(isAllowedMapShortUrl('https://169.254.169.254/latest/meta-data/'), false);
+  assert.equal(isAllowedMapShortUrl('https://evil.com/maps'), false);
+  assert.equal(isAllowedMapShortUrl('https://www.google.com/search?q=test'), false);
+});
+
+test('In-memory sliding-window rate limiter enforces burst limits and resets cleanly', () => {
+  resetRateLimitStore();
+  const key = 'test:ip:1.2.3.4';
+  assert.equal(checkInMemoryRateLimit({ key, maxRequests: 2, windowMs: 60000, nowMs: 1000 }).allowed, true);
+  assert.equal(checkInMemoryRateLimit({ key, maxRequests: 2, windowMs: 60000, nowMs: 2000 }).allowed, true);
+
+  const blocked = checkInMemoryRateLimit({ key, maxRequests: 2, windowMs: 60000, nowMs: 3000 });
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfterSeconds >= 58);
+
+  const afterWindow = checkInMemoryRateLimit({ key, maxRequests: 2, windowMs: 60000, nowMs: 65000 });
+  assert.equal(afterWindow.allowed, true);
+});
+
+test('Cloudflare Turnstile verifier skips gracefully when unconfigured and validates when configured', async () => {
+  const unconfigured = await verifyTurnstileToken({ token: '', secretKey: '' });
+  assert.equal(unconfigured.ok, true);
+  assert.equal(unconfigured.skipped, true);
+
+  const missingToken = await verifyTurnstileToken({ token: '', secretKey: '0xSECRET' });
+  assert.equal(missingToken.ok, false);
+
+  const mockSuccessFetch = async () => ({
+    ok: true,
+    json: async () => ({ success: true })
+  });
+  const valid = await verifyTurnstileToken({
+    token: 'tok-valid',
+    remoteIp: '1.2.3.4',
+    secretKey: '0xSECRET',
+    fetchFn: mockSuccessFetch
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.skipped, false);
+
+  const mockFailFetch = async () => ({
+    ok: true,
+    json: async () => ({ success: false, 'error-codes': ['invalid-input-response'] })
+  });
+  const rejected = await verifyTurnstileToken({
+    token: 'tok-bad',
+    secretKey: '0xSECRET',
+    fetchFn: mockFailFetch
+  });
+  assert.equal(rejected.ok, false);
 });

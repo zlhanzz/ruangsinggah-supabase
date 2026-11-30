@@ -3955,7 +3955,10 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                 ? `http://localhost:5001/ruangsinggahid-3afb2/us-central1/resolveMapShortLink?url=${encodeURIComponent(shortUrl)}`
                 : `https://resolvemapshortlink-hzxlewhsuq-uc.a.run.app?url=${encodeURIComponent(shortUrl)}`;
 
-            const res = await fetch(functionUrl);
+            const { data: { session } } = await supabase.auth.getSession();
+            const res = await fetch(functionUrl, {
+                headers: session?.access_token ? { 'Authorization': 'Bearer ' + session.access_token } : undefined
+            });
             if (res.ok) {
                 const data = await res.json();
                 if (data.success && data.lat && data.lng) {

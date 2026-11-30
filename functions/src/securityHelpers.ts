@@ -598,4 +598,285 @@ export function validateWithdrawalTransition(params: {
   return { valid: true };
 }
 
+export interface VerifiedUserContext {
+  id: string;
+  email?: string;
+  role: string;
+  isAdmin: boolean;
+}
+
+/**
+ * Verifies a Supabase Bearer JWT for any authenticated user and returns their role context.
+ * Sends 401/500 directly on `res` and returns null if unauthorized.
+ */
+export async function requireVerifiedUser(
+  req: any,
+  res: any,
+  supabase: any
+): Promise<VerifiedUserContext | null> {
+  if (!supabase) {
+    res.status(500).send({ message: 'Database client not available.' });
+    return null;
+  }
+
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).send({ message: 'Unauthorized: Missing Bearer token.' });
+    return null;
+  }
+
+  try {
+    const { data: authData, error: authError } = await supabase.auth.getUser(token);
+    const authUser = authData?.user;
+    if (authError || !authUser?.id) {
+      res.status(401).send({ message: 'Unauthorized: Invalid or expired session token.' });
+      return null;
+    }
+
+    const { data: userRow } = await supabase
+      .from('users')
+      .select('id, email, role, is_admin')
+      .eq('id', authUser.id)
+      .maybeSingle();
+
+    const isAdmin = userRow?.role === 'admin' || userRow?.is_admin === true;
+    return {
+      id: authUser.id,
+      email: userRow?.email || authUser.email,
+      role: isAdmin ? 'admin' : String(userRow?.role || 'user').toLowerCase(),
+      isAdmin
+    };
+  } catch (err: any) {
+    console.error('requireVerifiedUser error:', err?.message || err);
+    res.status(401).send({ message: 'Unauthorized: Token verification failed.' });
+    return null;
+  }
+}
+
+export function getClientIp(req: any): string {
+  const cfIp = req?.headers?.['cf-connecting-ip'];
+  if (typeof cfIp === 'string' && cfIp.trim()) return cfIp.trim();
+  const xff = req?.headers?.['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) {
+    return xff.split(',')[0].trim();
+  }
+  return String(req?.ip || req?.socket?.remoteAddress || 'unknown').trim();
+}
+
+const rateLimitBuckets = new Map<string, number[]>();
+
+export function resetRateLimitStore(): void {
+  rateLimitBuckets.clear();
+}
+
+/**
+ * In-memory sliding-window rate limiter per container instance.
+ * Acts as a burst guard alongside upstream Cloudflare WAF rate limits.
+ */
+export function checkInMemoryRateLimit(params: {
+  key: string;
+  maxRequests: number;
+  windowMs: number;
+  nowMs?: number;
+}): { allowed: boolean; remaining: number; retryAfterSeconds: number } {
+  const { key, maxRequests, windowMs } = params;
+  const now = params.nowMs ?? Date.now();
+  const cutoff = now - windowMs;
+
+  if (rateLimitBuckets.size > 5000) {
+    for (const [k, stamps] of rateLimitBuckets.entries()) {
+      const fresh = stamps.filter((t) => t > cutoff);
+      if (fresh.length === 0) rateLimitBuckets.delete(k);
+      else rateLimitBuckets.set(k, fresh);
+    }
+  }
+
+  const existing = (rateLimitBuckets.get(key) || []).filter((t) => t > cutoff);
+  if (existing.length >= maxRequests) {
+    const oldest = existing[0] ?? now;
+    const retryAfterSeconds = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
+    rateLimitBuckets.set(key, existing);
+    return { allowed: false, remaining: 0, retryAfterSeconds };
+  }
+
+  existing.push(now);
+  rateLimitBuckets.set(key, existing);
+  return {
+    allowed: true,
+    remaining: Math.max(0, maxRequests - existing.length),
+    retryAfterSeconds: 0
+  };
+}
+
+export async function verifyTurnstileToken(params: {
+  token?: unknown;
+  remoteIp?: string;
+  secretKey?: string;
+  fetchFn?: typeof fetch;
+}): Promise<{ ok: boolean; skipped: boolean; reason?: string; errorCodes?: string[] }> {
+  const secret = String(params.secretKey || '').trim();
+  if (!secret) {
+    // Graceful skip when TURNSTILE_SECRET_KEY is not yet configured in environment
+    return { ok: true, skipped: true };
+  }
+
+  const token = typeof params.token === 'string' ? params.token.trim() : '';
+  if (!token) {
+    return {
+      ok: false,
+      skipped: false,
+      reason: 'Verifikasi keamanan (CAPTCHA) wajib diselesaikan terlebih dahulu.'
+    };
+  }
+
+  const doFetch = params.fetchFn || fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+
+  try {
+    const body = new URLSearchParams();
+    body.set('secret', secret);
+    body.set('response', token);
+    if (params.remoteIp && params.remoteIp !== 'unknown') {
+      body.set('remoteip', params.remoteIp);
+    }
+
+    const resp = await doFetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+      signal: controller.signal
+    });
+
+    if (!resp.ok) {
+      return {
+        ok: false,
+        skipped: false,
+        reason: 'Gagal memverifikasi CAPTCHA ke server keamanan. Silakan coba lagi.'
+      };
+    }
+
+    const data: any = await resp.json().catch(() => ({}));
+    if (data?.success === true) {
+      return { ok: true, skipped: false };
+    }
+
+    return {
+      ok: false,
+      skipped: false,
+      reason: 'Verifikasi CAPTCHA tidak valid atau sudah kadaluarsa. Silakan muat ulang verifikasi.',
+      errorCodes: Array.isArray(data?.['error-codes']) ? data['error-codes'] : undefined
+    };
+  } catch (err: any) {
+    console.error('Turnstile siteverify error:', err?.message || err);
+    return {
+      ok: false,
+      skipped: false,
+      reason: 'Koneksi verifikasi keamanan terputus. Silakan coba beberapa saat lagi.'
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const ALLOWED_AUTH_EMAIL_TYPES = new Set(['signup', 'magiclink', 'recovery']);
+const TRUSTED_REDIRECT_HOSTS = new Set([
+  'ruangsinggah.id',
+  'www.ruangsinggah.id',
+  'ruangsinggahid-3afb2.web.app',
+  'ruangsinggahid-3afb2.firebaseapp.com',
+  'localhost',
+  '127.0.0.1'
+]);
+
+export function sanitizeAuthSignupRequest(rawBody: any): {
+  valid: boolean;
+  reason?: string;
+  type?: 'signup' | 'magiclink' | 'recovery';
+  email?: string;
+  redirectTo?: string;
+  safeMetadata?: Record<string, any>;
+} {
+  const type = String(rawBody?.type || '').trim().toLowerCase();
+  if (!ALLOWED_AUTH_EMAIL_TYPES.has(type)) {
+    return { valid: false, reason: 'Tipe permintaan autentikasi tidak diizinkan.' };
+  }
+
+  const email = String(rawBody?.email || '').trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { valid: false, reason: 'Format alamat email tidak valid.' };
+  }
+
+  let redirectTo = 'https://ruangsinggah.id/login';
+  if (rawBody?.redirectTo) {
+    try {
+      const parsed = new URL(String(rawBody.redirectTo).trim());
+      const host = parsed.hostname.toLowerCase();
+      const isLocal = host === 'localhost' || host === '127.0.0.1';
+      const validProtocol = parsed.protocol === 'https:' || (isLocal && parsed.protocol === 'http:');
+      if (!validProtocol || !TRUSTED_REDIRECT_HOSTS.has(host)) {
+        return { valid: false, reason: 'Domain URL redirect tidak diizinkan.' };
+      }
+      redirectTo = parsed.toString();
+    } catch {
+      return { valid: false, reason: 'Format URL redirect tidak valid.' };
+    }
+  }
+
+  const rawMeta = rawBody?.metadata && typeof rawBody.metadata === 'object' ? rawBody.metadata : {};
+  const requestedRole = String(rawMeta.role || '').trim().toLowerCase();
+  // Explicitly restrict self-registered role to 'user' or 'owner' only (never admin/agent)
+  const safeRole = requestedRole === 'owner' ? 'owner' : 'user';
+
+  const safeMetadata: Record<string, any> = {
+    role: safeRole,
+    whatsapp_verified: false
+  };
+  if (typeof rawMeta.full_name === 'string' && rawMeta.full_name.trim()) {
+    safeMetadata.full_name = rawMeta.full_name.trim().slice(0, 120);
+  }
+  if (typeof rawMeta.name === 'string' && rawMeta.name.trim()) {
+    safeMetadata.name = rawMeta.name.trim().slice(0, 120);
+  }
+  if (typeof rawMeta.phone === 'string' && rawMeta.phone.trim()) {
+    safeMetadata.phone = rawMeta.phone.trim().slice(0, 25);
+  }
+  if (safeRole === 'owner' && typeof rawMeta.referred_by === 'string' && rawMeta.referred_by.trim()) {
+    safeMetadata.referred_by = rawMeta.referred_by.trim().slice(0, 40).toUpperCase();
+  }
+
+  return {
+    valid: true,
+    type: type as 'signup' | 'magiclink' | 'recovery',
+    email,
+    redirectTo,
+    safeMetadata
+  };
+}
+
+export function isAllowedMapShortUrl(rawUrl: unknown): boolean {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname.toLowerCase();
+
+    if (host === 'maps.app.goo.gl') return true;
+    if (host === 'goo.gl') return path.startsWith('/maps');
+    if (
+      host === 'maps.google.com' ||
+      host === 'www.google.com' ||
+      host === 'google.com' ||
+      host === 'maps.google.co.id' ||
+      host === 'www.google.co.id'
+    ) {
+      return path.startsWith('/maps') || host.startsWith('maps.google.');
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 

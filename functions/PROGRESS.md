@@ -12713,3 +12713,40 @@ ooms, sehingga tidak muncul alarm palsu di konsol browser mitra.
   - `npm.cmd run build` (Vite build & sinkronisasi ke `public/` dan `dist/`): **LULUS** (`✓ 2516 modules transformed.`, `✓ built in 42.69s`, Exit Code `0`).
   - `tsc.cmd -p functions/public/tsconfig.json --noEmit` (cek saringan pada 21 berkas yang disentuh): **0 error baru / 0 error pada baris perubahan** (`MitraProfile.tsx:1983` bug `setPasswordOtpInput` juga terdeteksi & diperbaiki).
   - `git grep` ikon FOUT (`material-symbols|material-icons`) & dialog native pada berkas teraudit: **0 temuan**.
+
+
+### 286. Pengamanan Maksimal Pra-Komersial: Cloudflare Turnstile, Penutupan Celah Backend, Anti-SSRF, Rate Limit & HTTP Security Headers (November 2026)
+- **Permintaan & Tujuan**:
+  1. Memperkuat keamanan platform **RuangSinggah.id** sebelum memasuki tahap komersialisasi awal untuk menangkal serangan bot, penyalahgunaan endpoint email/OTP, *privilege escalation*, celah SSRF, serta risiko lonjakan tagihan Cloud Functions.
+- **Implementasi & Solusi**:
+  1. **Backend Security Helpers (`functions/src/securityHelpers.ts` & `functions/tests/commercial_contracts.test.mjs`)**:
+     - Menambahkan `requireVerifiedUser` untuk memvalidasi Supabase Bearer JWT dan peran akun pada endpoint non-admin.
+     - Menambahkan `verifyTurnstileToken` (`challenges.cloudflare.com/turnstile/v0/siteverify`) dengan mekanisme *graceful skip* bila `TURNSTILE_SECRET_KEY` belum terkonfigurasi dan *fail-closed* bila secret aktif.
+     - Menambahkan `sanitizeAuthSignupRequest` untuk membatasi `type` (`signup | magiclink | recovery`), memvalidasi domain `redirectTo` terhadap origin resmi (`ruangsinggah.id`, `ruangsinggahid-3afb2.web.app`, `localhost`), serta memblokir *role privilege escalation* pada `metadata.role` (dibatasi hanya `'user'` atau `'owner'`, menolak `admin`/`agent`/`is_admin`).
+     - Menambahkan `isAllowedMapShortUrl` sebagai *allowlist* URL HTTPS resmi Google Maps (`maps.app.goo.gl`, `goo.gl/maps`, `maps.google.*`, `www.google.com/maps`) guna menutup celah SSRF.
+     - Menambahkan `checkInMemoryRateLimit` (*sliding window* per-IP / per-user dengan pembersihan otomatis) dan `getClientIp`.
+  2. **Pengetatan Endpoint Cloud Functions (`functions/src/index.ts`)**:
+     - Menetapkan `setGlobalOptions({ maxInstances: 20 })` sebagai batas auto-scaling anti-bill-shock serta parameter opsional `TURNSTILE_SECRET_KEY`.
+     - Memperketat `handleCustomAuthEmail`: rate limit per IP & email, verifikasi Turnstile token, serta sanitasi `type`/`redirectTo`/`metadata`.
+     - Memperketat `sendOtpEmail`: wajib `requireVerifiedUser`, validasi kepemilikan email pemanggil (kecuali admin), validasi OTP 6 digit angka, dan rate limit (`4 req / 5 menit`).
+     - Memperketat `sendMitraStatusEmail` & `sendPropertyPublishedEmail`: wajib `requireVerifiedAdmin`.
+     - Memperketat `sendSurveyStatusEmail`: wajib `requireVerifiedUser` yang merupakan admin, agen survey, atau pengguna/agen terkait pada record survei tersebut + rate limit.
+     - Memperketat `resolveMapShortLink`: wajib `requireVerifiedUser`, rate limit, pengecekan anti-SSRF baik sebelum maupun sesudah redirect (`response.url`), dan `AbortController` timeout 8 detik.
+     - Memperketat `createMidtransPayment`: menambahkan rate limit per IP (`20 req / menit`) dan per user (`10 req / menit`).
+  3. **HTTP Security Headers (`firebase.json`)**:
+     - Menambahkan `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(self)`, dan `Strict-Transport-Security`.
+  4. **Integrasi Frontend (`TurnstileWidget.tsx`, `Login.tsx`, & Bearer Auth Injection)**:
+     - Membuat komponen `functions/public/components/common/TurnstileWidget.tsx` dengan ikon SVG `lucide-react` dan pemuatan script Turnstile secara singleton.
+     - Mengintegrasikan `<TurnstileWidget />` dan token Turnstile pada `Login.tsx` (`LOGIN`, `REGISTER`, `FORGOT_PASSWORD`, modal upgrade owner, serta tombol kirim ulang verifikasi).
+     - Menyuntikkan header `Authorization: Bearer <session.access_token>` via helper terpusat `triggerMitraStatusEmail` (`adminService.ts`), `triggerSurveyStatusEmail` (`notificationService.ts`), `AgentProfile.tsx`, `MitraProfile.tsx`, dan `AgentDashboard.tsx`.
+- **File Tersentuh**:
+  - `functions/src/securityHelpers.ts`, `functions/src/index.ts`, `functions/tests/commercial_contracts.test.mjs`
+  - `firebase.json`
+  - `functions/public/components/common/TurnstileWidget.tsx` (*Baru*)
+  - `functions/public/pages/Login.tsx`, `AgentProfile.tsx`, `MitraProfile.tsx`, `AgentDashboard.tsx`
+  - `functions/public/notificationService.ts`, `functions/public/adminService.ts`
+  - `functions/PROGRESS.md`, `WALKTHROUGH.md`
+- **Verifikasi Aktual**:
+  - `npm.cmd --prefix functions test`: **LULUS 9/9 unit test** (`tsc` 0 error, Exit Code `0`).
+  - `npm.cmd --prefix functions/public run lint` (`tsc --noEmit`): **LULUS 0 error TypeScript** (Exit Code `0`).
+  - `npm.cmd --prefix functions/public run build` (Vite build & sinkronisasi ke `public/` dan `dist/`): **LULUS** (`2522 modules transformed.`, `built in 1m 26s`, Exit Code `0`).

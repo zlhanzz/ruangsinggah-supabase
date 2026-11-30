@@ -22,6 +22,7 @@ import {
 import { supabase } from '../supabase';
 import { Page } from '../types';
 import { sendWhatsAppTemplate, sendWaOtpVerification } from '../whatsappService';
+import { TurnstileWidget, isTurnstileConfigured } from '../components/common/TurnstileWidget';
 
 interface LoginProps {
   onLoginSuccess?: () => void;
@@ -112,6 +113,8 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   const [upgradeModalError, setUpgradeModalError] = useState('');
   const [upgradeEmailSent, setUpgradeEmailSent] = useState(false);
   const [upgradeResendTimer, setUpgradeResendTimer] = useState(0);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
 
   const [formData, setFormData] = useState({
     email: '',
@@ -152,6 +155,8 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
     setUpgradeModalError('');
     setUpgradeEmailSent(false);
     setUpgradeResendTimer(0);
+    setTurnstileToken('');
+    setTurnstileResetSignal(prev => prev + 1);
   };
 
   useEffect(() => {
@@ -297,6 +302,10 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isTurnstileConfigured() && !turnstileToken) {
+      setErrorMsg('Mohon selesaikan verifikasi keamanan (Anti-Bot) terlebih dahulu.');
+      return;
+    }
     setLoading(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -306,16 +315,21 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
       const { data, error } = await supabase.auth.signInWithPassword({
         email: formData.email,
         password: formData.password,
+        options: turnstileToken ? { captchaToken: turnstileToken } : undefined
       });
 
       if (error) {
         setErrorMsg(getErrorMessage(error.message));
+        setTurnstileToken('');
+        setTurnstileResetSignal(prev => prev + 1);
         return;
       }
 
       if (!data.user?.email_confirmed_at) {
         await supabase.auth.signOut();
         setErrorMsg('Email Anda belum diverifikasi. Silakan cek inbox/spam email Anda untuk verifikasi akun.');
+        setTurnstileToken('');
+        setTurnstileResetSignal(prev => prev + 1);
         return;
       }
 
@@ -326,6 +340,8 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
       if (onLoginSuccess) onLoginSuccess();
     } catch (error: any) {
       setErrorMsg(getErrorMessage(error.message || 'unknown'));
+      setTurnstileToken('');
+      setTurnstileResetSignal(prev => prev + 1);
     } finally {
       setLoading(false);
     }
@@ -333,6 +349,10 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
   const handleRegister = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isTurnstileConfigured() && !turnstileToken) {
+      setErrorMsg('Mohon selesaikan verifikasi keamanan (Anti-Bot) terlebih dahulu.');
+      return;
+    }
     setLoading(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -368,6 +388,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
           type: 'signup',
           email: formData.email.trim(),
           password: formData.password,
+          turnstileToken,
           redirectTo: `${window.location.origin}${Page.LOGIN}?verified=true&role=${activeRole}`,
           metadata: {
             full_name: formData.name,
@@ -379,6 +400,8 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
           }
         })
       });
+      setTurnstileToken('');
+      setTurnstileResetSignal(prev => prev + 1);
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
@@ -435,9 +458,12 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         body: JSON.stringify({
           type: 'magiclink',
           email: formData.email,
+          turnstileToken,
           redirectTo: window.location.origin + Page.LOGIN + '?upgrade_to_owner=true'
         })
       });
+      setTurnstileToken('');
+      setTurnstileResetSignal(prev => prev + 1);
 
       if (!response.ok) {
         const errData = await response.json();
@@ -466,9 +492,12 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         body: JSON.stringify({
           type: 'magiclink',
           email: formData.email,
+          turnstileToken,
           redirectTo: window.location.origin + Page.LOGIN + '?upgrade_to_owner=true'
         })
       });
+      setTurnstileToken('');
+      setTurnstileResetSignal(prev => prev + 1);
 
       if (!response.ok) {
         const errData = await response.json();
@@ -487,6 +516,10 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
   const handleForgotPassword = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isTurnstileConfigured() && !turnstileToken) {
+      setErrorMsg('Mohon selesaikan verifikasi keamanan (Anti-Bot) terlebih dahulu.');
+      return;
+    }
     setLoading(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -503,9 +536,12 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           type: 'recovery',
-          email: formData.email
+          email: formData.email,
+          turnstileToken
         })
       });
+      setTurnstileToken('');
+      setTurnstileResetSignal(prev => prev + 1);
 
       if (!response.ok) {
         const errData = await response.json();
@@ -624,14 +660,22 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                 Kirim ulang tersedia dalam {resendTimer} detik
               </p>
             ) : (
-              <button
-                type="button"
-                onClick={() => handleRegister()}
-                disabled={loading}
-                className="text-orange-500 font-bold text-sm hover:underline flex items-center justify-center gap-2 mx-auto"
-              >
-                Belum terima email? Kirim Ulang
-              </button>
+              <div className="space-y-3">
+                <TurnstileWidget
+                  onVerify={(tok) => setTurnstileToken(tok)}
+                  onExpire={() => setTurnstileToken('')}
+                  onError={() => setTurnstileToken('')}
+                  resetSignal={turnstileResetSignal}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleRegister()}
+                  disabled={loading}
+                  className="text-orange-500 font-bold text-sm hover:underline flex items-center justify-center gap-2 mx-auto"
+                >
+                  Belum terima email? Kirim Ulang
+                </button>
+              </div>
             )}
 
             <button
@@ -670,13 +714,21 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                 Kirim ulang dalam {upgradeResendTimer} detik
               </p>
             ) : (
-              <button
-                onClick={handleResendUpgradeEmail}
-                disabled={loading}
-                className="text-orange-500 font-bold text-sm hover:underline disabled:opacity-60"
-              >
-                Belum terima email? Kirim Ulang
-              </button>
+              <div className="space-y-3">
+                <TurnstileWidget
+                  onVerify={(tok) => setTurnstileToken(tok)}
+                  onExpire={() => setTurnstileToken('')}
+                  onError={() => setTurnstileToken('')}
+                  resetSignal={turnstileResetSignal}
+                />
+                <button
+                  onClick={handleResendUpgradeEmail}
+                  disabled={loading}
+                  className="text-orange-500 font-bold text-sm hover:underline disabled:opacity-60"
+                >
+                  Belum terima email? Kirim Ulang
+                </button>
+              </div>
             )}
             <button
               onClick={() => { setUpgradeEmailSent(false); resetForm(); setMode('REGISTER'); setActiveRole('owner'); }}
@@ -834,6 +886,14 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                 <p className="text-xs font-bold text-red-500">{upgradeModalError}</p>
               </div>
             )}
+
+            <TurnstileWidget
+              onVerify={(tok) => setTurnstileToken(tok)}
+              onExpire={() => setTurnstileToken('')}
+              onError={() => setTurnstileToken('')}
+              resetSignal={turnstileResetSignal}
+              className="mb-4"
+            />
 
             {/* Tombol Aksi */}
             <div className="flex gap-3">
@@ -1065,6 +1125,16 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                   setShow={setShowConfirmPassword}
                 />
               </div>
+            )}
+
+            {(mode === 'LOGIN' || mode === 'REGISTER' || mode === 'FORGOT_PASSWORD') && (
+              <TurnstileWidget
+                onVerify={(tok) => setTurnstileToken(tok)}
+                onExpire={() => setTurnstileToken('')}
+                onError={() => setTurnstileToken('')}
+                resetSignal={turnstileResetSignal}
+                className="pt-2"
+              />
             )}
 
             <button

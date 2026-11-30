@@ -674,10 +674,12 @@ const MitraProfile: React.FC<MitraProfileProps> = ({
             const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
             setSecurityOtpCode(generatedOtp);
 
+            const { data: { session } } = await supabase.auth.getSession();
             const response = await fetch('https://us-central1-ruangsinggahid-3afb2.cloudfunctions.net/sendOtpEmail', {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json'
+                    'Content-Type': 'application/json',
+                    ...(session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {})
                 },
                 body: JSON.stringify({
                     email: formData.email,

@@ -1,5 +1,22 @@
 import { supabase } from './supabase';
 
+async function triggerSurveyStatusEmail(payload: Record<string, any>): Promise<void> {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const emailEndpoint = 'https://us-central1-ruangsinggahid-3afb2.cloudfunctions.net/sendSurveyStatusEmail';
+    await fetch(emailEndpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {})
+      },
+      body: JSON.stringify(payload)
+    });
+  } catch (err) {
+    console.error('[NotificationService] Email trigger failed:', err);
+  }
+}
+
 export interface Notification {
   id: string;
   user_id: string;
@@ -238,8 +255,6 @@ export const notifySurveyStatusUpdate = async (surveyId: string, newStatus: stri
 
     // 4. Kirim Email Notifikasi via Cloud Function
     try {
-      const emailEndpoint = 'https://us-central1-ruangsinggahid-3afb2.cloudfunctions.net/sendSurveyStatusEmail';
-      
       let recipientRole: 'user' | 'agent' | null = null;
       if (newStatus === 'ASSIGNED_TO_AGENT') {
         recipientRole = 'agent';
@@ -248,15 +263,11 @@ export const notifySurveyStatusUpdate = async (surveyId: string, newStatus: stri
       }
 
       if (recipientRole) {
-        fetch(emailEndpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            surveyId,
-            status: newStatus,
-            recipientRole
-          })
-        }).catch(err => console.error('[NotificationService] Email trigger failed:', err));
+        triggerSurveyStatusEmail({
+          surveyId,
+          status: newStatus,
+          recipientRole
+        });
       }
     } catch (emailErr) {
       console.error('[NotificationService] Error in email notification block:', emailErr);
@@ -339,21 +350,16 @@ export const notifySurveyRevisionRequested = async (
 
     // 3. Panggil Cloud Function Trigger (Brevo integration)
     try {
-      const emailEndpoint = 'https://us-central1-ruangsinggahid-3afb2.cloudfunctions.net/sendSurveyStatusEmail';
-      fetch(emailEndpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          surveyId,
-          status: 'REVISION_REQUIRED',
-          recipientRole: 'agent',
-          agentEmail,
-          agentName,
-          kostName,
-          notes,
-          categories
-        })
-      }).catch(err => console.error('[NotificationService] Revision email trigger failed:', err));
+      triggerSurveyStatusEmail({
+        surveyId,
+        status: 'REVISION_REQUIRED',
+        recipientRole: 'agent',
+        agentEmail,
+        agentName,
+        kostName,
+        notes,
+        categories
+      });
     } catch (e) {
       console.error('[NotificationService] Error triggering revision email:', e);
     }
