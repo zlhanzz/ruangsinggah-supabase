@@ -7892,4 +7892,4018 @@ const AgentDashboard: React.FC<AgentDashboardProps> = ({
                                                                                 ...surveyForm,
                                                                                 evaluation_summary: {
                                                                                     ...(surveyForm.evaluation_summary || {}),
-... [truncated for diff preview]
+                                                                                    [`${field.id}_rating`]: val
+                                                                                }
+                                                                            });
+                                                                        }}
+                                                                        disabled={isEditingSurvey?.status === 'COMPLETED' || isEditingSurvey?.status === 'SUBMITTED'}
+                                                                    />
+                                                                </div>
+
+                                                                <textarea
+                                                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-orange-500 transition-all outline-none mb-3 disabled:bg-gray-100 disabled:opacity-80"
+                                                                    rows={2}
+                                                                    value={(surveyForm.evaluation_summary as any)?.[field.id] || ''}
+                                                                    onChange={e => {
+                                                                        setSurveyForm({
+                                                                            ...surveyForm,
+                                                                            evaluation_summary: {
+                                                                                ...(surveyForm.evaluation_summary || {}),
+                                                                                [field.id]: e.target.value
+                                                                            }
+                                                                        });
+                                                                    }}
+                                                                    disabled={isEditingSurvey?.status === 'COMPLETED' || isEditingSurvey?.status === 'SUBMITTED'}
+                                                                    placeholder={`Tulis hasil pengecekan ${field.label.toLowerCase()}...`}
+                                                                />
+
+                                                                {/* Photo Upload Section */}
+                                                                <div className="space-y-2">
+                                                                    <div className="flex items-center justify-between">
+                                                                        <span className="text-[9px] font-black text-gray-700 uppercase tracking-widest">Bukti Foto</span>
+                                                                        {(isEditingSurvey?.status !== 'COMPLETED' && isEditingSurvey?.status !== 'SUBMITTED') && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => setUploadSourceFieldId(field.id)}
+                                                                                disabled={isUploadingSurveyPhoto === field.id}
+                                                                                className={`text-[9px] font-black uppercase px-2.5 py-1.5 rounded-lg bg-orange-50 text-orange-600 transition-colors flex items-center gap-1.5 cursor-pointer hover:bg-orange-100 ${isUploadingSurveyPhoto === field.id ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                                            >
+                                                                                {isUploadingSurveyPhoto === field.id ? (
+                                                                                    <>
+                                                                                        <div className="w-3 h-3 border-2 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
+                                                                                        Uploading...
+                                                                                    </>
+                                                                                ) : (
+                                                                                    <>
+                                                                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M12 4v16m8-8H4" /></svg>
+                                                                                        Tambah Foto
+                                                                                    </>
+                                                                                )}
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+
+                                                                    {/* Photo Preview Grid */}
+                                                                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
+                                                                        {((surveyForm.evaluation_summary as any)?.[`${field.id}_photos`] || []).map((url: string, idx: number) => (
+                                                                            <div key={idx} className="relative aspect-square rounded-xl overflow-hidden border border-gray-100 group shadow-sm bg-gray-50">
+                                                                                <img src={url} alt="Proof" className="w-full h-full object-cover cursor-zoom-in" onClick={() => window.open(url, '_blank')} />
+                                                                                {(isEditingSurvey?.status !== 'COMPLETED' && isEditingSurvey?.status !== 'SUBMITTED') && (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => handleRemoveSurveyPhoto(field.id, url)}
+                                                                                        className="absolute inset-0 bg-red-500/80 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all backdrop-blur-[2px]"
+                                                                                    >
+                                                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                                                                    </button>
+                                                                                )}
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+                                                                </div>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div className="pt-4 border-t border-gray-100">
+                                            <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200">
+                                                <div className="flex justify-between items-center mb-1.5">
+                                                    <label className="text-[10px] font-black text-gray-900 uppercase tracking-widest">Link Hasil Survey (Foto & Video)</label>
+                                                    {surveyForm.result_drive_link && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => window.open(surveyForm.result_drive_link, '_blank')}
+                                                            className="text-[10px] font-black text-gray-700 hover:text-gray-900 flex items-center gap-1 uppercase tracking-widest bg-white px-2 py-1 rounded-md border border-gray-200 shadow-sm transition-all active:scale-95"
+                                                        >
+                                                            <span>📁</span> Buka Folder
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                <input
+                                                    readOnly
+                                                    className="w-full bg-white border border-gray-200 rounded-xl px-4 py-3 text-xs font-bold text-gray-600 cursor-not-allowed outline-none"
+                                                    value={surveyForm.result_drive_link || ''}
+                                                    placeholder="Sistem belum membuat folder drive..."
+                                                />
+                                                <p className="text-[9px] text-gray-500 mt-2 font-medium italic">
+                                                    {surveyForm.result_drive_link
+                                                        ? "✓ Folder Drive otomatis telah berhasil dibuat. Upload video pengecekan ke dalam folder tersebut."
+                                                        : "ℹ Folder akan dibuat otomatis oleh sistem saat survey berhasil."}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex gap-3 pt-4 p-6 border-t border-gray-100 sticky bottom-0 bg-white shadow-[0_-10px_30px_rgba(0,0,0,0.05)]">
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsEditingSurvey(null)}
+                                            className="flex-1 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl text-xs font-black uppercase tracking-widest transition-all"
+                                        >
+                                            Batal/Tutup
+                                        </button>
+                                        {(isEditingSurvey?.status !== 'COMPLETED' && isEditingSurvey?.status !== 'SUBMITTED') && (
+                                            <button
+                                                type="submit"
+                                                disabled={isSubmitting}
+                                                className="flex-[2] py-3.5 bg-orange-600 hover:bg-orange-700 disabled:bg-orange-300 text-white rounded-xl text-xs font-black uppercase tracking-widest shadow-lg active:scale-95 transition-all"
+                                            >
+                                                {isSubmitting ? 'Mengirim...' : 'Kirim Laporan'}
+                                            </button>
+                                        )}
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+
+
+                    {isEditingKostManager && (
+                        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+                            <div className="absolute inset-0 bg-gray-900/80 backdrop-blur-sm" onClick={closeKostManagerListingWithSave}></div>
+                            <div className="bg-[#f8f9ff] text-[#0b1c30] w-full max-w-2xl rounded-3xl shadow-2xl relative z-10 flex flex-col h-[90vh] max-h-[880px] overflow-hidden animate-in zoom-in-95 font-['Plus_Jakarta_Sans']">
+
+                                {/* Warning overlay for existing property migration */}
+                                {isExistingPropertyMigration && !warningAccepted && (
+                                    <div className="absolute inset-0 z-50 flex items-center justify-center p-6 bg-[#f8f9ff]/95 backdrop-blur-sm rounded-3xl">
+                                        <div className="bg-white w-full max-w-sm rounded-3xl p-8 shadow-2xl flex flex-col items-center gap-5 border border-orange-100">
+                                            <div className={`w-16 h-16 ${isPreviousKostManagerReactivation ? 'bg-blue-50' : 'bg-orange-50'} rounded-full flex items-center justify-center`}>
+                                                {isPreviousKostManagerReactivation ? (
+                                                    <Building2 className="w-8 h-8 text-blue-600 shrink-0" />
+                                                ) : (
+                                                    <AlertTriangle className="w-8 h-8 text-orange-500 shrink-0" />
+                                                )}
+                                            </div>
+                                            <div className="text-center">
+                                                <h3 className="text-lg font-extrabold text-[#0b1c30] mb-2">
+                                                    {isPreviousKostManagerReactivation ? 'Basis Data KostManager Dipulihkan' : 'Peninjauan Ulang Data'}
+                                                </h3>
+                                                <p className="text-sm text-[#584235] leading-relaxed font-medium">
+                                                    {isPreviousKostManagerReactivation ? (
+                                                        `Properti ini pernah terdaftar sebagai mitra KostManager. Seluruh basis data individual unit kamar (${kmListingForm.roomTypes?.length || 0} kamar) dan foto survei lama telah dipulihkan otomatis. Lakukan penyesuaian ulang di lapangan (verifikasi status kamar terisi/kosong, tarif sewa, atau foto baru jika ada renovasi fisik).`
+                                                    ) : (
+                                                        'Beberapa data secara otomatis sudah terisi, lakukan peninjauan ulang untuk memastikan kesesuaian data sudah benar.'
+                                                    )}
+                                                </p>
+                                            </div>
+                                            <div className="flex gap-3 w-full">
+                                                <button
+                                                    type="button"
+                                                    onClick={closeKostManagerListingWithSave}
+                                                    className="flex-1 h-12 border border-gray-300 text-[#584235] rounded-full font-bold text-xs uppercase tracking-wider hover:bg-gray-50 transition-colors"
+                                                >
+                                                    Keluar
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setWarningAccepted(true)}
+                                                    className={`flex-[2] h-12 ${isPreviousKostManagerReactivation ? 'bg-blue-600 hover:bg-blue-700' : 'bg-[#ff7a00] hover:bg-orange-600'} text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-md`}
+                                                >
+                                                    <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
+                                                    {isPreviousKostManagerReactivation ? 'Mulai Penyesuaian' : 'Saya Mengerti'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* TopAppBar header */}
+                                <div className="bg-white border-b border-[#e0c0af] px-6 h-[64px] flex items-center shrink-0 justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                if (kmStep > 1) {
+                                                    setKmStep(kmStep - 1);
+                                                    await handleSaveDraftDirectly(kmListingForm, true);
+                                                } else {
+                                                    await closeKostManagerListingWithSave();
+                                                }
+                                            }}
+                                            className="text-[#584235] p-2 rounded-full hover:bg-gray-100 transition-colors active:scale-95 flex items-center justify-center"
+                                        >
+                                            <ArrowLeft className="w-5 h-5 shrink-0" />
+                                        </button>
+                                        <div>
+                                            <h2 className="text-sm font-bold uppercase text-[#ff7a00] tracking-wider">Onboarding Kost</h2>
+                                            <p className="text-[10px] text-[#584235] font-medium tracking-wide">Survey Field App</p>
+                                        </div>
+                                    </div>
+                                    <button onClick={closeKostManagerListingWithSave} className="w-8 h-8 flex items-center justify-center border border-gray-200 rounded-full hover:bg-gray-50 transition-colors">&times;</button>
+                                </div>
+
+                                {/* Stepper Indicator with Dynamic Evaluation Glowing Badges */}
+                                {(() => {
+                                    const currentEvalData = parseEvaluationData(isEditingKostManager?.notes, isEditingKostManager?.status);
+
+                                    return (
+                                        <div className="bg-white border-b border-[#e0c0af] py-3 px-6 shrink-0 flex items-center justify-between gap-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => setKmStep(1)}
+                                                className="flex flex-col items-center gap-1 flex-1 relative cursor-pointer"
+                                            >
+                                                <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 shadow-sm transition-all relative ${kmStep >= 1 ? 'bg-[#ff7a00] text-white' : 'bg-[#d3e4fe] text-[#584235]'
+                                                    } ${currentEvalData.hasRevision && currentEvalData.hasProperty ? 'ring-4 ring-amber-400 ring-offset-1 animate-pulse' : ''}`}>
+                                                    1
+                                                </div>
+                                                <div className={`text-[9px] text-center font-bold uppercase tracking-wider flex items-center gap-1 ${kmStep >= 1 ? 'text-[#ff7a00]' : 'text-gray-400'
+                                                    }`}>
+                                                    PROPERTI
+                                                    {currentEvalData.hasRevision && currentEvalData.hasProperty && (
+                                                        <span className="px-1.5 py-0.5 text-[8px] bg-amber-500 text-white rounded-md font-black shadow-xs animate-pulse">REVISI</span>
+                                                    )}
+                                                </div>
+                                            </button>
+                                            <div className="h-px bg-[#e0c0af] w-8 shrink-0 -translate-y-3"></div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setKmStep(2)}
+                                                className="flex flex-col items-center gap-1 flex-1 relative cursor-pointer"
+                                            >
+                                                <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 transition-all relative ${kmStep >= 2 ? 'bg-[#ff7a00] text-white' : 'bg-[#d3e4fe] text-[#584235]'
+                                                    } ${currentEvalData.hasRevision && currentEvalData.hasRoom ? 'ring-4 ring-amber-400 ring-offset-1 animate-pulse' : ''}`}>
+                                                    2
+                                                </div>
+                                                <div className={`text-[9px] text-center font-bold uppercase tracking-wider flex items-center gap-1 ${kmStep >= 2 ? 'text-[#ff7a00]' : 'text-gray-400'
+                                                    }`}>
+                                                    DATA KAMAR
+                                                    {currentEvalData.hasRevision && currentEvalData.hasRoom && (
+                                                        <span className="px-1.5 py-0.5 text-[8px] bg-amber-500 text-white rounded-md font-black shadow-xs animate-pulse">REVISI</span>
+                                                    )}
+                                                </div>
+                                            </button>
+                                            <div className="h-px bg-[#e0c0af] w-8 shrink-0 -translate-y-3"></div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setKmStep(3)}
+                                                className="flex flex-col items-center gap-1 flex-1 relative cursor-pointer"
+                                            >
+                                                <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 transition-all relative ${kmStep >= 3 ? 'bg-[#ff7a00] text-white' : 'bg-[#d3e4fe] text-[#584235]'
+                                                    } ${currentEvalData.hasRevision && currentEvalData.hasPartner ? 'ring-4 ring-amber-400 ring-offset-1 animate-pulse' : ''}`}>
+                                                    3
+                                                </div>
+                                                <div className={`text-[9px] text-center font-bold uppercase tracking-wider flex items-center gap-1 ${kmStep >= 3 ? 'text-[#ff7a00]' : 'text-gray-400'
+                                                    }`}>
+                                                    REVIEW
+                                                    {currentEvalData.hasRevision && currentEvalData.hasPartner && (
+                                                        <span className="px-1.5 py-0.5 text-[8px] bg-amber-500 text-white rounded-md font-black shadow-xs animate-pulse">REVISI</span>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        </div>
+                                    );
+                                })()}
+
+                                {/* Sticky Quick-Jump Section Nav Bar for Step 1 */}
+                                {kmStep === 1 && (
+                                    <div className="bg-white/95 backdrop-blur-md border-b border-orange-100 px-4 py-2 shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar shadow-2xs">
+                                        {[
+                                            { id: 'km-sec-profil', label: 'Profil' },
+                                            { id: 'km-sec-gps', label: 'GPS & Peta' },
+                                            { id: 'km-sec-landmark', label: 'Landmark' },
+                                            { id: 'km-sec-fasilitas', label: 'Fasilitas' },
+                                            { id: 'km-sec-foto', label: 'Foto Properti' },
+                                            { id: 'km-sec-aturan', label: 'Peraturan' },
+                                        ].map((sec) => (
+                                            <button
+                                                key={sec.id}
+                                                type="button"
+                                                onClick={() => document.getElementById(sec.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                                className="px-2.5 py-1 rounded-full bg-orange-50/80 hover:bg-orange-100 text-orange-800 border border-orange-200/70 text-[10px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                                            >
+                                                {sec.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {/* Main Scrollable Form Container */}
+                                <div className="flex-grow overflow-y-auto p-6 space-y-6 hide-scrollbar">
+
+                                    {/* Modern Glowing Evaluation Notice Banner with Structured Chips & Quick-Jump */}
+                                    {(() => {
+                                        const currentEvalData = parseEvaluationData(isEditingKostManager?.notes, isEditingKostManager?.status);
+                                        if (isEditingKostManager?.status === 'SUBMITTED' || isEditingKostManager?.status === 'PENDING_ONBOARDING') {
+                                            return (
+                                                <div className="relative overflow-hidden rounded-2xl border border-emerald-300 bg-gradient-to-br from-emerald-500/[0.08] via-emerald-50 to-teal-500/[0.05] p-4 shadow-sm flex flex-col gap-2.5 backdrop-blur-sm animate-fadeIn">
+                                                    <div className="flex items-center justify-between gap-3">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                                                                <CheckCircle2 size={18} />
+                                                            </div>
+                                                            <div>
+                                                                <h3 className="text-xs font-black text-emerald-950 uppercase tracking-wider">
+                                                                    Data Revisi Telah Dikirim ke Admin
+                                                                </h3>
+                                                                <p className="text-[10px] font-bold text-emerald-700">
+                                                                    Status: SUBMITTED • Menunggu Verifikasi & Persetujuan Admin
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-200 text-emerald-900 border border-emerald-300 text-[9px] font-black uppercase tracking-wider">
+                                                            Terkirim
+                                                        </span>
+                                                    </div>
+                                                    {currentEvalData.items.length > 0 && (
+                                                        <div className="text-[10px] font-semibold text-emerald-800 bg-white/70 p-2.5 rounded-xl border border-emerald-200/60">
+                                                            <p className="font-bold text-emerald-900 mb-1">Riwayat Catatan yang Telah Diperbarui:</p>
+                                                            <ul className="list-disc list-inside space-y-0.5 text-emerald-700">
+                                                                {currentEvalData.items.map((it, idx) => (
+                                                                    <li key={idx}>{it}</li>
+                                                                ))}
+                                                            </ul>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        }
+                                        if (!currentEvalData.hasRevision) return null;
+
+                                        return (
+                                            <div className="relative overflow-hidden rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-500/[0.08] via-orange-500/[0.03] to-amber-500/[0.08] p-4 shadow-[0_0_20px_rgba(245,158,11,0.15)] flex flex-col gap-3 backdrop-blur-sm animate-fadeIn">
+                                                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-400 via-orange-500 to-amber-400 animate-pulse" />
+
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-md shadow-amber-500/20 shrink-0 animate-bounce">
+                                                            <AlertTriangle size={18} />
+                                                        </div>
+                                                        <div>
+                                                            <h3 className="text-xs font-black text-amber-950 uppercase tracking-wider">
+                                                                Permintaan Revisi / Evaluasi Admin
+                                                            </h3>
+                                                            <p className="text-[10px] font-bold text-amber-700 uppercase tracking-widest">
+                                                                Catatan Masuk • {currentEvalData.date}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-200/90 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wider animate-pulse">
+                                                        <Sparkles size={10} className="text-amber-700" />
+                                                        Revisi Aktif
+                                                    </span>
+                                                </div>
+
+                                                {/* Targeted Items Chips */}
+                                                {currentEvalData.items.length > 0 && (
+                                                    <div className="flex flex-col gap-1.5 pt-1 border-t border-amber-200/50">
+                                                        <span className="text-[10px] font-black text-amber-900 uppercase tracking-wider flex items-center gap-1">
+                                                            <Pin size={12} className="text-amber-700" /> Bagian yang Perlu Diperbaiki (Klik untuk Loncat):
+                                                        </span>
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {currentEvalData.items.map((item, idx) => (
+                                                                <button
+                                                                    key={idx}
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        const low = item.toLowerCase();
+                                                                        if (low.includes('kamar') || low.includes('harga') || low.includes('tarif') || low.includes('kapasitas')) {
+                                                                            setKmStep(2);
+                                                                            return;
+                                                                        }
+                                                                        if (low.includes('mitra') || low.includes('rekening') || low.includes('bank') || low.includes('mou') || low.includes('tanda tangan')) {
+                                                                            setKmStep(3);
+                                                                            return;
+                                                                        }
+                                                                        setKmStep(1);
+                                                                        const secId = (low.includes('gps') || low.includes('koordinat') || low.includes('peta'))
+                                                                            ? 'km-sec-gps'
+                                                                            : (low.includes('landmark') || low.includes('kampus') || low.includes('akses'))
+                                                                                ? 'km-sec-landmark'
+                                                                                : low.includes('fasilitas umum')
+                                                                                    ? 'km-sec-fasilitas'
+                                                                                    : low.includes('foto')
+                                                                                        ? 'km-sec-foto'
+                                                                                        : (low.includes('aturan') || low.includes('peraturan'))
+                                                                                            ? 'km-sec-aturan'
+                                                                                            : 'km-sec-profil';
+                                                                        setTimeout(() => document.getElementById(secId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 90);
+                                                                    }}
+                                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white hover:bg-amber-50 text-amber-950 font-extrabold text-[10px] border border-amber-200 hover:border-amber-400 shadow-xs cursor-pointer transition-colors"
+                                                                >
+                                                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping inline-block shrink-0" />
+                                                                    <span>{item}</span>
+                                                                    <ChevronRight size={11} className="text-amber-600" />
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {/* Admin Note Quote */}
+                                                {currentEvalData.adminNote && (
+                                                    <div className="bg-white/95 rounded-xl p-3 border border-amber-200 shadow-xs flex flex-col gap-1">
+                                                        <span className="text-[9px] font-black text-amber-800 uppercase tracking-wider flex items-center gap-1">
+                                                            <FileText size={11} className="text-amber-700" /> Pesan Catatan Admin:
+                                                        </span>
+                                                        <p className="text-xs text-gray-800 font-semibold leading-relaxed whitespace-pre-wrap italic">
+                                                            "{currentEvalData.adminNote}"
+                                                        </p>
+                                                    </div>
+                                                )}
+
+                                                {/* Fallback if no items nor note */}
+                                                {!currentEvalData.items.length && !currentEvalData.adminNote && (
+                                                    <div className="bg-white/95 rounded-xl p-3 border border-amber-200 shadow-xs">
+                                                        <p className="text-xs text-gray-800 font-semibold leading-relaxed">
+                                                            {isEditingKostManager?.notes || 'Mohon lengkapi dan perbaiki data pendataan yang belum sesuai.'}
+                                                        </p>
+                                                    </div>
+                                                )}
+
+                                                {/* Quick Jump Buttons */}
+                                                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-amber-200/60">
+                                                    <span className="text-[10px] font-black text-amber-800 uppercase tracking-wider">Loncat Cepat ke Bagian:</span>
+                                                    {currentEvalData.hasProperty && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setKmStep(1)}
+                                                            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 ${kmStep === 1 ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md' : 'bg-white text-amber-900 border border-amber-300 hover:bg-amber-100'
+                                                                }`}
+                                                        >
+                                                            <Building2 size={13} /> Step 1 (Properti) {kmStep === 1 && <Check size={12} />}
+                                                        </button>
+                                                    )}
+                                                    {currentEvalData.hasRoom && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setKmStep(2)}
+                                                            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 ${kmStep === 2 ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md' : 'bg-white text-amber-900 border border-amber-300 hover:bg-amber-100'
+                                                                }`}
+                                                        >
+                                                            <Bed size={13} /> Step 2 (Data Kamar) {kmStep === 2 && <Check size={12} />}
+                                                        </button>
+                                                    )}
+                                                    {currentEvalData.hasPartner && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setKmStep(3)}
+                                                            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 ${kmStep === 3 ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md' : 'bg-white text-amber-900 border border-amber-300 hover:bg-amber-100'
+                                                                }`}
+                                                        >
+                                                            <ClipboardList size={13} /> Step 3 (Mitra &amp; Rekening) {kmStep === 3 && <Check size={12} />}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
+
+                                    {/* Banner Pemberitahuan Pemulihan Basis Data KostManager Sebelumnya */}
+                                    {isPreviousKostManagerReactivation && (
+                                        <div className="relative overflow-hidden rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-500/[0.08] via-blue-50 to-indigo-500/[0.05] p-4 shadow-sm flex flex-col gap-2.5 backdrop-blur-sm animate-fadeIn">
+                                            <div className="flex items-start gap-3">
+                                                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0 mt-0.5">
+                                                    <Building2 size={20} />
+                                                </div>
+                                                <div className="flex flex-col gap-1">
+                                                    <div className="flex items-center gap-2">
+                                                        <h4 className="font-extrabold text-xs text-blue-950 uppercase tracking-wider">
+                                                            Basis Data KostManager Sebelumnya Terpasang Otomatis
+                                                        </h4>
+                                                        <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[9px] font-black uppercase tracking-wider shadow-xs">
+                                                            Riwayat KostManager
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-xs text-blue-900 leading-relaxed font-medium">
+                                                        Properti ini sebelumnya pernah aktif sebagai mitra <strong>KostManager</strong>. Seluruh basis data individual unit kamar ({kmListingForm.roomTypes?.length || 0} unit kamar) beserta foto survei properti &amp; kamar lama telah dipulihkan. Agen survei hanya perlu melakukan <strong>penyesuaian ulang di lapangan</strong> (verifikasi kamar terisi/kosong, penyesuaian tarif sewa, atau foto baru jika ada renovasi fisik).
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* STEP 1: PROPERTI */}
+                                    {kmStep === 1 && (() => {
+                                        const currentEvalData = parseEvaluationData(isEditingKostManager?.notes, isEditingKostManager?.status);
+
+                                        return (
+                                            <div className="space-y-6">
+                                                <section id="km-sec-profil" className={`scroll-mt-14 bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${currentEvalData.hasRevision && currentEvalData.facade
+                                                    ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
+                                                    : ''
+                                                    }`}>
+                                                    {currentEvalData.hasRevision && currentEvalData.facade && (
+                                                        <div className="absolute -top-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
+                                                            <Sparkles size={12} />
+                                                            <span>Perlu Revisi: Profil / Info Kost</span>
+                                                        </div>
+                                                    )}
+                                                    <h3 className="font-bold text-sm text-[#0b1c30] border-b border-gray-100 pb-2">Profil & Kontak Properti</h3>
+
+                                                    <div className="flex flex-col gap-1.5">
+                                                        <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Nama Properti Kos</label>
+                                                        <input
+                                                            type="text"
+                                                            value={kmListingForm.title}
+                                                            onChange={e => setKmListingForm({ ...kmListingForm, title: e.target.value })}
+                                                            placeholder="Contoh: Kos Buana Raya"
+                                                            className="w-full h-[46px] px-3.5 border border-[#8c7263] rounded-xl bg-[#f8f9ff] focus:ring-2 focus:ring-[#ff7a00] focus:border-[#ff7a00] outline-none text-sm font-semibold"
+                                                        />
+                                                    </div>
+
+                                                    <div className="flex flex-col gap-1.5">
+                                                        <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Tipe Kos</label>
+                                                        <div className="flex bg-[#e5eeff] rounded-xl p-1 gap-1">
+                                                            {['Putra', 'Putri', 'Campur'].map(t => (
+                                                                <button
+                                                                    key={t}
+                                                                    type="button"
+                                                                    onClick={() => setKmListingForm({ ...kmListingForm, type: t })}
+                                                                    className={`flex-1 h-[36px] rounded-lg font-bold text-xs uppercase tracking-wider transition-all ${kmListingForm.type === t ? 'bg-[#ff7a00] text-white shadow-sm' : 'text-[#584235] hover:bg-[#dce9ff]'}`}
+                                                                >
+                                                                    {t}
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                        <div className="flex flex-col gap-1.5">
+                                                            <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Total Jumlah Kamar</label>
+                                                            <input
+                                                                type="number"
+                                                                min="1"
+                                                                value={kmListingForm.totalRooms || ''}
+                                                                onChange={e => setKmListingForm({ ...kmListingForm, totalRooms: e.target.value === '' ? '' : (parseInt(e.target.value) || 0) })}
+                                                                placeholder="Masukkan total jumlah kamar (contoh: 10)"
+                                                                className="w-full h-[46px] px-3.5 border border-[#8c7263] rounded-xl bg-[#f8f9ff] focus:ring-2 focus:ring-[#ff7a00] focus:border-[#ff7a00] outline-none text-sm font-semibold"
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex flex-col gap-1.5">
+                                                        <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Alamat Lengkap Real Bangunan</label>
+                                                        <textarea
+                                                            value={kmListingForm.address}
+                                                            onChange={e => setKmListingForm({ ...kmListingForm, address: e.target.value })}
+                                                            placeholder="Jalan, Nomor Rumah, RT/RW, Kelurahan, Patokan..."
+                                                            className="w-full p-3.5 border border-[#8c7263] rounded-xl bg-[#f8f9ff] focus:ring-2 focus:ring-[#ff7a00] focus:border-[#ff7a00] outline-none text-sm font-medium min-h-[75px] resize-none"
+                                                        />
+                                                    </div>
+
+                                                    {/* 3 Kotak Input Kategori Wilayah Terstruktur (Auto-Filled dari Geocoding & Editable) */}
+                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                                        <div className="flex flex-col gap-1">
+                                                            <label className="text-[10px] font-bold text-[#584235] uppercase tracking-wider flex items-center gap-1">
+                                                                🏛️ Provinsi
+                                                            </label>
+                                                            <input
+                                                                type="text"
+                                                                value={kmListingForm.province || ''}
+                                                                onChange={e => setKmListingForm({ ...kmListingForm, province: e.target.value })}
+                                                                placeholder="Provinsi (Otomatis)"
+                                                                className="w-full h-[42px] px-3 border border-[#8c7263] rounded-xl bg-[#f8f9ff] focus:ring-2 focus:ring-[#ff7a00] focus:border-[#ff7a00] outline-none text-xs font-bold text-slate-800"
+                                                            />
+                                                        </div>
+                                                        <div className="flex flex-col gap-1">
+                                                            <label className="text-[10px] font-bold text-[#584235] uppercase tracking-wider flex items-center gap-1">
+                                                                🏙️ Kota / Kabupaten
+                                                            </label>
+                                                            <input
+                                                                type="text"
+                                                                value={kmListingForm.city || ''}
+                                                                onChange={e => setKmListingForm({ ...kmListingForm, city: e.target.value })}
+                                                                placeholder="Kota / Kab (Otomatis)"
+                                                                className="w-full h-[42px] px-3 border border-[#8c7263] rounded-xl bg-[#f8f9ff] focus:ring-2 focus:ring-[#ff7a00] focus:border-[#ff7a00] outline-none text-xs font-bold text-slate-800"
+                                                            />
+                                                        </div>
+                                                        <div className="flex flex-col gap-1">
+                                                            <label className="text-[10px] font-bold text-[#584235] uppercase tracking-wider flex items-center gap-1">
+                                                                <MapPin size={12} className="text-orange-500 shrink-0" /> Kecamatan / Area
+                                                            </label>
+                                                            <input
+                                                                type="text"
+                                                                value={kmListingForm.area || ''}
+                                                                onChange={e => setKmListingForm({ ...kmListingForm, area: e.target.value })}
+                                                                placeholder="Kecamatan (Otomatis)"
+                                                                className="w-full h-[42px] px-3 border border-[#8c7263] rounded-xl bg-[#f8f9ff] focus:ring-2 focus:ring-[#ff7a00] focus:border-[#ff7a00] outline-none text-xs font-bold text-slate-800"
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    <div id="km-sec-gps" className="scroll-mt-14 flex flex-col gap-1.5">
+                                                        <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Lokasi GPS</label>
+
+                                                        <div className={`rounded-xl overflow-hidden flex flex-col relative transition-all ${currentEvalData.hasRevision && currentEvalData.gps
+                                                            ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
+                                                            : 'border border-[#e0c0af] bg-[#f8f9ff]'
+                                                            }`}>
+                                                            {currentEvalData.hasRevision && currentEvalData.gps && (
+                                                                <div className="absolute top-2 left-2 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[9px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
+                                                                    <Sparkles size={11} />
+                                                                    <span>Perlu Revisi: Titik Koordinat GPS</span>
+                                                                </div>
+                                                            )}
+                                                            <div ref={kmMapRef} className="w-full h-40 z-0 relative" style={{ minHeight: '160px', touchAction: 'none' }} />
+
+                                                            {/* Floating Quick Action Button on Mini Map */}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setModalTempLocation(kmListingForm.location || { lat: -5.147665, lng: 119.432731 });
+                                                                    setIsMapModalOpen(true);
+                                                                }}
+                                                                className="absolute top-2 right-2 z-10 bg-white/95 backdrop-blur-sm hover:bg-white text-gray-800 text-[10px] font-black px-2.5 py-1.5 rounded-lg border border-gray-200 shadow-md flex items-center gap-1 transition-all active:scale-95"
+                                                            >
+                                                                <Maximize2 className="w-3.5 h-3.5 text-orange-500 shrink-0" />
+                                                                Buka Peta Pop-up (Layar Penuh)
+                                                            </button>
+
+                                                            <div className="bg-slate-50 border-t border-gray-100 p-2 flex justify-between items-center">
+                                                                <p className="text-[10px] text-gray-700 font-black uppercase tracking-wider flex items-center gap-1">
+                                                                    <MapPin className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" />
+                                                                    Koordinat Terkunci
+                                                                </p>
+                                                                <p className="text-[9px] text-gray-500 font-mono bg-white px-2 py-0.5 rounded-full border border-gray-200 shadow-sm">
+                                                                    Lat: {kmListingForm.location?.lat?.toFixed(6) || '-'}, Lng: {kmListingForm.location?.lng?.toFixed(6) || '-'}
+                                                                </p>
+                                                            </div>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={async () => {
+                                                                    if (await confirmLocationChange()) {
+                                                                        if (navigator.geolocation) {
+                                                                            navigator.geolocation.getCurrentPosition((pos) => {
+                                                                                const plat = pos.coords.latitude;
+                                                                                const plng = pos.coords.longitude;
+                                                                                reverseGeocodeAndApply(plat, plng);
+                                                                                showToast.success('Koordinat properti presisi berhasil dikunci & wilayah terdeteksi!');
+                                                                            }, err => showToast.error('Gagal membaca GPS: ' + err.message));
+                                                                        }
+                                                                    }
+                                                                }}
+                                                                className="w-full h-[46px] bg-[#e5eeff] hover:bg-[#dce9ff] text-[#ff7a00] font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors border-t border-[#e0c0af]"
+                                                            >
+                                                                <LocateFixed className="w-4 h-4 shrink-0" />
+                                                                Gunakan Lokasi Saya Saat Ini
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Fullscreen Map Picker Pop-up Modal */}
+                                                    {isMapModalOpen && (
+                                                        <div className="fixed inset-0 z-[99999] bg-slate-950/80 backdrop-blur-md flex flex-col justify-center items-center p-2 sm:p-4 md:p-6 animate-fadeIn">
+                                                            <div className="bg-white w-full max-w-4xl h-[92vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-gray-100 relative">
+
+                                                                {/* Modal Header */}
+                                                                <div className="bg-white border-b border-gray-100 px-5 py-3.5 flex justify-between items-center shrink-0">
+                                                                    <div className="flex items-center gap-2.5">
+                                                                        <div className="w-9 h-9 rounded-2xl bg-orange-50 border border-orange-100 flex items-center justify-center text-orange-500 shrink-0">
+                                                                            <MapPin className="w-4 h-4 text-orange-500 shrink-0" />
+                                                                        </div>
+                                                                        <div>
+                                                                            <h3 className="text-sm font-black text-gray-900 leading-tight">Tentukan Titik Lokasi Presisi Properti</h3>
+                                                                            <p className="text-[11px] font-medium text-gray-500">Seret marker atau klik peta untuk menentukan koordinat kost dengan bebas</p>
+                                                                        </div>
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setIsMapModalOpen(false)}
+                                                                        className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-colors"
+                                                                    >
+                                                                        <X className="w-4 h-4 shrink-0" />
+                                                                    </button>
+                                                                </div>
+
+                                                                {/* Modal Search Bar & Quick GPS */}
+                                                                <div className="p-3 bg-slate-50 border-b border-gray-100 flex flex-col sm:flex-row gap-2 relative z-20 shrink-0">
+                                                                    <div className="relative flex-1">
+                                                                        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                                                        <input
+                                                                            type="text"
+                                                                            placeholder="Cari nama jalan, tempat, atau lokasi di peta..."
+                                                                            value={modalSearchQuery}
+                                                                            onChange={e => handleModalSearch(e.target.value)}
+                                                                            className="w-full h-10 bg-white border border-gray-200 rounded-xl text-xs font-semibold text-gray-900 pl-9 pr-4 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100 transition-all"
+                                                                        />
+
+                                                                        {/* Modal Search Dropdown */}
+                                                                        {(isSearchingModalMap || modalSearchResults.length > 0) && (
+                                                                            <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl border border-gray-200 shadow-xl z-50 overflow-hidden max-h-52 overflow-y-auto divide-y divide-gray-50">
+                                                                                {isSearchingModalMap ? (
+                                                                                    <p className="p-3 text-xs font-bold text-gray-400 flex items-center gap-2">
+                                                                                        <RefreshCw className="w-4 h-4 animate-spin shrink-0" /> Mencari lokasi...
+                                                                                    </p>
+                                                                                ) : (
+                                                                                    modalSearchResults.map((r: any, i: number) => (
+                                                                                        <button
+                                                                                            key={r.place_id || i}
+                                                                                            type="button"
+                                                                                            onClick={() => selectModalSearchResult(r)}
+                                                                                            className="w-full p-2.5 text-left text-xs font-medium text-gray-700 hover:bg-orange-50 transition-colors flex items-start gap-2"
+                                                                                        >
+                                                                                            <MapPin className="w-3.5 h-3.5 text-orange-500 mt-0.5 shrink-0" />
+                                                                                            <span className="line-clamp-2">{r.description || r.structured_formatting?.main_text}</span>
+                                                                                        </button>
+                                                                                    ))
+                                                                                )}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            if (navigator.geolocation) {
+                                                                                navigator.geolocation.getCurrentPosition(pos => {
+                                                                                    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+                                                                                    setModalTempLocation({ lat, lng });
+                                                                                    if (modalMarkerInstance.current && modalMapInstance.current) {
+                                                                                        modalMarkerInstance.current.setPosition({ lat, lng });
+                                                                                        modalMapInstance.current.setCenter({ lat, lng });
+                                                                                        modalMapInstance.current.setZoom(17);
+                                                                                    }
+                                                                                }, err => showToast.error('Gagal mendapatkan GPS: ' + err.message));
+                                                                            }
+                                                                        }}
+                                                                        className="h-10 px-3.5 bg-orange-50 hover:bg-orange-100 text-orange-600 border border-orange-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
+                                                                    >
+                                                                        <LocateFixed className="w-4 h-4 shrink-0" />
+                                                                        Lokasi GPS Saya
+                                                                    </button>
+                                                                </div>
+
+                                                                {/* Modal Map Viewport */}
+                                                                <div className="relative flex-1 w-full bg-gray-100">
+                                                                    <div ref={modalMapRef} className="w-full h-full" />
+
+                                                                    {/* Floating Coordinate Readout */}
+                                                                    <div className="absolute bottom-4 left-4 right-4 sm:right-auto bg-white/95 backdrop-blur-sm rounded-2xl p-3 border border-gray-200 shadow-lg z-10 flex items-center justify-between gap-4">
+                                                                        <div className="flex items-center gap-2">
+                                                                            <MapPin className="w-4 h-4 text-orange-500 shrink-0" />
+                                                                            <div>
+                                                                                <p className="text-[10px] uppercase font-bold text-gray-400">Koordinat Dipilih</p>
+                                                                                <p className="text-xs font-mono font-black text-gray-800">
+                                                                                    {modalTempLocation.lat.toFixed(6)}, {modalTempLocation.lng.toFixed(6)}
+                                                                                </p>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Modal Footer Actions */}
+                                                                <div className="bg-white border-t border-gray-100 p-3.5 sm:px-6 flex items-center justify-end gap-3 shrink-0">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setIsMapModalOpen(false)}
+                                                                        className="px-5 py-2.5 text-xs font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors"
+                                                                    >
+                                                                        Batal
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={handleConfirmModalLocation}
+                                                                        className="px-6 py-2.5 text-xs font-bold text-white bg-orange-500 hover:bg-orange-600 rounded-xl shadow-lg shadow-orange-500/20 transition-all flex items-center gap-1.5 active:scale-95"
+                                                                    >
+                                                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                                                        Kunci & Gunakan Lokasi Ini
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </section>
+
+                                                <section id="km-sec-landmark" className={`scroll-mt-14 bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${currentEvalData.hasRevision && currentEvalData.landmark
+                                                    ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
+                                                    : ''
+                                                    }`}>
+                                                    {currentEvalData.hasRevision && currentEvalData.landmark && (
+                                                        <div className="absolute -top-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
+                                                            <Sparkles size={12} />
+                                                            <span>Perlu Revisi: Landmark / Kampus</span>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex items-center justify-between">
+                                                        <h4 className="font-black text-xs text-[#0b1c30] uppercase tracking-wider">Fasilitas &amp; Landmark Terdekat</h4>
+                                                        <span className="text-[10px] font-bold text-gray-400">
+                                                            {(kmListingForm.campuses || []).length} Terpilih
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="space-y-3">
+                                                        {isScanningLandmarks && (
+                                                            <div className="flex items-center gap-2.5 px-4 py-3 bg-amber-50 border border-amber-200/80 rounded-2xl text-amber-800 text-xs font-bold animate-pulse">
+                                                                <Loader2 size={16} className="text-amber-500 animate-spin shrink-0" />
+                                                                <span>Memindai kampus, rumah sakit, mall, minimarket, &amp; fasilitas harian terdekat dari Google Maps...</span>
+                                                            </div>
+                                                        )}
+
+                                                        {(kmListingForm.campuses || []).filter((c: any) => !isGarbageFacility(c.name)).map((c: any, i: number) => {
+                                                            const walk = c.walkDuration || (() => {
+                                                                const kmMatch = (c.distance || '').match(/[\d.]+/);
+                                                                return kmMatch ? `${Math.ceil((parseFloat(kmMatch[0]) / 4.2) * 60)} Mnt` : '5 Mnt';
+                                                            })();
+                                                            const moto = c.motoDuration || (() => {
+                                                                const kmMatch = (c.distance || '').match(/[\d.]+/);
+                                                                return kmMatch ? `${Math.ceil((parseFloat(kmMatch[0]) / 28) * 60) + 1} Mnt` : '2 Mnt';
+                                                            })();
+                                                            const car = c.carDuration || (() => {
+                                                                const kmMatch = (c.distance || '').match(/[\d.]+/);
+                                                                return kmMatch ? `${Math.ceil((parseFloat(kmMatch[0]) / 18) * 60) + 2} Mnt` : '4 Mnt';
+                                                            })();
+
+                                                            const getCategoryIcon = (cat?: string, name?: string) => {
+                                                                const n = (name || '').toLowerCase();
+                                                                const cStr = (cat || '').toLowerCase();
+                                                                if (cStr === 'campus' || n.includes('universitas') || n.includes('kampus') || n.includes('politeknik') || n.includes('institut') || n.includes('sekolah tinggi')) return '🎓';
+                                                                if (cStr === 'hospital' || n.includes('rs ') || n.includes('rumah sakit') || n.includes('rsud') || n.includes('rsup')) return '🏥';
+                                                                if (cStr === 'mall' || n.includes('mall') || n.includes('square') || n.includes('plaza')) return '🛍️';
+                                                                if (cStr === 'minimarket' || n.includes('indomaret') || n.includes('alfamart') || n.includes('alfamidi') || n.includes('circle k') || n.includes('mart')) return '🛒';
+                                                                if (cStr === 'laundry' || n.includes('laundry') || n.includes('cuci')) return '🧺';
+                                                                if (cStr === 'mosque' || n.includes('masjid') || n.includes('musholla') || n.includes('mushola')) return '🕌';
+                                                                if (cStr === 'church' || n.includes('gereja') || n.includes('katedral')) return '⛪';
+                                                                if (cStr === 'gas_station' || n.includes('spbu') || n.includes('pertamina') || n.includes('bensin')) return '⛽';
+                                                                if (cStr === 'office' || cStr === 'industrial' || n.includes('cbd') || n.includes('industri') || n.includes('perkantoran')) return '🏢';
+                                                                if (cStr === 'transport' || n.includes('bandara') || n.includes('terminal') || n.includes('pelabuhan') || n.includes('stasiun')) return '🚆';
+                                                                return '📍';
+                                                            };
+
+                                                            return (
+                                                                <div key={i} className="flex flex-col sm:flex-row gap-2 items-start sm:items-center bg-white p-3 rounded-2xl border border-gray-150 transition-all hover:border-orange-300 shadow-xs">
+                                                                    <div className="flex-1 space-y-2 w-full">
+                                                                        <div className="flex gap-2 w-full">
+                                                                            <div className="relative flex-1">
+                                                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm select-none">
+                                                                                    {getCategoryIcon(c.category, c.name)}
+                                                                                </span>
+                                                                                <input
+                                                                                    placeholder="Nama kampus/landmark (Cth: UNHAS / RS Wahidin / Indomaret)"
+                                                                                    value={c.name}
+                                                                                    onChange={e => {
+                                                                                        const a = [...(kmListingForm.campuses || [])];
+                                                                                        const targetIdx = a.findIndex(item => item === c);
+                                                                                        if (targetIdx !== -1) {
+                                                                                            a[targetIdx] = { ...a[targetIdx], name: e.target.value };
+                                                                                            setKmListingForm((prev: any) => ({ ...prev, campuses: a }));
+                                                                                        }
+                                                                                    }}
+                                                                                    className="w-full h-[38px] pl-9 pr-3 border border-gray-200 rounded-xl bg-gray-50/50 text-xs font-bold text-gray-800 outline-none focus:border-orange-500 focus:bg-white transition-all"
+                                                                                />
+                                                                            </div>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => {
+                                                                                    const targetIdx = (kmListingForm.campuses || []).findIndex((item: any) => item === c);
+                                                                                    if (targetIdx !== -1) searchFacilityCoordinates(targetIdx, c.name);
+                                                                                }}
+                                                                                disabled={isSearchingFacility[`campuses-${i}`]}
+                                                                                className="bg-orange-500 text-white px-3.5 h-[38px] rounded-xl text-xs font-bold shrink-0 hover:bg-orange-600 disabled:opacity-50 transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                                                                            >
+                                                                                {isSearchingFacility[`campuses-${i}`] ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                                                                                <span>{isSearchingFacility[`campuses-${i}`] ? 'Mencari...' : 'Cari'}</span>
+                                                                            </button>
+                                                                        </div>
+
+                                                                        <div className="flex flex-wrap items-center justify-between gap-2 bg-gray-50/80 px-3 py-1.5 rounded-xl border border-gray-100 w-full shadow-2xs">
+                                                                            <div className="flex items-center gap-1.5">
+                                                                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-wider">Rute Terverifikasi:</span>
+                                                                                {c.isLiveGoogleApi && (
+                                                                                    <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-600 text-[9px] font-black rounded-md border border-emerald-200/60 uppercase tracking-tight">
+                                                                                        Live Rute
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                            <div className="flex items-center gap-2.5 text-[11px] font-bold text-gray-700">
+                                                                                <span className="flex items-center gap-1" title="Jalan Kaki">🚶 {walk}</span>
+                                                                                <span className="text-gray-300">•</span>
+                                                                                <span className="flex items-center gap-1" title="Sepeda Motor">🏍️ {moto}</span>
+                                                                                <span className="text-gray-300">•</span>
+                                                                                <span className="flex items-center gap-1" title="Mobil">🚗 {car}</span>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                                                                        <input
+                                                                            placeholder="Jarak"
+                                                                            value={c.distance || ''}
+                                                                            onChange={e => {
+                                                                                const a = [...(kmListingForm.campuses || [])];
+                                                                                const targetIdx = a.findIndex((item: any) => item === c);
+                                                                                if (targetIdx !== -1) {
+                                                                                    a[targetIdx] = { ...a[targetIdx], distance: e.target.value };
+                                                                                    setKmListingForm((prev: any) => ({ ...prev, campuses: a }));
+                                                                                }
+                                                                            }}
+                                                                            className="w-20 sm:w-24 h-[38px] px-2.5 border border-gray-200 rounded-xl bg-gray-50 text-xs font-bold text-center text-gray-700 outline-none focus:border-orange-500 focus:bg-white transition-all"
+                                                                        />
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setKmListingForm((prev: any) => ({ ...prev, campuses: (prev.campuses || []).filter((item: any) => item !== c) }))}
+                                                                            className="h-[38px] w-[38px] text-rose-500 hover:bg-rose-50 border border-rose-100 rounded-xl shrink-0 flex items-center justify-center transition-colors cursor-pointer"
+                                                                            title="Hapus Landmark Ini"
+                                                                        >
+                                                                            <Trash2 size={16} />
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                            );
+                                                        })}
+
+                                                        <div className="flex flex-col sm:flex-row gap-2 pt-2">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setShowAddLandmarkForm(true);
+                                                                    setLandmarkLocation(kmListingForm.location || { lat: -5.147665, lng: 119.432731 });
+                                                                }}
+                                                                className="flex-1 h-10 border-2 border-dashed border-orange-200 bg-orange-50/30 hover:bg-orange-50 text-orange-600 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                                                            >
+                                                                <Plus size={15} /> + Tambah Landmark / Kampus Manual
+                                                            </button>
+
+                                                            {kmListingForm.location?.lat && kmListingForm.location?.lng && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => detectNearbyLandmarks(kmListingForm.location.lat, kmListingForm.location.lng)}
+                                                                    disabled={isScanningLandmarks}
+                                                                    className="h-10 px-4 bg-orange-500 hover:bg-orange-600 active:scale-98 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-50 shadow-xs cursor-pointer"
+                                                                >
+                                                                    <Sparkles size={14} className={isScanningLandmarks ? "animate-spin" : ""} />
+                                                                    <span>{isScanningLandmarks ? 'Memindai...' : '✨ Pindai Ulang Landmark'}</span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+
+                                                        {/* Form Tambah Landmark Manual (Modal / Dropdown) */}
+                                                        {showAddLandmarkForm && (
+                                                            <div className="flex flex-col gap-3 bg-[#fdfdfd] p-3 rounded-2xl border border-orange-200 shadow-sm mt-2">
+                                                                <div className="flex justify-between items-center mb-0.5">
+                                                                    <span className="text-[10px] font-bold text-[#584235] uppercase tracking-wider">Form Tambah Landmark Manual</span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setNewLandmarkName('');
+                                                                            setGoogleMapsUrlInput('');
+                                                                            setShowAddLandmarkForm(false);
+                                                                        }}
+                                                                        className="text-gray-450 hover:text-gray-650 text-xs font-bold"
+                                                                    >
+                                                                        Batal
+                                                                    </button>
+                                                                </div>
+
+                                                                {/* Choice Selection Tabs */}
+                                                                <div className="flex bg-gray-100 p-0.5 rounded-xl border border-gray-200">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setLandmarkInputMethod('search')}
+                                                                        className={`flex-1 py-2 text-[10px] font-extrabold uppercase tracking-widest rounded-lg transition-all flex items-center justify-center gap-1 ${landmarkInputMethod === 'search' ? 'bg-[#ff7a00] text-white shadow-md' : 'text-[#584235] hover:text-orange-600 hover:bg-gray-200/50'}`}
+                                                                    >
+                                                                        <Search className="w-3 h-3 shrink-0" />
+                                                                        Cari Nama Lokasi
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setLandmarkInputMethod('gmaps')}
+                                                                        className={`flex-1 py-2 text-[10px] font-extrabold uppercase tracking-widest rounded-lg transition-all flex items-center justify-center gap-1 ${landmarkInputMethod === 'gmaps' ? 'bg-[#ff7a00] text-white shadow-md' : 'text-[#584235] hover:text-orange-600 hover:bg-gray-200/50'}`}
+                                                                    >
+                                                                        <LinkIcon className="w-3 h-3 shrink-0" />
+                                                                        Konversi Link GMaps
+                                                                    </button>
+                                                                </div>
+
+                                                                {/* Conditional Input Methods */}
+                                                                {landmarkInputMethod === 'search' ? (
+                                                                    <div className="flex flex-col gap-1 w-full relative">
+                                                                        <div className="flex gap-2 w-full">
+                                                                            <input
+                                                                                type="text"
+                                                                                placeholder="Nama Landmark (misal: Universitas Hasanuddin)"
+                                                                                value={newLandmarkName}
+                                                                                onChange={e => {
+                                                                                    setNewLandmarkName(e.target.value);
+                                                                                    const gw = (window as any).google;
+                                                                                    if (gw?.maps?.places?.AutocompleteService) {
+                                                                                        const service = new gw.maps.places.AutocompleteService();
+                                                                                        service.getPlacePredictions({ input: e.target.value, componentRestrictions: { country: 'ID' } }, (preds: any) => {
+                                                                                            setLandmarkSuggestions(preds || []);
+                                                                                        });
+                                                                                    }
+                                                                                }}
+                                                                                className="flex-1 h-[38px] px-3 border border-gray-200 rounded-xl text-xs bg-white font-bold outline-none text-[#584235] focus:border-orange-500"
+                                                                            />
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => {
+                                                                                    if (!newLandmarkName.trim()) {
+                                                                                        showToast.warning('Ketik nama landmark / bangunan yang dicari terlebih dahulu');
+                                                                                        return;
+                                                                                    }
+                                                                                    const gw = (window as any).google;
+                                                                                    if (!gw?.maps?.Geocoder) {
+                                                                                        showToast.warning('Google Maps belum siap. Coba beberapa saat lagi.');
+                                                                                        return;
+                                                                                    }
+                                                                                    const geocoder = new gw.maps.Geocoder();
+                                                                                    geocoder.geocode(
+                                                                                        { address: newLandmarkName + ', Indonesia', componentRestrictions: { country: 'ID' } },
+                                                                                        (results: any[], status: string) => {
+                                                                                            if (status === 'OK' && results && results.length > 0) {
+                                                                                                const loc = results[0].geometry.location;
+                                                                                                setLandmarkLocation({ lat: loc.lat(), lng: loc.lng() });
+                                                                                                setLandmarkSuggestions([]);
+                                                                                                showToast.success(`Lokasi ditemukan: ${results[0].formatted_address}`);
+                                                                                            } else {
+                                                                                                showToast.warning('Lokasi tidak ditemukan. Coba nama yang lebih spesifik atau gunakan tab "Konversi Link GMaps".');
+                                                                                            }
+                                                                                        }
+                                                                                    );
+                                                                                }}
+                                                                                className="bg-orange-50 hover:bg-orange-100 text-orange-600 font-bold text-xs uppercase px-4 rounded-xl border border-orange-200 transition-colors"
+                                                                            >
+                                                                                Cari
+                                                                            </button>
+                                                                        </div>
+
+                                                                        {/* Floating Autocomplete Suggestions */}
+                                                                        {landmarkSuggestions.length > 0 && (
+                                                                            <div className="absolute top-[42px] left-0 right-0 bg-white border border-gray-200 rounded-xl shadow-xl z-[9999] max-h-48 overflow-y-auto divide-y divide-gray-100">
+                                                                                {landmarkSuggestions.map((suggestion: any, idx: number) => (
+                                                                                    <div
+                                                                                        key={suggestion.place_id || idx}
+                                                                                        onClick={() => {
+                                                                                            const gw = (window as any).google;
+                                                                                            if (!gw?.maps?.Geocoder) return;
+                                                                                            const geocoder = new gw.maps.Geocoder();
+                                                                                            geocoder.geocode(
+                                                                                                { placeId: suggestion.place_id },
+                                                                                                (results: any[], status: string) => {
+                                                                                                    if (status === 'OK' && results && results.length > 0) {
+                                                                                                        const loc = results[0].geometry.location;
+                                                                                                        setLandmarkLocation({ lat: loc.lat(), lng: loc.lng() });
+                                                                                                    }
+                                                                                                }
+                                                                                            );
+                                                                                            const shortName = suggestion.structured_formatting?.main_text || suggestion.description.split(',')[0];
+                                                                                            setNewLandmarkName(shortName);
+                                                                                            setLandmarkSuggestions([]);
+                                                                                        }}
+                                                                                        className="p-2.5 text-[11px] text-gray-700 font-medium hover:bg-orange-50 cursor-pointer transition-colors text-left truncate flex items-center gap-1.5"
+                                                                                        title={suggestion.description}
+                                                                                    >
+                                                                                        <MapPin size={12} className="text-orange-500 shrink-0" />
+                                                                                        <span className="truncate">{suggestion.description || suggestion.structured_formatting?.main_text}</span>
+                                                                                    </div>
+                                                                                ))}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                ) : (
+                                                                    <div className="flex flex-col gap-2 w-full">
+                                                                        {/* GMaps URL Input */}
+                                                                        <div className="flex flex-col gap-1">
+                                                                            <span className="text-[9px] font-bold text-[#584235] uppercase tracking-wider">Konversi Link Google Maps / Koordinat:</span>
+                                                                            <div className="flex gap-2">
+                                                                                <input
+                                                                                    type="text"
+                                                                                    placeholder="Tempel link Google Maps / koordinat raw"
+                                                                                    value={googleMapsUrlInput}
+                                                                                    onChange={e => {
+                                                                                        setGoogleMapsUrlInput(e.target.value);
+                                                                                        const parsed = parseGoogleMapsUrl(e.target.value);
+                                                                                        if (parsed) {
+                                                                                            setLandmarkLocation(parsed);
+                                                                                            if (parsed.name) {
+                                                                                                setNewLandmarkName(parsed.name);
+                                                                                            }
+                                                                                        }
+                                                                                    }}
+                                                                                    className="flex-1 h-[38px] px-3 border border-gray-200 rounded-xl text-xs bg-white outline-none focus:border-orange-500"
+                                                                                />
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={async () => {
+                                                                                        const parsed = parseGoogleMapsUrl(googleMapsUrlInput);
+                                                                                        if (parsed) {
+                                                                                            setLandmarkLocation(parsed);
+                                                                                            if (parsed.name) {
+                                                                                                setNewLandmarkName(parsed.name);
+                                                                                            }
+                                                                                            showToast.success('Berhasil mengonversi koordinat dari input!');
+                                                                                        } else if (googleMapsUrlInput.includes('maps.app.goo.gl') || googleMapsUrlInput.includes('goo.gl')) {
+                                                                                            showToast.info('Mengonversi short link Google Maps... Silakan tunggu sebentar.');
+                                                                                            const shortParsed = await parseShortLinkCoordinates(googleMapsUrlInput);
+                                                                                            if (shortParsed) {
+                                                                                                setLandmarkLocation(shortParsed);
+                                                                                                if (shortParsed.name) {
+                                                                                                    setNewLandmarkName(shortParsed.name);
+                                                                                                }
+                                                                                                showToast.success('Berhasil mengonversi koordinat dari short link maps!');
+                                                                                            } else {
+                                                                                                showToast.error('Gagal mengonversi short link. Pastikan link maps valid dan aktif.');
+                                                                                            }
+                                                                                        } else {
+                                                                                            showToast.warning('Format tidak dikenali atau koordinat tidak ditemukan.');
+                                                                                        }
+                                                                                    }}
+                                                                                    className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs uppercase px-4 rounded-xl border border-blue-200 transition-colors"
+                                                                                >
+                                                                                    Konversi
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+
+                                                                        {/* Extracted Landmark Name Review */}
+                                                                        <div className="flex flex-col gap-1">
+                                                                            <span className="text-[9px] font-bold text-[#584235] uppercase tracking-wider">Nama Landmark (Hasil Konversi / Edit):</span>
+                                                                            <input
+                                                                                type="text"
+                                                                                placeholder="Nama bangunan hasil konversi"
+                                                                                value={newLandmarkName}
+                                                                                onChange={e => setNewLandmarkName(e.target.value)}
+                                                                                className="w-full h-[38px] px-3 border border-gray-200 rounded-xl text-xs bg-white font-bold outline-none text-[#584235] focus:border-orange-500"
+                                                                            />
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+
+                                                                {/* Map Preview and Location Coordinates */}
+                                                                <div className="flex flex-col gap-1 w-full mt-1">
+                                                                    <span className="text-[9px] font-bold text-[#584235] uppercase tracking-wider">Tentukan Lokasi Landmark di Peta:</span>
+                                                                    <div ref={kmLandmarkMapRef} className="w-full h-32 z-0 relative rounded-xl border border-gray-200" style={{ minHeight: '120px' }} />
+                                                                    <p className="text-[9px] text-gray-500 font-mono mt-1 bg-gray-50 px-2 py-0.5 rounded border border-gray-200 self-end">
+                                                                        Lat: {landmarkLocation.lat.toFixed(6)}, Lng: {landmarkLocation.lng.toFixed(6)}
+                                                                    </p>
+                                                                </div>
+                                                                <div className="flex gap-2 mt-2">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            if (!newLandmarkName.trim()) {
+                                                                                showToast.warning('Silakan isi nama landmark terlebih dahulu.');
+                                                                                return;
+                                                                            }
+                                                                            const newLm = { name: newLandmarkName.trim(), lat: landmarkLocation.lat, lng: landmarkLocation.lng };
+                                                                            setKmListingForm({
+                                                                                ...kmListingForm,
+                                                                                campuses: [
+                                                                                    ...(kmListingForm.campuses || []),
+                                                                                    newLm
+                                                                                ]
+                                                                            });
+                                                                            if (kmListingForm.location?.lat && kmListingForm.location?.lng) {
+                                                                                enrichLandmarksWithGoogleDistanceMatrix(kmListingForm.location.lat, kmListingForm.location.lng, [newLm]);
+                                                                            }
+                                                                            setNewLandmarkName('');
+                                                                            setGoogleMapsUrlInput('');
+                                                                            setShowAddLandmarkForm(false);
+                                                                            showToast.success('Landmark berhasil ditambahkan!');
+                                                                        }}
+                                                                        className="flex-1 h-[40px] bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-1 transition-colors"
+                                                                    >
+                                                                        Simpan Landmark
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setNewLandmarkName('');
+                                                                            setGoogleMapsUrlInput('');
+                                                                            setShowAddLandmarkForm(false);
+                                                                        }}
+                                                                        className="h-[40px] px-4 bg-slate-100 hover:bg-slate-200 text-gray-700 font-bold text-xs uppercase tracking-wider rounded-xl border border-gray-200 transition-colors"
+                                                                    >
+                                                                        Batal
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </section>
+
+                                                <section id="km-sec-fasilitas" className={`scroll-mt-14 bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${currentEvalData.hasRevision && currentEvalData.publicFacilities
+                                                    ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
+                                                    : ''
+                                                    }`}>
+                                                    {currentEvalData.hasRevision && currentEvalData.publicFacilities && (
+                                                        <div className="absolute -top-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
+                                                            <Sparkles size={12} />
+                                                            <span>Perlu Revisi: Fasilitas Umum</span>
+                                                        </div>
+                                                    )}
+                                                    <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Fasilitas Umum</label>
+                                                    <div className="grid grid-cols-2 gap-2">
+                                                        {['WiFi', 'Area Parkir', 'Dapur Bersama', 'WC Umum', 'Ruang Tamu', 'CCTV', 'Laundry', 'Mushola', 'Area Jemuran', 'Security 24 Jam', 'Akses 24 Jam', 'Lift', 'Cleaning Service'].map(fac => {
+                                                            const isChecked = checkHasFacility(kmListingForm.facilities, fac);
+                                                            return (
+                                                                <React.Fragment key={fac}>
+                                                                    <label className={`flex items-center gap-3 p-3 border rounded-xl cursor-pointer transition-all ${isChecked ? 'border-[#ff7a00] bg-orange-50/50 text-[#584235] font-bold shadow-xs' : 'border-[#e0c0af] bg-[#f8f9ff] text-gray-600'}`}>
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={isChecked}
+                                                                            onChange={() => {
+                                                                                const current = kmListingForm.facilities || [];
+                                                                                const hasIt = checkHasFacility(current, fac);
+                                                                                let updated;
+                                                                                let additionalFormUpdates: any = {};
+
+                                                                                if (hasIt) {
+                                                                                    const normalizedTarget = fac.toLowerCase().trim();
+                                                                                    const synonyms: Record<string, string[]> = {
+                                                                                        'wifi': ['wifi', 'wi-fi', 'internet'],
+                                                                                        'dapur bersama': [
+                                                                                            'dapur', 'dapur bersama', 'dapur umum', 'kompor', 'kompor gas', 'gas',
+                                                                                            'kulkas', 'kulkas bersama', 'kulkas umum', 'lemari es', 'dispenser', 'dispenser air',
+                                                                                            'air minum', 'galon', 'wastafel cuci piring', 'wastafel dapur', 'cuci piring', 'sink',
+                                                                                            'sink cuci piring', 'peralatan masak', 'alat masak', 'kitchen set', 'meja makan',
+                                                                                            'meja makan bersama', 'ruang makan'
+                                                                                        ],
+                                                                                        'area parkir': [
+                                                                                            'parkir', 'parkiran', 'tempat parkir', 'area parkir', 'parkir motor', 'parkir mobil',
+                                                                                            'parkir sepeda', 'motor', 'mobil', 'sepeda', 'garasi mobil', 'carport'
+                                                                                        ],
+                                                                                        'wc umum': [
+                                                                                            'wc umum', 'toilet umum', 'kamar mandi luar', 'wc luar', 'kamar mandi umum',
+                                                                                            'kloset duduk', 'closet duduk', 'toilet duduk', 'kloset jongkok', 'closet jongkok',
+                                                                                            'toilet jongkok', 'shower', 'shower mandi', 'wastafel', 'wastafel wc', 'wastafel cuci tangan',
+                                                                                            'water heater', 'pemanas air', 'bak mandi', 'ember & gayung', 'gayung'
+                                                                                        ],
+                                                                                        'ruang tamu': ['ruang tamu', 'ruang santai'],
+                                                                                        'cctv': ['cctv', 'kamera keamanan'],
+                                                                                        'laundry': ['laundry', 'mesin cuci', 'cuci'],
+                                                                                        'mushola': ['mushola', 'musholla'],
+                                                                                        'area jemuran': ['area jemuran', 'jemuran', 'tempat jemuran'],
+                                                                                        'security 24 jam': ['security 24 jam', 'security', 'satpam', 'penjaga kost'],
+                                                                                        'akses 24 jam': ['akses 24 jam', 'bebas jam malam', '24 jam'],
+                                                                                        'lift': ['lift'],
+                                                                                        'cleaning service': ['cleaning service', 'pembersihan', 'kebersihan']
+                                                                                    };
+                                                                                    const targetSyns = synonyms[normalizedTarget] || [normalizedTarget];
+                                                                                    updated = current.filter((f: string) => {
+                                                                                        const nf = (f || '').toLowerCase().trim();
+                                                                                        return !targetSyns.some(syn => nf === syn || nf.includes(syn) || syn.includes(nf));
+                                                                                    });
+
+                                                                                    if (fac === 'Area Parkir') {
+                                                                                        additionalFormUpdates.publicParkingFacilities = [];
+                                                                                    } else if (fac === 'Dapur Bersama') {
+                                                                                        additionalFormUpdates.publicKitchenFacilities = [];
+                                                                                    } else if (fac === 'WC Umum') {
+                                                                                        additionalFormUpdates.publicBathroomFacilities = [];
+                                                                                    }
+                                                                                } else {
+                                                                                    updated = [...current, fac];
+                                                                                    if (fac === 'Area Parkir' && (!kmListingForm.publicParkingFacilities || kmListingForm.publicParkingFacilities.length === 0)) {
+                                                                                        additionalFormUpdates.publicParkingFacilities = ['Parkir Motor'];
+                                                                                    } else if (fac === 'Dapur Bersama' && (!kmListingForm.publicKitchenFacilities || kmListingForm.publicKitchenFacilities.length === 0)) {
+                                                                                        additionalFormUpdates.publicKitchenFacilities = ['Kompor', 'Wastafel Cuci Piring'];
+                                                                                    } else if (fac === 'WC Umum' && (!kmListingForm.publicBathroomFacilities || kmListingForm.publicBathroomFacilities.length === 0)) {
+                                                                                        additionalFormUpdates.publicBathroomFacilities = ['Kloset Duduk', 'Shower'];
+                                                                                    }
+                                                                                }
+
+                                                                                setKmListingForm({ ...kmListingForm, facilities: updated, ...additionalFormUpdates });
+                                                                            }}
+                                                                            className="rounded text-[#ff7a00] focus:ring-[#ff7a00] border-gray-300 w-4 h-4 cursor-pointer"
+                                                                        />
+                                                                        <span className="text-xs uppercase tracking-wider">{fac}</span>
+                                                                    </label>
+
+                                                                    {/* Sub-input Dapur Bersama - Inline Contextual */}
+                                                                    {fac === 'Dapur Bersama' && isChecked && (
+                                                                        <div className="col-span-2 pl-6 border-l-2 border-[#ff7a00] flex flex-col gap-2 bg-orange-50/30 p-3 rounded-xl animate-fadeIn">
+                                                                            <span className="text-[10px] font-black text-[#584235] uppercase tracking-wider mb-0.5">Kelengkapan Dapur Bersama:</span>
+                                                                            <div className="grid grid-cols-2 gap-2.5">
+                                                                                {['Kompor', 'Kulkas', 'Dispenser', 'Wastafel Cuci Piring', 'Peralatan Masak', 'Meja Makan'].map(kfac => {
+                                                                                    const isKChecked = kmListingForm.publicKitchenFacilities?.includes(kfac);
+                                                                                    return (
+                                                                                        <label key={kfac} className="flex items-center gap-2 cursor-pointer">
+                                                                                            <input
+                                                                                                type="checkbox"
+                                                                                                checked={!!isKChecked}
+                                                                                                onChange={() => {
+                                                                                                    const current = kmListingForm.publicKitchenFacilities || [];
+                                                                                                    const updated = current.includes(kfac)
+                                                                                                        ? current.filter((f: string) => f !== kfac)
+                                                                                                        : [...current, kfac];
+                                                                                                    setKmListingForm({ ...kmListingForm, publicKitchenFacilities: updated });
+                                                                                                }}
+                                                                                                className="rounded border-[#e0c0af] text-[#ff7a00] focus:ring-[#ff7a00] w-4.5 h-4.5 cursor-pointer"
+                                                                                            />
+                                                                                            <span className="text-xs text-[#584235] uppercase tracking-wider font-bold">{kfac}</span>
+                                                                                        </label>
+                                                                                    );
+                                                                                })}
+
+                                                                                {/* Custom kitchen tags */}
+                                                                                {(() => {
+                                                                                    const kCustoms = kmListingForm.publicKitchenFacilities?.filter((f: string) => !['Kompor', 'Kulkas', 'Dispenser', 'Wastafel Cuci Piring', 'Peralatan Masak', 'Meja Makan'].includes(f)) || [];
+                                                                                    if (kCustoms.length === 0) return null;
+                                                                                    return (
+                                                                                        <div className="col-span-2 flex flex-wrap gap-1 mt-1 border-t border-orange-100 pt-2">
+                                                                                            {kCustoms.map((fac: string) => (
+                                                                                                <span key={fac} className="inline-flex items-center gap-1 px-2 py-0.5 bg-orange-100 text-[#ff7a00] text-[9px] font-black rounded uppercase tracking-wider">
+                                                                                                    {fac}
+                                                                                                    <button
+                                                                                                        type="button"
+                                                                                                        onClick={() => {
+                                                                                                            const current = kmListingForm.publicKitchenFacilities || [];
+                                                                                                            setKmListingForm({ ...kmListingForm, publicKitchenFacilities: current.filter((f) => f !== fac) });
+                                                                                                        }}
+                                                                                                        className="hover:text-orange-700 text-xs font-bold leading-none p-0.5 cursor-pointer"
+                                                                                                    >
+                                                                                                        &times;
+                                                                                                    </button>
+                                                                                                </span>
+                                                                                            ))}
+                                                                                        </div>
+                                                                                    );
+                                                                                })()}
+
+                                                                                {/* Custom kitchen facility input adder */}
+                                                                                <div className="col-span-2 flex gap-1.5 mt-1 border-t border-orange-100 pt-2">
+                                                                                    <input
+                                                                                        type="text"
+                                                                                        value={customPublicKitchenFacilityInput}
+                                                                                        onChange={e => setCustomPublicKitchenFacilityInput(e.target.value)}
+                                                                                        placeholder="Tambah kelengkapan dapur..."
+                                                                                        className="flex-grow h-[28px] px-2 border border-[#e0c0af] rounded text-[11px] bg-white outline-none text-[#584235] font-bold"
+                                                                                    />
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => {
+                                                                                            if (!customPublicKitchenFacilityInput.trim()) return;
+                                                                                            const current = kmListingForm.publicKitchenFacilities || [];
+                                                                                            if (!current.includes(customPublicKitchenFacilityInput.trim())) {
+                                                                                                setKmListingForm({ ...kmListingForm, publicKitchenFacilities: [...current, customPublicKitchenFacilityInput.trim()] });
+                                                                                            }
+                                                                                            setCustomPublicKitchenFacilityInput('');
+                                                                                        }}
+                                                                                        className="h-[28px] px-3 bg-[#ff7a00] hover:bg-orange-600 text-white font-bold text-[10px] uppercase rounded flex items-center justify-center transition-colors shadow-sm cursor-pointer"
+                                                                                    >
+                                                                                        +
+                                                                                    </button>
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
+                                                                    )}
+
+                                                                    {/* Sub-input Area Parkir - Inline Contextual */}
+                                                                    {fac === 'Area Parkir' && isChecked && (
+                                                                        <div className="col-span-2 pl-6 border-l-2 border-[#ff7a00] flex flex-col gap-2 bg-orange-50/30 p-3 rounded-xl animate-fadeIn">
+                                                                            <span className="text-[10px] font-black text-[#584235] uppercase tracking-wider mb-0.5">Kelengkapan Area Parkir:</span>
+                                                                            <div className="grid grid-cols-2 gap-2.5">
+                                                                                {['Parkir Motor', 'Parkir Mobil', 'Parkir Sepeda'].map(pfac => {
+                                                                                    const isPChecked = kmListingForm.publicParkingFacilities?.includes(pfac);
+                                                                                    return (
+                                                                                        <label key={pfac} className="flex items-center gap-2 cursor-pointer">
+                                                                                            <input
+                                                                                                type="checkbox"
+                                                                                                checked={!!isPChecked}
+                                                                                                onChange={() => {
+                                                                                                    const current = kmListingForm.publicParkingFacilities || [];
+                                                                                                    const updated = current.includes(pfac)
+                                                                                                        ? current.filter((f: string) => f !== pfac)
+                                                                                                        : [...current, pfac];
+                                                                                                    setKmListingForm({ ...kmListingForm, publicParkingFacilities: updated });
+                                                                                                }}
+                                                                                                className="rounded border-[#e0c0af] text-[#ff7a00] focus:ring-[#ff7a00] w-4.5 h-4.5 cursor-pointer"
+                                                                                            />
+                                                                                            <span className="text-xs text-[#584235] uppercase tracking-wider font-bold">{pfac}</span>
+                                                                                        </label>
+                                                                                    );
+                                                                                })}
+
+                                                                                {/* Custom parking tags */}
+                                                                                {(() => {
+                                                                                    const pCustoms = kmListingForm.publicParkingFacilities?.filter((f: string) => !['Parkir Motor', 'Parkir Mobil', 'Parkir Sepeda'].includes(f)) || [];
+                                                                                    if (pCustoms.length === 0) return null;
+                                                                                    return (
+                                                                                        <div className="col-span-2 flex flex-wrap gap-1 mt-1 border-t border-orange-100 pt-2">
+                                                                                            {pCustoms.map((fac: string) => (
+                                                                                                <span key={fac} className="inline-flex items-center gap-1 px-2 py-0.5 bg-orange-100 text-[#ff7a00] text-[9px] font-black rounded uppercase tracking-wider">
+                                                                                                    {fac}
+                                                                                                    <button
+                                                                                                        type="button"
+                                                                                                        onClick={() => {
+                                                                                                            const current = kmListingForm.publicParkingFacilities || [];
+                                                                                                            setKmListingForm({ ...kmListingForm, publicParkingFacilities: current.filter((f) => f !== fac) });
+                                                                                                        }}
+                                                                                                        className="hover:text-orange-700 text-xs font-bold leading-none p-0.5 cursor-pointer"
+                                                                                                    >
+                                                                                                        &times;
+                                                                                                    </button>
+                                                                                                </span>
+                                                                                            ))}
+                                                                                        </div>
+                                                                                    );
+                                                                                })()}
+
+                                                                                {/* Custom parking facility input adder */}
+                                                                                <div className="col-span-2 flex gap-1.5 mt-1 border-t border-orange-100 pt-2">
+                                                                                    <input
+                                                                                        type="text"
+                                                                                        value={customPublicParkingFacilityInput}
+                                                                                        onChange={e => setCustomPublicParkingFacilityInput(e.target.value)}
+                                                                                        placeholder="Tambah kelengkapan parkir..."
+                                                                                        className="flex-grow h-[28px] px-2 border border-[#e0c0af] rounded text-[11px] bg-white outline-none text-[#584235] font-bold"
+                                                                                    />
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => {
+                                                                                            if (!customPublicParkingFacilityInput.trim()) return;
+                                                                                            const current = kmListingForm.publicParkingFacilities || [];
+                                                                                            if (!current.includes(customPublicParkingFacilityInput.trim())) {
+                                                                                                setKmListingForm({ ...kmListingForm, publicParkingFacilities: [...current, customPublicParkingFacilityInput.trim()] });
+                                                                                            }
+                                                                                            setCustomPublicParkingFacilityInput('');
+                                                                                        }}
+                                                                                        className="h-[28px] px-3 bg-[#ff7a00] hover:bg-orange-600 text-white font-bold text-[10px] uppercase rounded flex items-center justify-center transition-colors shadow-sm cursor-pointer"
+                                                                                    >
+                                                                                        +
+                                                                                    </button>
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
+                                                                    )}
+
+                                                                    {/* Sub-input WC Umum - Inline Contextual */}
+                                                                    {fac === 'WC Umum' && isChecked && (
+                                                                        <div className="col-span-2 pl-6 border-l-2 border-[#ff7a00] flex flex-col gap-2 bg-orange-50/30 p-3 rounded-xl animate-fadeIn">
+                                                                            <span className="text-[10px] font-black text-[#584235] uppercase tracking-wider mb-0.5">Kelengkapan WC Umum:</span>
+                                                                            <div className="grid grid-cols-2 gap-2.5">
+                                                                                {['Kloset Duduk', 'Kloset Jongkok', 'Shower', 'Wastafel'].map(bfac => {
+                                                                                    const isBChecked = kmListingForm.publicBathroomFacilities?.includes(bfac);
+                                                                                    return (
+                                                                                        <label key={bfac} className="flex items-center gap-2 cursor-pointer">
+                                                                                            <input
+                                                                                                type="checkbox"
+                                                                                                checked={!!isBChecked}
+                                                                                                onChange={() => {
+                                                                                                    const current = kmListingForm.publicBathroomFacilities || [];
+                                                                                                    const updated = current.includes(bfac)
+                                                                                                        ? current.filter((f: string) => f !== bfac)
+                                                                                                        : [...current, bfac];
+                                                                                                    setKmListingForm({ ...kmListingForm, publicBathroomFacilities: updated });
+                                                                                                }}
+                                                                                                className="rounded border-[#e0c0af] text-[#ff7a00] focus:ring-[#ff7a00] w-4.5 h-4.5 cursor-pointer"
+                                                                                            />
+                                                                                            <span className="text-xs text-[#584235] uppercase tracking-wider font-bold">{bfac}</span>
+                                                                                        </label>
+                                                                                    );
+                                                                                })}
+
+                                                                                {/* Custom bathroom tags */}
+                                                                                {(() => {
+                                                                                    const bCustoms = kmListingForm.publicBathroomFacilities?.filter((f: string) => !['Kloset Duduk', 'Kloset Jongkok', 'Shower', 'Wastafel'].includes(f)) || [];
+                                                                                    if (bCustoms.length === 0) return null;
+                                                                                    return (
+                                                                                        <div className="col-span-2 flex flex-wrap gap-1 mt-1 border-t border-orange-100 pt-2">
+                                                                                            {bCustoms.map((fac: string) => (
+                                                                                                <span key={fac} className="inline-flex items-center gap-1 px-2 py-0.5 bg-orange-100 text-[#ff7a00] text-[9px] font-black rounded uppercase tracking-wider">
+                                                                                                    {fac}
+                                                                                                    <button
+                                                                                                        type="button"
+                                                                                                        onClick={() => {
+                                                                                                            const current = kmListingForm.publicBathroomFacilities || [];
+                                                                                                            setKmListingForm({ ...kmListingForm, publicBathroomFacilities: current.filter((f) => f !== fac) });
+                                                                                                        }}
+                                                                                                        className="hover:text-orange-700 text-xs font-bold leading-none p-0.5 cursor-pointer"
+                                                                                                    >
+                                                                                                        &times;
+                                                                                                    </button>
+                                                                                                </span>
+                                                                                            ))}
+                                                                                        </div>
+                                                                                    );
+                                                                                })()}
+
+                                                                                {/* Custom bathroom facility input adder */}
+                                                                                <div className="col-span-2 flex gap-1.5 mt-1 border-t border-orange-100 pt-2">
+                                                                                    <input
+                                                                                        type="text"
+                                                                                        value={customPublicBathroomFacilityInput}
+                                                                                        onChange={e => setCustomPublicBathroomFacilityInput(e.target.value)}
+                                                                                        placeholder="Tambah kelengkapan WC..."
+                                                                                        className="flex-grow h-[28px] px-2 border border-[#e0c0af] rounded text-[11px] bg-white outline-none text-[#584235] font-bold"
+                                                                                    />
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => {
+                                                                                            if (!customPublicBathroomFacilityInput.trim()) return;
+                                                                                            const current = kmListingForm.publicBathroomFacilities || [];
+                                                                                            if (!current.includes(customPublicBathroomFacilityInput.trim())) {
+                                                                                                setKmListingForm({ ...kmListingForm, publicBathroomFacilities: [...current, customPublicBathroomFacilityInput.trim()] });
+                                                                                            }
+                                                                                            setCustomPublicBathroomFacilityInput('');
+                                                                                        }}
+                                                                                        className="h-[28px] px-3 bg-[#ff7a00] hover:bg-orange-600 text-white font-bold text-[10px] uppercase rounded flex items-center justify-center transition-colors shadow-sm cursor-pointer"
+                                                                                    >
+                                                                                        +
+                                                                                    </button>
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
+                                                                    )}
+                                                                </React.Fragment>
+                                                            );
+                                                        })}
+                                                    </div>
+
+                                                    {/* Custom Facilities Badges */}
+                                                    {(() => {
+                                                        const STANDARD_AND_SUB_KEYS = [
+                                                            'wifi', 'wi-fi', 'internet',
+                                                            'area parkir', 'parkir', 'parkiran', 'tempat parkir', 'parkir motor', 'parkir mobil', 'parkir sepeda',
+                                                            'dapur', 'dapur bersama', 'dapur umum', 'kompor', 'kulkas', 'kulkas bersama', 'kulkas umum', 'dispenser', 'dispenser air', 'wastafel cuci piring', 'wastafel dapur', 'peralatan masak', 'meja makan', 'meja makan bersama',
+                                                            'wc umum', 'toilet umum', 'kamar mandi luar', 'wc luar', 'kloset duduk', 'kloset jongkok', 'shower', 'wastafel', 'wastafel wc',
+                                                            'ruang tamu', 'ruang santai',
+                                                            'cctv', 'kamera keamanan',
+                                                            'laundry', 'mesin cuci', 'cuci',
+                                                            'mushola', 'musholla',
+                                                            'area jemuran', 'jemuran', 'tempat jemuran',
+                                                            'security 24 jam', 'security', 'satpam', 'penjaga kost',
+                                                            'akses 24 jam', 'bebas jam malam', '24 jam',
+                                                            'lift',
+                                                            'cleaning service', 'pembersihan', 'kebersihan'
+                                                        ];
+                                                        const customFacs = (kmListingForm.facilities || []).filter(
+                                                            (f: string) => !STANDARD_AND_SUB_KEYS.includes((f || '').toLowerCase().trim())
+                                                        );
+                                                        if (customFacs.length === 0) return null;
+                                                        return (
+                                                            <div className="flex flex-wrap gap-1.5 mt-2">
+                                                                {customFacs.map((fac: string) => (
+                                                                    <span key={fac} className="inline-flex items-center gap-1.5 bg-[#eff4ff] text-[#264191] text-[10px] font-black uppercase tracking-wider px-2.5 py-1.5 rounded-lg border border-[#d3e4fe]">
+                                                                        <span>{fac}</span>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setKmListingForm({
+                                                                                    ...kmListingForm,
+                                                                                    facilities: (kmListingForm.facilities || []).filter((f: string) => f !== fac)
+                                                                                });
+                                                                            }}
+                                                                            className="text-red-500 hover:text-red-700 font-bold ml-1 text-[11px] leading-none cursor-pointer"
+                                                                        >
+                                                                            &times;
+                                                                        </button>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        );
+                                                    })()}
+
+                                                    <div className="flex gap-2 mt-2">
+                                                        <input
+                                                            type="text"
+                                                            placeholder="Tambah fasilitas kustom..."
+                                                            value={newFacilityName}
+                                                            onChange={e => setNewFacilityName(e.target.value)}
+                                                            className="flex-1 h-[36px] px-3 border border-gray-300 rounded-lg text-xs"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                if (!newFacilityName.trim()) return;
+                                                                setKmListingForm({
+                                                                    ...kmListingForm,
+                                                                    facilities: [...(kmListingForm.facilities || []), newFacilityName.trim()]
+                                                                });
+                                                                setNewFacilityName('');
+                                                            }}
+                                                            className="bg-[#ff7a00] text-white px-3 rounded-lg text-xs font-bold"
+                                                        >
+                                                            + Tambah
+                                                        </button>
+                                                    </div>
+                                                </section>
+
+                                                <section id="km-sec-foto" className={`scroll-mt-14 bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${currentEvalData.hasRevision && (currentEvalData.facade || currentEvalData.publicFacilities)
+                                                    ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
+                                                    : ''
+                                                    }`}>
+                                                    {currentEvalData.hasRevision && (currentEvalData.facade || currentEvalData.publicFacilities) && (
+                                                        <div className="absolute -top-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
+                                                            <Sparkles size={12} />
+                                                            <span>Perlu Revisi: Foto Area Properti</span>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex items-center justify-between">
+                                                        <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Dokumentasi Area Umum &amp; Fasilitas Properti</label>
+                                                        <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md flex items-center gap-1">
+                                                            <ShieldAlert className="w-3 h-3 text-amber-600" />
+                                                            <span>Auto-Sensor Banner Aktif</span>
+                                                        </span>
+                                                    </div>
+
+                                                    {kmBannerNotice && (
+                                                        <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-300 text-amber-900 text-xs font-medium flex items-center gap-2 animate-fadeIn">
+                                                            <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 animate-bounce" />
+                                                            <span>{kmBannerNotice}</span>
+                                                        </div>
+                                                    )}
+
+                                                    {(() => {
+                                                        const isCategoryMatching = (rawCat: string, targetCategory: string): boolean => {
+                                                            const r = (rawCat || '').toLowerCase().trim();
+                                                            const t = (targetCategory || '').toLowerCase().trim();
+                                                            if (!r || !t) return false;
+                                                            if (r === t) return true;
+
+                                                            const normR = r.replace(/[_-]/g, ' ');
+                                                            const normT = t.replace(/[_-]/g, ' ');
+                                                            if (normR === normT) return true;
+
+                                                            // Parking synonyms (Area Parkir, Parkir Motor, Parkir Mobil)
+                                                            const isRParking = normR.includes('parkir') || normR.includes('garasi');
+                                                            const isTParking = normT.includes('parkir') || normT.includes('garasi');
+                                                            if (isRParking && isTParking) {
+                                                                if (normR === 'area parkir' || normR === 'parkiran' || normR === 'parkir') return true;
+                                                                if (normT === 'area parkir' || normT === 'parkiran' || normT === 'parkir') return true;
+                                                                if (normR.includes('motor') && normT.includes('motor')) return true;
+                                                                if (normR.includes('mobil') && normT.includes('mobil')) return true;
+                                                                return true;
+                                                            }
+
+                                                            // Kitchen & Cooking synonyms (Dapur Bersama, Kompor, Wastafel Cuci Piring)
+                                                            const isRKitchen = normR.includes('dapur') || normR.includes('kompor') || normR.includes('masak') || normR.includes('kulkas') || normR.includes('dispenser') || normR.includes('makan') || normR.includes('cuci piring');
+                                                            const isTKitchen = normT.includes('dapur') || normT.includes('kompor') || normT.includes('masak') || normT.includes('kulkas') || normT.includes('dispenser') || normT.includes('makan') || normT.includes('cuci piring');
+                                                            if (isRKitchen && isTKitchen) {
+                                                                if (normR === 'dapur bersama' || normR === 'dapur') return true;
+                                                                if (normT === 'dapur bersama' || normT === 'dapur') return true;
+                                                                return true;
+                                                            }
+
+                                                            // Shared facilities fallback
+                                                            if (normR === 'fasilitas bersama' || normR === 'fasilitas umum') {
+                                                                if (normT.includes('dapur') || normT.includes('koridor') || normT.includes('parkir') || normT.includes('kompor') || normT.includes('cuci')) return true;
+                                                            }
+
+                                                            // Bathroom / WC synonyms
+                                                            const isRBath = normR.includes('wc') || normR.includes('toilet') || normR.includes('kamar mandi') || normR.includes('kloset') || normR.includes('shower') || normR.includes('wastafel');
+                                                            const isTBath = normT.includes('wc') || normT.includes('toilet') || normT.includes('kamar mandi') || normT.includes('kloset') || normT.includes('shower') || normT.includes('wastafel');
+                                                            if (isRBath && isTBath) return true;
+
+                                                            return false;
+                                                        };
+
+                                                        const imagesWithCats = (kmListingForm.image_urls || []).map((urlOrObj: any, idx: number) => {
+                                                            const url = getImageUrlString(urlOrObj);
+                                                            let rawCat = (typeof urlOrObj === 'object' && urlOrObj.label)
+                                                                ? urlOrObj.label
+                                                                : (kmListingForm.photoCategories?.[idx] || photoCategories[idx] || 'Foto Properti');
+                                                            if (rawCat.toLowerCase() === 'area umum' || rawCat.toLowerCase() === 'parkiran') rawCat = 'Area Parkir';
+                                                            return { url, idx, rawCat, originalObj: urlOrObj };
+                                                        }).filter(item => !!item.url);
+
+                                                        return (
+                                                            <div className="space-y-3">
+                                                                {photoCategories.map((label: string) => {
+                                                                    const exactPhotos = imagesWithCats.filter(item => item.rawCat.toLowerCase().trim() === label.toLowerCase().trim());
+                                                                    const catPhotos = exactPhotos.length > 0 ? exactPhotos : imagesWithCats.filter(item => isCategoryMatching(item.rawCat, label));
+
+                                                                    return (
+                                                                        <div key={label} className="bg-white border border-[#e0c0af]/60 rounded-xl p-3 shadow-xs space-y-2.5">
+                                                                            <div className="flex justify-between items-center">
+                                                                                <div className="flex items-center gap-1.5">
+                                                                                    {label.toLowerCase().includes('depan') || label.toLowerCase().includes('gedung') || label.toLowerCase().includes('fasad') ? <Home className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" /> :
+                                                                                        label.toLowerCase().includes('parkir') || label.toLowerCase().includes('motor') || label.toLowerCase().includes('mobil') || label.toLowerCase().includes('sepeda') || label.toLowerCase().includes('garasi') ? <MapPin className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" /> :
+                                                                                            label.toLowerCase().includes('dapur') || label.toLowerCase().includes('kompor') || label.toLowerCase().includes('kulkas') || label.toLowerCase().includes('dispenser') || label.toLowerCase().includes('masak') || label.toLowerCase().includes('makan') ? <CookingPot className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" /> :
+                                                                                                label.toLowerCase().includes('wc') || label.toLowerCase().includes('toilet') || label.toLowerCase().includes('kloset') || label.toLowerCase().includes('shower') || label.toLowerCase().includes('wastafel') || label.toLowerCase().includes('kamar mandi') ? <Bath className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" /> :
+                                                                                                    label.toLowerCase().includes('ruang tamu') || label.toLowerCase().includes('santai') || label.toLowerCase().includes('sofa') ? <Armchair className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" /> :
+                                                                                                        label.toLowerCase().includes('cctv') ? <Eye className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" /> :
+                                                                                                            label.toLowerCase().includes('laundry') || label.toLowerCase().includes('jemuran') || label.toLowerCase().includes('cuci') ? <Sparkles className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" /> :
+                                                                                                                <Camera className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" />}
+                                                                                    <span className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">{label}</span>
+                                                                                    {isBannerProneCategory(label) && (
+                                                                                        <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                                                                                            Banner Protected
+                                                                                        </span>
+                                                                                    )}
+                                                                                </div>
+                                                                                <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase ${catPhotos.length > 0 ? 'bg-orange-100 text-[#ff7a00]' : 'bg-gray-100 text-gray-500'}`}>
+                                                                                    {catPhotos.length} Foto
+                                                                                </span>
+                                                                            </div>
+
+                                                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                                                                {catPhotos.map((p, pIdx) => {
+                                                                                    const isThisScanning = reScanningPhotoUrl === p.url;
+                                                                                    return (
+                                                                                        <div key={p.idx} className="aspect-video w-full rounded-lg overflow-hidden border border-gray-200 relative group bg-gray-50">
+                                                                                            <img src={getImageUrlString(p.url)} alt={`${label} ${pIdx + 1}`} className="w-full h-full object-cover" />
+                                                                                            {isThisScanning && (
+                                                                                                <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center text-white z-10">
+                                                                                                    <Loader2 className="w-5 h-5 animate-spin text-orange-400 mb-1" />
+                                                                                                    <span className="text-[9px] font-bold">Scanning...</span>
+                                                                                                </div>
+                                                                                            )}
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={async () => {
+                                                                                                    const updatedImages = [...(kmListingForm.image_urls || [])];
+                                                                                                    const updatedCats = [...(kmListingForm.photoCategories || [])];
+                                                                                                    updatedImages.splice(p.idx, 1);
+                                                                                                    if (updatedCats.length > p.idx) {
+                                                                                                        updatedCats.splice(p.idx, 1);
+                                                                                                    }
+                                                                                                    const updatedForm = {
+                                                                                                        ...kmListingForm,
+                                                                                                        image_urls: updatedImages,
+                                                                                                        photoCategories: updatedCats
+                                                                                                    };
+                                                                                                    setKmListingForm(updatedForm);
+                                                                                                    await saveKostManagerDraftToDatabase(updatedForm, kmStep, photoCategories);
+                                                                                                }}
+                                                                                                className="absolute top-1 right-1 bg-red-600 hover:bg-red-700 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold shadow-md transition-all active:scale-90 z-10"
+                                                                                                title="Hapus foto ini"
+                                                                                            >
+                                                                                                &times;
+                                                                                            </button>
+                                                                                            {isBannerProneCategory(label) && (
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={() => handleOpenSensorModal(p.idx, p.url, label)}
+                                                                                                    className="absolute top-1 left-1 bg-amber-500/90 hover:bg-amber-600 text-white rounded px-1.5 py-0.5 text-[8px] font-bold shadow-sm transition-all flex items-center gap-1 z-10"
+                                                                                                    title="Sensor ulang / gambar kotak sensor manual di foto ini"
+                                                                                                >
+                                                                                                    <ShieldAlert className="w-2.5 h-2.5" />
+                                                                                                    <span>Sensor Ulang</span>
+                                                                                                </button>
+                                                                                            )}
+                                                                                            <div className="absolute bottom-0 left-0 right-0 bg-black/60 py-0.5 px-1 text-[8px] text-white text-center uppercase font-bold tracking-wider truncate">
+                                                                                                {label} {pIdx + 1}
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    );
+                                                                                })}
+
+                                                                                <div
+                                                                                    onClick={async () => {
+                                                                                        const input = document.createElement('input');
+                                                                                        input.type = 'file';
+                                                                                        input.accept = 'image/*';
+                                                                                        input.multiple = true;
+                                                                                        input.onchange = async (e: any) => {
+                                                                                            const files = e.target?.files;
+                                                                                            if (files && files.length > 0) {
+                                                                                                const uploadKey = `public_${label}`;
+                                                                                                setUploadingPublicAreas(prev => ({ ...prev, [uploadKey]: true }));
+                                                                                                try {
+                                                                                                    const newPhotoEntries = [];
+                                                                                                    const newUrls = [];
+                                                                                                    for (let f = 0; f < files.length; f++) {
+                                                                                                        const folder = `kostmanager/drafts/${isEditingKostManager?.id || 'temp'}/public/${Date.now()}_${f}`;
+                                                                                                        const processedFile = await processPhotoWithAutoSensor(files[f], label, (detectedInfo) => {
+                                                                                                            if (detectedInfo && detectedInfo.detectedCount > 0) {
+                                                                                                                setKmBannerNotice(`🛡️ Auto-Sensor AI mendeteksi & menyensor ${detectedInfo.detectedCount} area kontak pada foto "${label}".`);
+                                                                                                                setTimeout(() => setKmBannerNotice(null), 8000);
+                                                                                                            }
+                                                                                                        });
+                                                                                                        const publicUrl = await uploadFileAndGetURL(processedFile, folder);
+                                                                                                        newUrls.push(publicUrl);
+                                                                                                        newPhotoEntries.push({ original: publicUrl, url: publicUrl, label });
+                                                                                                    }
+                                                                                                    const updatedImages = [...(kmListingForm.image_urls || []), ...newPhotoEntries];
+                                                                                                    const updatedCats = [...(kmListingForm.photoCategories || []), ...newUrls.map(() => label)];
+                                                                                                    const updatedForm = {
+                                                                                                        ...kmListingForm,
+                                                                                                        image_urls: updatedImages,
+                                                                                                        photoCategories: updatedCats
+                                                                                                    };
+                                                                                                    setKmListingForm(updatedForm);
+                                                                                                    await saveKostManagerDraftToDatabase(updatedForm, kmStep, photoCategories);
+                                                                                                } catch (err) {
+                                                                                                    showToast.error('Gagal unggah foto: ' + (err as Error).message);
+                                                                                                } finally {
+                                                                                                    setUploadingPublicAreas(prev => ({ ...prev, [uploadKey]: false }));
+                                                                                                }
+                                                                                            }
+                                                                                        };
+                                                                                        input.click();
+                                                                                    }}
+                                                                                    className={`aspect-video bg-white border-2 border-dashed border-[#ff7a00] rounded-lg flex flex-col items-center justify-center p-2 cursor-pointer hover:bg-orange-50/50 transition-all text-[#584235] ${catPhotos.length === 0 ? 'col-span-2 sm:col-span-3 py-4' : ''}`}
+                                                                                >
+                                                                                    {uploadingPublicAreas[`public_${label}`] ? (
+                                                                                        <span className="text-[10px] font-bold animate-pulse text-gray-500">Processing &amp; Uploading...</span>
+                                                                                    ) : (
+                                                                                        <>
+                                                                                            <ImagePlus className="w-5 h-5 text-[#ff7a00] shrink-0" />
+                                                                                            <span className="text-[9px] font-bold uppercase tracking-wider mt-0.5 text-center">
+                                                                                                {catPhotos.length === 0 ? `+ Unggah Foto ${label}` : '+ Tambah Foto'}
+                                                                                            </span>
+                                                                                        </>
+                                                                                    )}
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        );
+                                                    })()}
+
+                                                    <div className="flex gap-2 mt-2">
+                                                        <input
+                                                            type="text"
+                                                            placeholder="Kategori Foto Baru (misal: Dapur Bersama)"
+                                                            value={newPhotoCategoryName}
+                                                            onChange={e => setNewPhotoCategoryName(e.target.value)}
+                                                            className="flex-1 h-[36px] px-3 border border-gray-300 rounded-lg text-xs outline-none focus:ring-1 focus:ring-orange-500"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                if (!newPhotoCategoryName.trim()) return;
+                                                                const cat = newPhotoCategoryName.trim();
+                                                                setPhotoCategories(prev => [...prev, cat]);
+                                                                setNewPhotoCategoryName('');
+                                                            }}
+                                                            className="bg-[#eff4ff] hover:bg-[#dce9ff] text-[#ff7a00] font-bold text-xs uppercase px-4 rounded-lg border border-[#e0c0af] transition-colors"
+                                                        >
+                                                            + Kategori Area
+                                                        </button>
+                                                    </div>
+                                                </section>
+
+                                                <section id="km-sec-aturan" className={`scroll-mt-14 bg-white rounded-2xl p-5 border border-[#e0c0af] shadow-xs space-y-4 relative transition-all ${currentEvalData.hasRevision && currentEvalData.rules
+                                                    ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
+                                                    : ''
+                                                    }`}>
+                                                    {currentEvalData.hasRevision && currentEvalData.rules && (
+                                                        <div className="absolute -top-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
+                                                            <Sparkles size={12} />
+                                                            <span>Perlu Revisi: Peraturan Kost</span>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex items-center justify-between">
+                                                        <h4 className="font-bold text-xs text-[#0b1c30]">Peraturan Kost</h4>
+                                                        <span className="text-[9px] font-black text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                                                            {(kmListingForm.rules || []).length} Aturan Aktif
+                                                        </span>
+                                                    </div>
+
+                                                    {/* Quick Preset Chips */}
+                                                    <div className="space-y-1 pt-1">
+                                                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block">
+                                                            ⚡ Rekomendasi Aturan Populer:
+                                                        </span>
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {[
+                                                                'Tidak boleh membawa hewan peliharaan',
+                                                                'Tamu dilarang menginap',
+                                                                'Dilarang merokok di dalam kamar',
+                                                                'Akses gerbang 24 jam',
+                                                                'Jam malam maksimal 23:00',
+                                                                'Dilarang membuat kegaduhan'
+                                                            ].map(preset => {
+                                                                const isSelected = (kmListingForm.rules || []).includes(preset);
+                                                                return (
+                                                                    <button
+                                                                        key={preset}
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            const cur = kmListingForm.rules || [];
+                                                                            const next = isSelected ? cur.filter((r: string) => r !== preset) : [...cur, preset];
+                                                                            setKmListingForm({ ...kmListingForm, rules: next });
+                                                                        }}
+                                                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1 ${isSelected
+                                                                            ? 'bg-orange-500 text-white shadow-2xs'
+                                                                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                                                            }`}
+                                                                    >
+                                                                        <span>{isSelected ? '✓ ' : '+ '}{preset}</span>
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex flex-col gap-2 pt-1">                                                     {kmListingForm.rules && kmListingForm.rules.map((rule: string, rIdx: number) => (
+                                                        <div key={rIdx} className="flex items-center gap-2">
+                                                            <textarea
+                                                                value={rule}
+                                                                rows={2}
+                                                                maxLength={100}
+                                                                onChange={e => {
+                                                                    const updated = [...(kmListingForm.rules || [])];
+                                                                    updated[rIdx] = e.target.value.slice(0, 100);
+                                                                    setKmListingForm({ ...kmListingForm, rules: updated });
+                                                                }}
+                                                                className="flex-1 min-h-[50px] p-2 border border-[#8c7263] rounded-lg text-[11px] bg-white resize-none leading-normal outline-none focus:ring-1 focus:ring-[#ff7a00]"
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setKmListingForm({
+                                                                        ...kmListingForm,
+                                                                        rules: kmListingForm.rules.filter((_: any, idx: number) => idx !== rIdx)
+                                                                    });
+                                                                }}
+                                                                className="text-red-500 hover:bg-red-50 p-2 rounded-lg"
+                                                            >
+                                                                <Trash2 className="w-4 h-4 shrink-0" />
+                                                            </button>
+                                                        </div>
+                                                    ))}                                                    <div className="flex gap-2 mt-1">
+                                                            <input
+                                                                type="text"
+                                                                placeholder="Tambah peraturan baru..."
+                                                                value={newRuleName}
+                                                                maxLength={100}
+                                                                onChange={e => setNewRuleName(e.target.value.slice(0, 100))}
+                                                                className="flex-1 h-[36px] px-3 border border-gray-300 rounded-lg text-xs bg-white outline-none"
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    if (!newRuleName.trim()) return;
+                                                                    setKmListingForm({
+                                                                        ...kmListingForm,
+                                                                        rules: [...(kmListingForm.rules || []), newRuleName.trim()]
+                                                                    });
+                                                                    setNewRuleName('');
+                                                                }}
+                                                                className="bg-[#ff7a00] text-white px-3 rounded-lg text-xs font-bold"
+                                                            >
+                                                                + Tambah
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </section>
+
+                                                <KmExtraFieldsSection
+                                                    form={kmListingForm}
+                                                    onChange={setKmListingForm}
+                                                    showCaretaker={true}
+                                                />
+                                            </div>
+                                        )
+                                    })()}
+
+                                    {/* STEP 2: DATA KAMAR */}
+                                    {kmStep === 2 && (() => {
+                                        const currentEvalData = parseEvaluationData(isEditingKostManager?.notes, isEditingKostManager?.status);
+
+                                        return (
+                                            <div className="space-y-6">
+                                                {/* Room Revision Top Banner if room evaluated */}
+                                                {currentEvalData.hasRevision && currentEvalData.hasRoom && (
+                                                    <div className="relative overflow-hidden rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-500/[0.08] via-orange-500/[0.03] to-amber-500/[0.08] p-3.5 shadow-[0_0_20px_rgba(245,158,11,0.15)] flex items-center justify-between gap-3 animate-fadeIn">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-xs shrink-0 animate-bounce">
+                                                                <AlertTriangle size={16} />
+                                                            </div>
+                                                            <div>
+                                                                <p className="text-xs font-black text-amber-950 uppercase tracking-wider">
+                                                                    Bagian Kamar Perlu Direvisi
+                                                                </p>
+                                                                <p className="text-[10px] font-bold text-amber-700">
+                                                                    Periksa ukuran, tarif, fasilitas, status terisi/kosong, atau foto unit di bawah ini.
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                        <span className="px-2 py-0.5 rounded-full bg-amber-200/90 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wider animate-pulse">
+                                                            ✨ Evaluasi Unit
+                                                        </span>
+                                                    </div>
+                                                )}
+
+                                                {/* Room List Section */}
+                                                <div className="space-y-4">
+                                                    <h2 className="text-xs font-bold text-[#0b1c30] px-1 uppercase tracking-wider">Daftar Kamar</h2>
+                                                    <div className="flex justify-between items-center bg-[#fff4eb] border border-[#ffe2cc] p-3 rounded-xl">
+                                                        <span className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Progres Pendataan Kamar</span>
+                                                        <span className={`text-xs font-black px-2.5 py-1 rounded-full uppercase tracking-wider ${(kmListingForm.roomTypes?.length || 0) === (kmListingForm.totalRooms || 0) ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'}`}>
+                                                            {kmListingForm.roomTypes?.length || 0} / {kmListingForm.totalRooms || 0} Kamar
+                                                        </span>
+                                                    </div>
+                                                    <div className="grid grid-cols-1 gap-3">
+                                                        {(!kmListingForm.roomTypes || kmListingForm.roomTypes.length === 0) ? (
+                                                            <div className="text-center py-6 text-gray-500 text-xs bg-white rounded-xl border border-dashed border-gray-300">
+                                                                Belum ada kamar yang ditambahkan. Silakan klik tombol di bawah untuk menambah kamar.
+                                                            </div>
+                                                        ) : (
+                                                            kmListingForm.roomTypes.map((rt: any, idx: number) => {
+                                                                const isOccupied = rt.isAvailable === false || rt.status === 'Terisi';
+                                                                const isActive = activeRoomIdx === idx && temporaryRoom === null;
+                                                                return (
+                                                                    <div
+                                                                        key={idx}
+                                                                        className={`bg-white hover:shadow-md rounded-xl border transition-all cursor-pointer overflow-hidden ${isActive ? 'border-[#ff7a00] ring-1 ring-[#ff7a00] shadow-sm' : 'border-gray-200'}`}
+                                                                    >
+                                                                        {/* Card Header (Clickable for Expand/Collapse) */}
+                                                                        <div
+                                                                            onClick={() => {
+                                                                                setTemporaryRoom(null);
+                                                                                if (isActive) {
+                                                                                    setActiveRoomIdx(null);
+                                                                                } else {
+                                                                                    setActiveRoomIdx(idx);
+                                                                                }
+                                                                            }}
+                                                                            className="p-4 flex justify-between items-center"
+                                                                        >
+                                                                            <div className="flex items-center gap-3">
+                                                                                <div className="w-10 h-10 rounded-lg bg-orange-50 flex items-center justify-center text-[#ff7a00]">
+                                                                                    <Bed className="w-4 h-4 text-[#ff7a00] shrink-0" />
+                                                                                </div>
+                                                                                <div>
+                                                                                    <p className="text-xs font-bold text-gray-900">{rt.name || `Kamar ${idx + 1}`}</p>
+                                                                                    <p className="text-[10px] text-gray-500 uppercase font-semibold tracking-wider">
+                                                                                        {rt.floor || 'Lantai 1'} • {rt.type || 'Standard'}
+                                                                                    </p>
+                                                                                </div>
+                                                                            </div>
+                                                                            <div className="flex items-center gap-2">
+                                                                                {isOccupied ? (
+                                                                                    <span className="px-3 py-1 rounded-full bg-green-50 text-green-700 text-[10px] font-black uppercase tracking-wider border border-green-200">Terisi</span>
+                                                                                ) : (
+                                                                                    <span className="px-3 py-1 rounded-full bg-orange-50 text-orange-700 text-[10px] font-black uppercase tracking-wider border border-orange-200">Kosong</span>
+                                                                                )}
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        setDeleteRoomConfirm({ open: true, idx });
+                                                                                    }}
+                                                                                    className="text-red-500 hover:text-red-700 p-1.5 rounded-lg mr-1"
+                                                                                >
+                                                                                    <Trash2 className="w-4 h-4 shrink-0" />
+                                                                                </button>
+                                                                                <ChevronDown
+                                                                                    className="w-4 h-4 text-gray-400 transition-transform duration-300 shrink-0"
+                                                                                    style={{ transform: isActive ? 'rotate(180deg)' : 'rotate(0deg)' }}
+                                                                                />
+                                                                            </div>
+                                                                        </div>
+
+                                                                        {/* Accordion Body */}
+                                                                        <div
+                                                                            style={{
+                                                                                display: 'grid',
+                                                                                gridTemplateRows: isActive ? '1fr' : '0fr',
+                                                                                transition: 'grid-template-rows 300ms cubic-bezier(0.4, 0, 0.2, 1), opacity 300ms ease-in-out',
+                                                                                opacity: isActive ? 1 : 0
+                                                                            }}
+                                                                        >
+                                                                            <div style={{ minHeight: 0, overflow: 'hidden' }}>
+                                                                                {renderRoomEditor(rt, idx)}
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                );
+                                                            })
+                                                        )}
+                                                    </div>
+
+                                                    {/* Modal Konfirmasi Hapus Kamar */}
+                                                    {deleteRoomConfirm.open && (
+                                                        <div
+                                                            className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
+                                                            style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}
+                                                            onClick={() => setDeleteRoomConfirm({ open: false, idx: null })}
+                                                        >
+                                                            <div
+                                                                className="bg-white rounded-2xl shadow-2xl w-full max-w-xs p-6 flex flex-col items-center gap-4"
+                                                                onClick={(e) => e.stopPropagation()}
+                                                            >
+                                                                <div className="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center border-2 border-red-100">
+                                                                    <Trash2 className="w-6 h-6 text-red-500" />
+                                                                </div>
+                                                                <div className="text-center">
+                                                                    <h3 className="text-sm font-black text-gray-900 mb-1">Hapus Kamar Ini?</h3>
+                                                                    <p className="text-xs text-gray-500 leading-relaxed">
+                                                                        Kamar{' '}
+                                                                        <span className="font-bold text-gray-700">
+                                                                            {deleteRoomConfirm.idx !== null && kmListingForm.roomTypes?.[deleteRoomConfirm.idx]?.name
+                                                                                ? `"${kmListingForm.roomTypes[deleteRoomConfirm.idx].name}"`
+                                                                                : `#${(deleteRoomConfirm.idx ?? 0) + 1}`}
+                                                                        </span>{' '}
+                                                                        akan dihapus dari daftar. Tindakan ini tidak dapat dibatalkan.
+                                                                    </p>
+                                                                </div>
+                                                                <div className="flex gap-3 w-full mt-1">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setDeleteRoomConfirm({ open: false, idx: null })}
+                                                                        className="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-600 text-xs font-bold hover:bg-gray-50 transition-colors"
+                                                                    >
+                                                                        Batal
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            const idxToDelete = deleteRoomConfirm.idx;
+                                                                            if (idxToDelete === null) return;
+                                                                            const updated = kmListingForm.roomTypes.filter((_: any, rIdx: number) => rIdx !== idxToDelete);
+                                                                            setKmListingForm({ ...kmListingForm, roomTypes: updated });
+                                                                            if (activeRoomIdx === idxToDelete) {
+                                                                                setActiveRoomIdx(null);
+                                                                            } else if (activeRoomIdx !== null && activeRoomIdx > idxToDelete) {
+                                                                                setActiveRoomIdx(activeRoomIdx - 1);
+                                                                            }
+                                                                            setDeleteRoomConfirm({ open: false, idx: null });
+                                                                        }}
+                                                                        className="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs font-bold transition-colors"
+                                                                    >
+                                                                        Ya, Hapus
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Add New Room Button */}
+                                                    {(kmListingForm.roomTypes?.length || 0) < (kmListingForm.totalRooms || 0) ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setActiveRoomIdx(null); // Deselect existing room
+                                                                setTemporaryRoom({
+                                                                    name: '',
+                                                                    floor: '',
+                                                                    type: '',
+                                                                    status: '',
+                                                                    isAvailable: null,
+                                                                    price: '',
+                                                                    pricing: [{ period: 'bulanan', price: '' }],
+                                                                    roomFacilities: [],
+                                                                    photoCategories: ['Interior Kamar *Wajib'],
+                                                                    images: [''],
+                                                                    readyDate: '',
+                                                                    residentName: '',
+                                                                    residentPhone: '',
+                                                                    startDate: '',
+                                                                    endDate: '',
+                                                                    paymentPeriod: 'bulanan',
+                                                                    currentOccupants: 1,
+                                                                    additionalOccupants: [],
+                                                                    isPaid: true,
+                                                                    remainingBill: '',
+                                                                    residentKtpUrl: '',
+                                                                    paymentProofUrl: ''
+                                                                });
+                                                            }}
+                                                            className="w-full py-4 bg-white border-2 border-dashed border-[#ff7a00] hover:bg-orange-50/50 rounded-xl flex items-center justify-center gap-2 text-[#ff7a00] font-bold text-xs uppercase tracking-wider transition-all active:scale-98"
+                                                        >
+                                                            <Plus className="w-4 h-4 shrink-0" />
+                                                            Tambah Kamar Baru
+                                                        </button>
+                                                    ) : (
+                                                        <div className="text-center py-4 text-[#584235] text-xs font-bold bg-[#fff4eb] rounded-xl border border-dashed border-[#ffe2cc] leading-normal p-3">
+                                                            Target jumlah kamar ({kmListingForm.totalRooms}) telah tercapai.
+                                                            <br />
+                                                            <span className="text-[10px] text-gray-500 font-normal italic">
+                                                                * Hapus kamar aktif atau kembali ke Step 1 untuk menaikkan kapasitas kamar properti.
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {/* Active Entry: Unsaved Temporary Room Form Editor */}
+                                                {temporaryRoom !== null && (() => {
+                                                    const updateTemporaryRoomFacilitiesWithPhotos = (newFacilities: string[], newStatus?: string) => {
+                                                        const statusToUse = newStatus !== undefined ? newStatus : (temporaryRoom.status || 'Kosong');
+                                                        const currentCategorized = getRoomCategorizedPhotos(temporaryRoom);
+
+                                                        // Re-key Interior category if status changed between Terisi and Kosong
+                                                        const updatedCategorized: Record<string, string[]> = {};
+                                                        Object.entries(currentCategorized).forEach(([catKey, urls]) => {
+                                                            if (catKey.includes('Interior')) {
+                                                                const newKey = statusToUse === 'Terisi' ? 'Interior Kamar (Opsional)' : 'Interior Kamar *Wajib';
+                                                                updatedCategorized[newKey] = urls;
+                                                            } else {
+                                                                updatedCategorized[catKey] = urls;
+                                                            }
+                                                        });
+
+                                                        const { images, photoCategories } = exportCategorizedPhotos(updatedCategorized);
+
+                                                        setTemporaryRoom({
+                                                            ...temporaryRoom,
+                                                            ...(newStatus !== undefined ? { status: newStatus, isAvailable: newStatus !== 'Terisi' } : {}),
+                                                            roomFacilities: newFacilities,
+                                                            categorized_photos: updatedCategorized,
+                                                            categorizedPhotos: updatedCategorized,
+                                                            photoCategories,
+                                                            images
+                                                        });
+                                                    };
+
+                                                    return (
+                                                        <div className="bg-white rounded-xl border-2 border-[#ff7a00] overflow-hidden shadow-md transition-all">
+                                                            <div className="bg-[#fff4eb] p-4 flex justify-between items-center border-b border-[#ffe2cc]">
+                                                                <h2 className="text-xs font-black uppercase text-[#ff7a00] tracking-wider">Detail Kamar Baru (Belum Disimpan)</h2>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setTemporaryRoom(null)}
+                                                                    className="text-[#ff7a00] hover:bg-[#ffe2cc] rounded-full p-1 transition-all active:scale-90 flex items-center justify-center"
+                                                                >
+                                                                    <X className="w-4 h-4 shrink-0 font-bold" />
+                                                                </button>
+                                                            </div>
+                                                            <div className="p-4 space-y-5">
+                                                                {/* Detail Kamar Section */}
+                                                                <div className="border border-gray-150 rounded-xl p-4 flex flex-col gap-3.5 bg-gray-50/30">
+                                                                    <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest border-b border-gray-100 pb-1">Detail Kamar</span>
+                                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                                                        <div className="flex flex-col gap-1.5">
+                                                                            <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Nomor Kamar</label>
+                                                                            <input
+                                                                                type="text"
+                                                                                value={temporaryRoom.name || ''}
+                                                                                onChange={e => setTemporaryRoom({ ...temporaryRoom, name: e.target.value })}
+                                                                                className="w-full h-[40px] px-3 border border-[#e0c0af] rounded-lg text-xs bg-white font-bold outline-none text-[#584235]"
+                                                                                placeholder="Nomor Kamar"
+                                                                            />
+                                                                        </div>
+                                                                        <div className="flex flex-col gap-1.5">
+                                                                            <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Lantai</label>
+                                                                            <select
+                                                                                value={temporaryRoom.floor || ''}
+                                                                                onChange={e => setTemporaryRoom({ ...temporaryRoom, floor: e.target.value })}
+                                                                                className="w-full h-[40px] px-3 border border-[#e0c0af] rounded-lg text-xs bg-white font-bold outline-none text-[#584235]"
+                                                                            >
+                                                                                <option value="" disabled hidden>Pilih Lantai</option>
+                                                                                <option value="Lantai 1">Lantai 1</option>
+                                                                                <option value="Lantai 2">Lantai 2</option>
+                                                                                <option value="Lantai 3">Lantai 3</option>
+                                                                                <option value="Lantai 4">Lantai 4</option>
+                                                                            </select>
+                                                                        </div>
+                                                                        <div className="md:col-span-2 flex flex-col gap-1.5">
+                                                                            <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Tipe Kamar</label>
+                                                                            <select
+                                                                                value={['Standard', 'Premium', 'Deluxe', ''].includes(temporaryRoom.type || '') ? (temporaryRoom.type || '') : '__custom__'}
+                                                                                onChange={e => {
+                                                                                    const val = e.target.value;
+                                                                                    if (val === '__custom__') {
+                                                                                        setTemporaryRoom({ ...temporaryRoom, type: 'Kustom' });
+                                                                                    } else {
+                                                                                        setTemporaryRoom({ ...temporaryRoom, type: val });
+                                                                                    }
+                                                                                }}
+                                                                                className="w-full h-[40px] px-3 border border-[#e0c0af] rounded-lg text-xs bg-white font-bold outline-none text-[#584235]"
+                                                                            >
+                                                                                <option value="" disabled hidden>Pilih Tipe Kamar</option>
+                                                                                <option value="Standard">Standard</option>
+                                                                                <option value="Premium">Premium</option>
+                                                                                <option value="Deluxe">Deluxe</option>
+                                                                                <option value="__custom__">Tipe Kustom...</option>
+                                                                            </select>
+                                                                            {!['Standard', 'Premium', 'Deluxe', ''].includes(temporaryRoom.type || '') && (
+                                                                                <div className="mt-1.5">
+                                                                                    <input
+                                                                                        type="text"
+                                                                                        value={temporaryRoom.type === 'Kustom' ? '' : temporaryRoom.type}
+                                                                                        onChange={e => setTemporaryRoom({ ...temporaryRoom, type: e.target.value })}
+                                                                                        placeholder="Masukkan tipe kamar kustom..."
+                                                                                        className="w-full h-[40px] px-3 border border-[#e0c0af] rounded-lg text-xs bg-white font-bold outline-none text-[#584235]"
+                                                                                    />
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+
+                                                                        {/* Status Kamar (Last Input) */}
+                                                                        {/* Luas / Ukuran Kamar ([Panjang] X [Lebar] meter) */}
+                                                                        <div className="md:col-span-2 flex flex-col gap-1.5">
+                                                                            <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Luas / Ukuran Kamar</label>
+                                                                            <div className="flex items-center gap-2">
+                                                                                {(() => {
+                                                                                    const { length: len, width: wid } = parseDimensionParts(temporaryRoom.size || temporaryRoom.dimensions || '');
+                                                                                    return (
+                                                                                        <>
+                                                                                            <input
+                                                                                                type="text"
+                                                                                                value={len}
+                                                                                                onChange={e => {
+                                                                                                    const newLen = e.target.value;
+                                                                                                    const formatted = newLen || wid ? `${newLen}x${wid} meter` : '';
+                                                                                                    setTemporaryRoom({ ...temporaryRoom, size: formatted, dimensions: formatted });
+                                                                                                }}
+                                                                                                className="w-24 h-[40px] px-3 border border-[#e0c0af] rounded-lg text-xs bg-white font-bold outline-none text-[#584235] text-center"
+                                                                                                placeholder=""
+                                                                                            />
+                                                                                            <span className="text-xs font-black text-[#584235] uppercase">X</span>
+                                                                                            <input
+                                                                                                type="text"
+                                                                                                value={wid}
+                                                                                                onChange={e => {
+                                                                                                    const newWid = e.target.value;
+                                                                                                    const formatted = len || newWid ? `${len}x${newWid} meter` : '';
+                                                                                                    setTemporaryRoom({ ...temporaryRoom, size: formatted, dimensions: formatted });
+                                                                                                }}
+                                                                                                className="w-24 h-[40px] px-3 border border-[#e0c0af] rounded-lg text-xs bg-white font-bold outline-none text-[#584235] text-center"
+                                                                                                placeholder=""
+                                                                                            />
+                                                                                            <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">meter</span>
+                                                                                        </>
+                                                                                    );
+                                                                                })()}
+                                                                            </div>
+                                                                        </div>
+
+                                                                        <div className="md:col-span-2 flex flex-col gap-1.5 mt-2 border-t border-gray-100 pt-3">
+                                                                            <label className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">Status Kamar</label>
+                                                                            <div className="flex gap-2">
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => updateTemporaryRoomFacilitiesWithPhotos(temporaryRoom.roomFacilities || [], 'Terisi')}
+                                                                                    className={`flex-1 py-3 px-4 rounded-xl border text-xs font-bold uppercase tracking-wider transition-all active:scale-95 text-center ${(temporaryRoom.status === 'Terisi') ? 'bg-green-500 text-white border-green-500 shadow-sm' : 'border-gray-300 text-gray-600 bg-white hover:bg-gray-50'}`}
+                                                                                >
+                                                                                    Terisi
+                                                                                </button>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => updateTemporaryRoomFacilitiesWithPhotos(temporaryRoom.roomFacilities || [], 'Kosong')}
+                                                                                    className={`flex-1 py-3 px-4 rounded-xl border text-xs font-bold uppercase tracking-wider transition-all active:scale-95 text-center ${(temporaryRoom.status === 'Kosong') ? 'bg-[#ff7a00] text-white border-[#ff7a00] shadow-sm' : 'border-gray-300 text-gray-600 bg-white hover:bg-gray-50'}`}
+                                                                                >
+                                                                                    Kosong
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Conditional form display based on detail fields completed */}
+                                                                {!!(temporaryRoom.name?.trim() && temporaryRoom.floor && temporaryRoom.type && temporaryRoom.type !== 'Kustom' && temporaryRoom.status) && (
+                                                                    <>
+                                                                        {/* Copy configuration dropdown if other rooms exist */}
+                                                                        {kmListingForm.roomTypes && kmListingForm.roomTypes.length > 0 && (
+                                                                            <div className="border border-[#d3e4fe] bg-[#eff4ff]/30 rounded-xl p-4 flex flex-col gap-2">
+                                                                                <label className="text-[11px] font-black text-[#264191] uppercase tracking-wider">Salin Tarif & Fasilitas Dari Kamar Lain</label>
+                                                                                <select
+                                                                                    value=""
+                                                                                    onChange={e => {
+                                                                                        const selectedIdx = parseInt(e.target.value);
+                                                                                        const sourceRoom = kmListingForm.roomTypes[selectedIdx];
+                                                                                        if (sourceRoom) {
+                                                                                            const newFacs = sourceRoom.roomFacilities ? [...sourceRoom.roomFacilities] : [];
+                                                                                            const dynamicCats = computeDynamicRoomPhotoCategories(newFacs, temporaryRoom.status || 'Kosong', []);
+                                                                                            setTemporaryRoom({
+                                                                                                ...temporaryRoom,
+                                                                                                price: sourceRoom.price || '',
+                                                                                                pricing: sourceRoom.pricing ? JSON.parse(JSON.stringify(sourceRoom.pricing)) : [{ period: 'bulanan', price: '' }],
+                                                                                                roomFacilities: newFacs,
+                                                                                                bathroomFacilities: sourceRoom.bathroomFacilities ? [...sourceRoom.bathroomFacilities] : [],
+                                                                                                kitchenFacilities: sourceRoom.kitchenFacilities ? [...sourceRoom.kitchenFacilities] : [],
+                                                                                                maxOccupants: sourceRoom.maxOccupants ?? '',
+                                                                                                extraOccupantFee: sourceRoom.extraOccupantFee ?? '',
+                                                                                                photoCategories: dynamicCats,
+                                                                                                images: dynamicCats.map(() => '')
+                                                                                            });
+                                                                                            showToast.success(`Tarif & Fasilitas berhasil disalin dari Kamar ${sourceRoom.name}!`);
+                                                                                        }
+                                                                                    }}
+                                                                                    className="w-full h-[40px] px-3 border border-[#b4cdfe] rounded-lg text-xs bg-white font-bold outline-none text-[#264191]"
+                                                                                >
+                                                                                    <option value="" disabled>-- Pilih Kamar Sumber --</option>
+                                                                                    {kmListingForm.roomTypes.map((r: any, rIdx: number) => (
+                                                                                        <option key={rIdx} value={rIdx}>
+                                                                                            Kamar {r.name} ({r.type || 'Standard'} - {r.floor || 'Lantai 1'})
+                                                                                        </option>
+                                                                                    ))}
+                                                                                </select>
+                                                                            </div>
+                                                                        )}
+                                                                        {/* Skema Tarif / Harga Kamar Section */}
+                                                                        <div className="border border-gray-150 rounded-xl p-4 flex flex-col gap-3.5 bg-gray-50/30">
+                                                                            <div className="flex justify-between items-center border-b border-gray-100 pb-1">
+                                                                                <span className="text-[10px] font-bold text-[#584235] uppercase tracking-widest">Skema Tarif / Harga Kamar</span>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        const currentPricing = temporaryRoom.pricing || [];
+                                                                                        const definedPeriods = currentPricing.map((p: any) => p.period);
+                                                                                        const nextPeriod = ['bulanan', 'tahunan', '6bulanan', '3bulanan', 'mingguan', 'harian'].find(p => !definedPeriods.includes(p)) || 'bulanan';
+                                                                                        const baseMonthlyPrice = Number(currentPricing.find((p: any) => p.period === 'bulanan')?.price) || Number(temporaryRoom.price) || 0;
+                                                                                        let defaultPrice = 0;
+                                                                                        if (nextPeriod === 'tahunan') defaultPrice = baseMonthlyPrice * 12;
+                                                                                        else if (nextPeriod === '6bulanan') defaultPrice = baseMonthlyPrice * 6;
+                                                                                        else if (nextPeriod === '3bulanan') defaultPrice = baseMonthlyPrice * 3;
+                                                                                        else defaultPrice = baseMonthlyPrice;
+
+                                                                                        setTemporaryRoom({
+                                                                                            ...temporaryRoom,
+                                                                                            pricing: [...currentPricing, { period: nextPeriod, price: defaultPrice || '' }]
+                                                                                        });
+                                                                                    }}
+                                                                                    className="text-[10px] font-bold text-[#ff7a00] hover:underline flex items-center gap-1"
+                                                                                >
+                                                                                    <Plus className="w-3.5 h-3.5 inline shrink-0" /> Tambah Skema Harga
+                                                                                </button>
+                                                                            </div>
+
+                                                                            <div className="space-y-3">
+                                                                                {(() => {
+                                                                                    const pricing = temporaryRoom.pricing || [];
+                                                                                    const hasMonthly = pricing.some((p: any) => p.period === 'bulanan');
+                                                                                    if (!hasMonthly) {
+                                                                                        const monthlyPrice = temporaryRoom.price || '';
+                                                                                        temporaryRoom.pricing = [{ period: 'bulanan', price: monthlyPrice }, ...pricing];
+                                                                                    }
+                                                                                    return temporaryRoom.pricing.map((scheme: any, pIdx: number) => (
+                                                                                        <div key={pIdx} className="flex gap-2 items-center">
+                                                                                            <select
+                                                                                                value={scheme.period}
+                                                                                                onChange={(e) => {
+                                                                                                    const updatedPricing = [...temporaryRoom.pricing];
+                                                                                                    updatedPricing[pIdx] = { ...scheme, period: e.target.value };
+                                                                                                    setTemporaryRoom({ ...temporaryRoom, pricing: updatedPricing });
+                                                                                                }}
+                                                                                                className="bg-white border border-[#e0c0af] rounded-lg px-2 py-2 text-xs font-bold outline-none text-[#584235]"
+                                                                                            >
+                                                                                                <option value="bulanan">Bulanan</option>
+                                                                                                <option value="3bulanan">3 Bulan</option>
+                                                                                                <option value="6bulanan">6 Bulan</option>
+                                                                                                <option value="tahunan">Tahunan</option>
+                                                                                                <option value="mingguan">Mingguan</option>
+                                                                                                <option value="harian">Harian</option>
+                                                                                            </select>
+                                                                                            <div className="relative flex-grow">
+                                                                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-500 font-bold">Rp</span>
+                                                                                                <input
+                                                                                                    type="text"
+                                                                                                    value={formatThousand(scheme.price)}
+                                                                                                    onChange={(e) => {
+                                                                                                        const val = parseThousand(e.target.value);
+                                                                                                        const updatedPricing = [...temporaryRoom.pricing];
+                                                                                                        updatedPricing[pIdx] = { ...scheme, price: val };
+
+                                                                                                        let legacyPriceUpdate = {};
+                                                                                                        if (scheme.period === 'bulanan') {
+                                                                                                            legacyPriceUpdate = { price: val };
+                                                                                                        }
+                                                                                                        setTemporaryRoom({ ...temporaryRoom, ...legacyPriceUpdate, pricing: updatedPricing });
+                                                                                                    }}
+                                                                                                    className="w-full h-[36px] pl-8 pr-3 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-700 outline-none font-bold"
+                                                                                                    placeholder="Harga"
+                                                                                                />
+                                                                                            </div>
+                                                                                            {scheme.period !== 'bulanan' && (
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={() => {
+                                                                                                        const updatedPricing = temporaryRoom.pricing.filter((_: any, idx: number) => idx !== pIdx);
+                                                                                                        setTemporaryRoom({ ...temporaryRoom, pricing: updatedPricing });
+                                                                                                    }}
+                                                                                                    className="text-red-500 hover:text-red-700 p-1"
+                                                                                                >
+                                                                                                    <Trash2 className="w-4 h-4 shrink-0" />
+                                                                                                </button>
+                                                                                            )}
+                                                                                        </div>
+                                                                                    ));
+                                                                                })()}
+                                                                            </div>
+                                                                            <p className="text-[10px] text-gray-400 leading-normal italic">
+                                                                                * Jika tarif Tahunan tidak diisi, tarif tahunan akan dihitung 12x tarif Bulanan secara default.
+                                                                            </p>
+
+                                                                            {/* Kelengkapan Penghuni & Biaya Lain */}
+                                                                            <div className="border-t border-gray-150 pt-4 mt-4 space-y-4">
+                                                                                <div className="grid grid-cols-2 gap-4">
+                                                                                    <div className="flex flex-col gap-1.5">
+                                                                                        <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Maks. Penghuni per Kamar</label>
+                                                                                        <div className="flex items-center gap-2">
+                                                                                            <input
+                                                                                                type="number"
+                                                                                                min="1"
+                                                                                                value={temporaryRoom?.maxOccupants ?? ''}
+                                                                                                onChange={e => setTemporaryRoom({ ...temporaryRoom, maxOccupants: e.target.value === '' ? '' : (parseInt(e.target.value) || 1) })}
+                                                                                                className="w-full h-[36px] px-3 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-700 outline-none font-bold"
+                                                                                            />
+                                                                                            <span className="text-[10px] text-gray-500 font-bold uppercase">Orang</span>
+                                                                                        </div>
+                                                                                    </div>
+
+                                                                                    <div className="flex flex-col gap-1.5">
+                                                                                        <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Biaya Tambahan Orang (Rp/Bulan)</label>
+                                                                                        <div className="relative">
+                                                                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-500 font-bold">Rp</span>
+                                                                                            <input
+                                                                                                type="text"
+                                                                                                value={formatThousand(temporaryRoom?.extraOccupantFee || 0)}
+                                                                                                onChange={e => setTemporaryRoom({ ...temporaryRoom, extraOccupantFee: parseThousand(e.target.value) })}
+                                                                                                className="w-full h-[36px] pl-8 pr-3 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-700 outline-none font-bold"
+                                                                                                placeholder="0"
+                                                                                            />
+                                                                                        </div>
+                                                                                    </div>
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
+                                                                        {/* Fasilitas Kamar */}
+                                                                        <div className="border border-gray-150 rounded-xl p-4 flex flex-col gap-3.5 bg-gray-50/30">
+                                                                            <span className="text-[10px] font-bold text-[#584235] uppercase tracking-widest border-b border-gray-100 pb-1">Fasilitas Kamar</span>
+
+                                                                            {/* Standard checklist (Kamar Mandi Dalam at the end) */}
+                                                                            <div className="grid grid-cols-2 gap-y-3.5 gap-x-2">
+                                                                                {(() => {
+                                                                                    const current = temporaryRoom.roomFacilities || [];
+                                                                                    const isKosongan = current.includes('Kosongan (Tanpa Perabot)');
+                                                                                    return (
+                                                                                        <div className="col-span-2 flex bg-gray-100 p-1 rounded-xl gap-1 mb-2 border border-gray-200/80">
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => {
+                                                                                                    const cleared = current.filter((f: string) => !['Kasur', 'Lemari', 'Meja Belajar', 'AC', 'Kipas Angin', 'Water Heater'].includes(f));
+                                                                                                    if (!cleared.includes('Kosongan (Tanpa Perabot)')) {
+                                                                                                        cleared.push('Kosongan (Tanpa Perabot)');
+                                                                                                    }
+                                                                                                    updateTemporaryRoomFacilitiesWithPhotos(cleared);
+                                                                                                }}
+                                                                                                className={`flex-1 py-2 rounded-lg text-[10px] uppercase tracking-wider font-black transition-all flex items-center justify-center gap-1.5 ${isKosongan ? 'bg-[#ff7a00] text-white shadow-sm scale-[1.02]' : 'text-gray-500 hover:text-gray-700'}`}
+                                                                                            >
+                                                                                                <AlertCircle className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                                                                                                Kosongan (Tanpa Perabot)
+                                                                                            </button>
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => {
+                                                                                                    const cleared = current.filter((f: string) => f !== 'Kosongan (Tanpa Perabot)');
+                                                                                                    updateTemporaryRoomFacilitiesWithPhotos(cleared);
+                                                                                                }}
+                                                                                                className={`flex-1 py-2 rounded-lg text-[10px] uppercase tracking-wider font-black transition-all flex items-center justify-center gap-1.5 ${!isKosongan ? 'bg-[#ff7a00] text-white shadow-sm scale-[1.02]' : 'text-gray-500 hover:text-gray-700'}`}
+                                                                                            >
+                                                                                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                                                                                Furnished (Isian)
+                                                                                            </button>
+                                                                                        </div>
+                                                                                    );
+                                                                                })()}
+
+                                                                                {['Kasur', 'Lemari', 'Meja Belajar', 'AC', 'Kipas Angin', 'Water Heater', 'Jendela Luar', 'Kamar Mandi Dalam', 'Dapur Dalam'].map(fac => {
+                                                                                    const isChecked = Boolean(temporaryRoom.roomFacilities?.includes(fac));
+                                                                                    const isPerabot = ['Kasur', 'Lemari', 'Meja Belajar', 'AC', 'Kipas Angin', 'Water Heater'].includes(fac);
+                                                                                    const isKosongan = Boolean(temporaryRoom.roomFacilities?.includes('Kosongan (Tanpa Perabot)'));
+                                                                                    const isDisabled = isPerabot && isKosongan;
+                                                                                    return (
+                                                                                        <React.Fragment key={fac}>
+                                                                                            <label className={`flex items-center gap-2.5 cursor-pointer transition-all ${isDisabled ? 'opacity-40 pointer-events-none' : ''}`}>
+                                                                                                <input
+                                                                                                    type="checkbox"
+                                                                                                    checked={Boolean(isChecked && !isDisabled)}
+                                                                                                    disabled={isDisabled}
+                                                                                                    onChange={() => {
+                                                                                                        const current = temporaryRoom.roomFacilities || [];
+                                                                                                        const updated = current.includes(fac)
+                                                                                                            ? current.filter((f: string) => f !== fac)
+                                                                                                            : [...current, fac];
+                                                                                                        updateTemporaryRoomFacilitiesWithPhotos(updated);
+                                                                                                    }}
+                                                                                                    className="rounded border-[#e0c0af] text-[#ff7a00] focus:ring-[#ff7a00] w-5 h-5"
+                                                                                                />
+                                                                                                <span className="text-xs text-gray-700 uppercase tracking-wider font-semibold">{fac}</span>
+                                                                                            </label>
+
+                                                                                            {fac === 'Kamar Mandi Dalam' && isChecked && (
+                                                                                                <div className="col-span-2 pl-6 mt-1.5 border-l-2 border-[#ff7a00] flex flex-col gap-2 bg-orange-50/30 p-3 rounded-xl animate-fadeIn">
+                                                                                                    <span className="text-[10px] font-black text-gray-500 uppercase tracking-wider mb-0.5">Kelengkapan Kamar Mandi Dalam:</span>
+                                                                                                    <div className="grid grid-cols-2 gap-2.5">
+                                                                                                        {['Kloset Duduk', 'Kloset Jongkok', 'Shower', 'Wastafel'].map(bfac => {
+                                                                                                            const isBChecked = Boolean(temporaryRoom.bathroomFacilities?.includes(bfac));
+                                                                                                            return (
+                                                                                                                <label key={bfac} className="flex items-center gap-2 cursor-pointer">
+                                                                                                                    <input
+                                                                                                                        type="checkbox"
+                                                                                                                        checked={!!isBChecked}
+                                                                                                                        onChange={() => {
+                                                                                                                            const current = temporaryRoom.bathroomFacilities || [];
+                                                                                                                            const updated = current.includes(bfac)
+                                                                                                                                ? current.filter((f: string) => f !== bfac)
+                                                                                                                                : [...current, bfac];
+                                                                                                                            setTemporaryRoom({ ...temporaryRoom, bathroomFacilities: updated });
+                                                                                                                        }}
+                                                                                                                        className="rounded border-[#e0c0af] text-[#ff7a00] focus:ring-[#ff7a00] w-4.5 h-4.5"
+                                                                                                                    />
+                                                                                                                    <span className="text-xs text-gray-600 uppercase tracking-wider font-bold">{bfac}</span>
+                                                                                                                </label>
+                                                                                                            );
+                                                                                                        })}
+                                                                                                        {(() => {
+                                                                                                            const bCustoms = temporaryRoom.bathroomFacilities?.filter((f: string) => !['Kloset Duduk', 'Kloset Jongkok', 'Shower', 'Wastafel'].includes(f)) || [];
+                                                                                                            if (bCustoms.length === 0) return null;
+                                                                                                            return (
+                                                                                                                <div className="col-span-2 flex flex-wrap gap-1 mt-1 border-t border-orange-100 pt-2">
+                                                                                                                    {bCustoms.map((fac: string) => (
+                                                                                                                        <span key={fac} className="inline-flex items-center gap-1 px-2 py-0.5 bg-orange-100 text-[#ff7a00] text-[9px] font-black rounded uppercase tracking-wider">
+                                                                                                                            {fac}
+                                                                                                                            <button
+                                                                                                                                type="button"
+                                                                                                                                onClick={() => {
+                                                                                                                                    const current = temporaryRoom.bathroomFacilities || [];
+                                                                                                                                    setTemporaryRoom({ ...temporaryRoom, bathroomFacilities: current.filter((f: string) => f !== fac) });
+                                                                                                                                }}
+                                                                                                                                className="hover:text-orange-700 text-xs font-bold leading-none p-0.5"
+                                                                                                                            >
+                                                                                                                                &times;
+                                                                                                                            </button>
+                                                                                                                        </span>
+                                                                                                                    ))}
+                                                                                                                </div>
+                                                                                                            );
+                                                                                                        })()}
+                                                                                                        <div className="col-span-2 flex gap-1.5 mt-1 border-t border-orange-100 pt-2">
+                                                                                                            <input
+                                                                                                                type="text"
+                                                                                                                value={customBathroomFacilityInput ?? ''}
+                                                                                                                onChange={e => setCustomBathroomFacilityInput(e.target.value)}
+                                                                                                                placeholder="Tambah kelengkapan WC..."
+                                                                                                                className="flex-grow h-[28px] px-2 border border-[#e0c0af] rounded text-[11px] bg-white outline-none text-[#584235] font-bold"
+                                                                                                            />
+                                                                                                            <button
+                                                                                                                type="button"
+                                                                                                                onClick={() => {
+                                                                                                                    if (!customBathroomFacilityInput?.trim()) return;
+                                                                                                                    const current = temporaryRoom.bathroomFacilities || [];
+                                                                                                                    if (!current.includes(customBathroomFacilityInput.trim())) {
+                                                                                                                        setTemporaryRoom({ ...temporaryRoom, bathroomFacilities: [...current, customBathroomFacilityInput.trim()] });
+                                                                                                                    }
+                                                                                                                    setCustomBathroomFacilityInput('');
+                                                                                                                }}
+                                                                                                                className="h-[28px] px-3 bg-[#ff7a00] hover:bg-orange-600 text-white font-bold text-[10px] uppercase rounded flex items-center justify-center transition-colors shadow-sm"
+                                                                                                            >
+                                                                                                                +
+                                                                                                            </button>
+                                                                                                        </div>
+                                                                                                    </div>
+                                                                                                </div>
+                                                                                            )}
+
+                                                                                            {fac === 'Dapur Dalam' && isChecked && (
+                                                                                                <div className="col-span-2 pl-6 mt-1.5 border-l-2 border-[#ff7a00] flex flex-col gap-2 bg-orange-50/30 p-3 rounded-xl w-full animate-fadeIn">
+                                                                                                    <span className="text-[10px] font-black text-gray-500 uppercase tracking-wider mb-0.5">Kelengkapan Dapur Dalam:</span>
+                                                                                                    <div className="grid grid-cols-2 gap-2.5">
+                                                                                                        {['Kompor', 'Kulkas', 'Wastafel Cuci Piring', 'Kitchen Set', 'Dispenser'].map(kfac => {
+                                                                                                            const isKChecked = Boolean(temporaryRoom.kitchenFacilities?.includes(kfac));
+                                                                                                            return (
+                                                                                                                <label key={kfac} className="flex items-center gap-2 cursor-pointer">
+                                                                                                                    <input
+                                                                                                                        type="checkbox"
+                                                                                                                        checked={!!isKChecked}
+                                                                                                                        onChange={() => {
+                                                                                                                            const current = temporaryRoom.kitchenFacilities || [];
+                                                                                                                            const updated = current.includes(kfac)
+                                                                                                                                ? current.filter((f: string) => f !== kfac)
+                                                                                                                                : [...current, kfac];
+                                                                                                                            setTemporaryRoom({ ...temporaryRoom, kitchenFacilities: updated });
+                                                                                                                        }}
+                                                                                                                        className="rounded border-[#e0c0af] text-[#ff7a00] focus:ring-[#ff7a00] w-4.5 h-4.5"
+                                                                                                                    />
+                                                                                                                    <span className="text-[11px] text-gray-650 font-bold uppercase">{kfac}</span>
+                                                                                                                </label>
+                                                                                                            );
+                                                                                                        })}
+                                                                                                    </div>
+                                                                                                    {temporaryRoom.kitchenFacilities?.filter((f: string) => !['Kompor', 'Kulkas', 'Wastafel Cuci Piring', 'Kitchen Set', 'Dispenser'].includes(f)).length > 0 && (
+                                                                                                        <div className="flex flex-wrap gap-1.5 mt-1 border-t border-orange-100 pt-2">
+                                                                                                            {temporaryRoom.kitchenFacilities.filter((f: string) => !['Kompor', 'Kulkas', 'Wastafel Cuci Piring', 'Kitchen Set', 'Dispenser'].includes(f)).map((fac: string) => (
+                                                                                                                <span key={fac} className="bg-orange-100 text-[#ff7a00] px-2 py-0.5 rounded-full text-[9px] font-black uppercase flex items-center gap-1">
+                                                                                                                    {fac}
+                                                                                                                    <button
+                                                                                                                        type="button"
+                                                                                                                        onClick={() => {
+                                                                                                                            const current = temporaryRoom.kitchenFacilities || [];
+                                                                                                                            setTemporaryRoom({ ...temporaryRoom, kitchenFacilities: current.filter((f: string) => f !== fac) });
+                                                                                                                        }}
+                                                                                                                        className="text-red-600 hover:text-red-850 font-bold text-xs"
+                                                                                                                    >
+                                                                                                                        &times;
+                                                                                                                    </button>
+                                                                                                                </span>
+                                                                                                            ))}
+                                                                                                        </div>
+                                                                                                    )}
+                                                                                                    <div className="flex gap-2 mt-1.5 border-t border-orange-100 pt-2">
+                                                                                                        <input
+                                                                                                            type="text"
+                                                                                                            placeholder="Tambah kelengkapan dapur..."
+                                                                                                            value={customKitchenFacilityInput ?? ''}
+                                                                                                            onChange={e => setCustomKitchenFacilityInput(e.target.value)}
+                                                                                                            className="flex-grow h-[28px] px-2 border border-[#e0c0af] rounded text-[11px] bg-white outline-none text-[#584235] font-bold"
+                                                                                                        />
+                                                                                                        <button
+                                                                                                            type="button"
+                                                                                                            onClick={() => {
+                                                                                                                if (!customKitchenFacilityInput?.trim()) return;
+                                                                                                                const current = temporaryRoom.kitchenFacilities || [];
+                                                                                                                if (!current.includes(customKitchenFacilityInput.trim())) {
+                                                                                                                    setTemporaryRoom({ ...temporaryRoom, kitchenFacilities: [...current, customKitchenFacilityInput.trim()] });
+                                                                                                                }
+                                                                                                                setCustomKitchenFacilityInput('');
+                                                                                                            }}
+                                                                                                            className="h-[28px] px-3 bg-[#ff7a00] hover:bg-orange-600 text-white font-bold text-[10px] uppercase rounded flex items-center justify-center transition-colors shadow-sm"
+                                                                                                        >
+                                                                                                            +
+                                                                                                        </button>
+                                                                                                    </div>
+                                                                                                </div>
+                                                                                            )}
+                                                                                        </React.Fragment>
+                                                                                    );
+                                                                                })}
+                                                                            </div>
+
+                                                                            {/* Removable Custom Badges */}
+                                                                            {(() => {
+                                                                                const customs = temporaryRoom.roomFacilities?.filter((f: string) => !['Kasur', 'Lemari', 'Meja Belajar', 'AC', 'Kipas Angin', 'Kamar Mandi Dalam', 'Water Heater', 'Jendela Luar', 'Dapur Dalam'].includes(f)) || [];
+                                                                                if (customs.length === 0) return null;
+                                                                                return (
+                                                                                    <div className="flex flex-wrap gap-1.5 mt-1 border-t border-gray-100 pt-3">
+                                                                                        {customs.map((fac: string) => (
+                                                                                            <span key={fac} className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-orange-50 text-[#ff7a00] text-[10px] font-black rounded-lg border border-orange-100 uppercase tracking-wider">
+                                                                                                {fac}
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={() => {
+                                                                                                        const current = temporaryRoom.roomFacilities || [];
+                                                                                                        updateTemporaryRoomFacilitiesWithPhotos(current.filter((f: string) => f !== fac));
+                                                                                                    }}
+                                                                                                    className="hover:text-orange-700 text-xs font-bold leading-none p-0.5"
+                                                                                                >
+                                                                                                    &times;
+                                                                                                </button>
+                                                                                            </span>
+                                                                                        ))}
+                                                                                    </div>
+                                                                                );
+                                                                            })()}
+
+                                                                            {/* Custom Facility Adder Input */}
+                                                                            <div className="flex gap-2 mt-1 border-t border-gray-100 pt-3">
+                                                                                <input
+                                                                                    type="text"
+                                                                                    value={customRoomFacilityInput}
+                                                                                    onChange={e => setCustomRoomFacilityInput(e.target.value)}
+                                                                                    placeholder="Tambah fasilitas kustom..."
+                                                                                    className="flex-grow h-[36px] px-3 border border-[#e0c0af] rounded-lg text-xs bg-white outline-none text-[#584235] font-bold"
+                                                                                />
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        if (!customRoomFacilityInput.trim()) return;
+                                                                                        const current = temporaryRoom.roomFacilities || [];
+                                                                                        if (!current.includes(customRoomFacilityInput.trim())) {
+                                                                                            updateTemporaryRoomFacilitiesWithPhotos([...current, customRoomFacilityInput.trim()]);
+                                                                                        }
+                                                                                        setCustomRoomFacilityInput('');
+                                                                                    }}
+                                                                                    className="h-[36px] px-4 bg-[#ff7a00] hover:bg-orange-600 text-white font-bold text-xs uppercase tracking-wider rounded-lg flex items-center justify-center transition-colors shadow-sm"
+                                                                                >
+                                                                                    Tambah
+                                                                                </button>
+                                                                            </div>
+
+                                                                            {/* Biaya Tambahan Bulanan Lainnya */}
+                                                                            <div className="border border-gray-150 rounded-xl p-4 flex flex-col gap-3.5 bg-gray-50/30">
+                                                                                <span className="text-[10px] font-bold text-[#584235] uppercase tracking-widest border-b border-gray-100 pb-1">Biaya Tambahan Bulanan Lainnya</span>
+
+                                                                                <div className="flex flex-col gap-1.5">
+                                                                                    <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Nominal Biaya Tambahan Bulanan (Rp/Bulan)</label>
+                                                                                    <div className="relative">
+                                                                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-500 font-bold">Rp</span>
+                                                                                        <input
+                                                                                            type="text"
+                                                                                            value={formatThousand(temporaryRoom?.otherFeeAmount || 0)}
+                                                                                            onChange={e => setTemporaryRoom({ ...temporaryRoom, otherFeeAmount: parseThousand(e.target.value) })}
+                                                                                            className="w-full h-[36px] pl-8 pr-3 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-700 outline-none font-bold"
+                                                                                            placeholder="0"
+                                                                                        />
+                                                                                    </div>
+                                                                                </div>
+
+                                                                                <div className="flex flex-col gap-1.5 mt-1">
+                                                                                    <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Cakupan Biaya Tambahan</label>
+                                                                                    <div className="grid grid-cols-2 gap-2">
+                                                                                        {['Listrik', 'Air', 'Sampah', 'Wifi', 'Keamanan/Parkir'].map(feeName => {
+                                                                                            const isChecked = temporaryRoom?.otherFeeCoveredItems?.includes(feeName);
+                                                                                            return (
+                                                                                                <label key={feeName} className="flex items-center gap-2 cursor-pointer p-2.5 bg-white border border-[#e0c0af] rounded-lg shadow-sm">
+                                                                                                    <input
+                                                                                                        type="checkbox"
+                                                                                                        checked={!!isChecked}
+                                                                                                        onChange={() => {
+                                                                                                            const current = temporaryRoom?.otherFeeCoveredItems || [];
+                                                                                                            const updated = current.includes(feeName)
+                                                                                                                ? current.filter((item: string) => item !== feeName)
+                                                                                                                : [...current, feeName];
+                                                                                                            setTemporaryRoom({ ...temporaryRoom, otherFeeCoveredItems: updated });
+                                                                                                        }}
+                                                                                                        className="rounded border-[#e0c0af] text-[#ff7a00] focus:ring-[#ff7a00] w-4.5 h-4.5"
+                                                                                                    />
+                                                                                                    <span className="text-[10px] font-bold text-gray-650 uppercase tracking-wider">{feeName}</span>
+                                                                                                </label>
+                                                                                            );
+                                                                                        })}
+                                                                                    </div>
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
+
+                                                                        {/* Dokumentasi Foto Kamar */}
+                                                                        <div className="border border-gray-150 rounded-xl p-4 flex flex-col gap-3.5 bg-gray-50/30">
+                                                                            <div className="flex justify-between items-center border-b border-gray-100 pb-1.5">
+                                                                                <span className="text-[10px] font-bold text-[#584235] uppercase tracking-widest">Dokumentasi Foto Kamar</span>
+                                                                            </div>
+                                                                            {(() => {
+                                                                                const standardKnown = ['Interior Kamar *Wajib', 'Interior Kamar (Opsional)', 'Kamar Mandi', 'Dapur Dalam', 'Tempat Tidur', 'Lemari / Storage', 'Meja Belajar', 'AC', 'Kipas Angin', 'Jendela Luar', 'Water Heater'];
+                                                                                const currentCategorized = getRoomCategorizedPhotos(temporaryRoom);
+                                                                                const existingCustomKeys = Object.keys(currentCategorized).filter((c: string) => !standardKnown.includes(c));
+                                                                                const dynamicCats = computeDynamicRoomPhotoCategories(temporaryRoom.roomFacilities || [], temporaryRoom.status || 'Kosong', existingCustomKeys);
+
+                                                                                const getPhotoCaption = (cLabel: string, pIdx: number) => {
+                                                                                    const clean = cLabel.replace(/(\*Wajib|\(Opsional\))/gi, '').trim();
+                                                                                    return clean.toLowerCase().includes('interior') ? `Interior ${pIdx + 1}` : `${clean} ${pIdx + 1}`;
+                                                                                };
+
+                                                                                return (
+                                                                                    <div className="space-y-3">
+                                                                                        {dynamicCats.map((rawLabel: string) => {
+                                                                                            const label = (rawLabel === 'Interior Kamar *Wajib' && temporaryRoom.status === 'Terisi') ? 'Interior Kamar (Opsional)' : rawLabel;
+                                                                                            const catPhotos = currentCategorized[rawLabel]
+                                                                                                || (rawLabel.includes('Interior') ? (currentCategorized['Interior Kamar *Wajib'] || currentCategorized['Interior Kamar (Opsional)'] || []) : [])
+                                                                                                || [];
+
+                                                                                            return (
+                                                                                                <div key={rawLabel} className="bg-white border border-[#e0c0af]/60 rounded-xl p-3 shadow-xs space-y-2.5">
+                                                                                                    <div className="flex justify-between items-center">
+                                                                                                        <div className="flex items-center gap-1.5">
+                                                                                                            {rawLabel.includes('Interior') ? <Home className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" /> :
+                                                                                                                rawLabel.includes('Mandi') ? <Bath className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" /> :
+                                                                                                                    rawLabel.includes('Tidur') ? <Bed className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" /> :
+                                                                                                                        rawLabel.includes('AC') ? <Fan className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" /> :
+                                                                                                                            <Camera className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" />}
+                                                                                                            <span className="text-[11px] font-bold text-[#584235] uppercase tracking-wider">{label}</span>
+                                                                                                        </div>
+                                                                                                        <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase ${catPhotos.length > 0 ? 'bg-orange-100 text-[#ff7a00]' : 'bg-gray-100 text-gray-500'}`}>
+                                                                                                            {catPhotos.length} Foto
+                                                                                                        </span>
+                                                                                                    </div>
+
+                                                                                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                                                                                        {catPhotos.map((url, pIdx) => (
+                                                                                                            <div key={`${url}_${pIdx}`} className="aspect-video w-full rounded-lg overflow-hidden border border-gray-200 relative group bg-gray-50">
+                                                                                                                <img src={url} alt={getPhotoCaption(label, pIdx)} className="w-full h-full object-cover" />
+                                                                                                                <button
+                                                                                                                    type="button"
+                                                                                                                    onClick={() => {
+                                                                                                                        const updatedCategorized = { ...currentCategorized };
+                                                                                                                        const targetKey = Object.keys(updatedCategorized).find(k => k === rawLabel || (rawLabel.includes('Interior') && k.includes('Interior'))) || rawLabel;
+                                                                                                                        const list = [...(updatedCategorized[targetKey] || [])];
+                                                                                                                        list.splice(pIdx, 1);
+                                                                                                                        if (list.length > 0) {
+                                                                                                                            updatedCategorized[targetKey] = list;
+                                                                                                                        } else {
+                                                                                                                            delete updatedCategorized[targetKey];
+                                                                                                                        }
+                                                                                                                        const { images, photoCategories } = exportCategorizedPhotos(updatedCategorized);
+                                                                                                                        setTemporaryRoom({
+                                                                                                                            ...temporaryRoom,
+                                                                                                                            categorized_photos: updatedCategorized,
+                                                                                                                            categorizedPhotos: updatedCategorized,
+                                                                                                                            images,
+                                                                                                                            photoCategories
+                                                                                                                        });
+                                                                                                                    }}
+                                                                                                                    className="absolute top-1 right-1 bg-red-600 hover:bg-red-700 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold shadow-md transition-all active:scale-90"
+                                                                                                                    title="Hapus foto ini"
+                                                                                                                >
+                                                                                                                    &times;
+                                                                                                                </button>
+                                                                                                                <div className="absolute bottom-0 left-0 right-0 bg-black/60 py-0.5 px-1 text-[8px] text-white text-center uppercase font-bold tracking-wider truncate">
+                                                                                                                    {getPhotoCaption(label, pIdx)}
+                                                                                                                </div>
+                                                                                                            </div>
+                                                                                                        ))}
+
+                                                                                                        <div
+                                                                                                            onClick={async () => {
+                                                                                                                const input = document.createElement('input');
+                                                                                                                input.type = 'file';
+                                                                                                                input.accept = 'image/*';
+                                                                                                                input.multiple = true;
+                                                                                                                input.onchange = async (e: any) => {
+                                                                                                                    const files = e.target?.files;
+                                                                                                                    if (files && files.length > 0) {
+                                                                                                                        const uploadKey = `temp_${rawLabel}`;
+                                                                                                                        setUploadingRooms(prev => ({ ...prev, [uploadKey]: true }));
+                                                                                                                        try {
+                                                                                                                            const newUrls = [];
+                                                                                                                            for (let f = 0; f < files.length; f++) {
+                                                                                                                                const folder = `kostmanager/drafts/${isEditingKostManager?.id || 'temp'}/rooms/${Date.now()}_${f}`;
+                                                                                                                                const processedFile = await compressKostPhotoWithWatermark(files[f]);
+                                                                                                                                const publicUrl = await uploadFileAndGetURL(processedFile, folder);
+                                                                                                                                newUrls.push(publicUrl);
+                                                                                                                            }
+                                                                                                                            const updatedCategorized = { ...currentCategorized };
+                                                                                                                            const targetKey = rawLabel.includes('Interior') ? (temporaryRoom.status === 'Terisi' ? 'Interior Kamar (Opsional)' : 'Interior Kamar *Wajib') : rawLabel;
+                                                                                                                            const list = [...(updatedCategorized[targetKey] || [])];
+                                                                                                                            newUrls.forEach(u => list.push(u));
+                                                                                                                            updatedCategorized[targetKey] = list;
+                                                                                                                            const { images, photoCategories } = exportCategorizedPhotos(updatedCategorized);
+                                                                                                                            setTemporaryRoom({
+                                                                                                                                ...temporaryRoom,
+                                                                                                                                categorized_photos: updatedCategorized,
+                                                                                                                                categorizedPhotos: updatedCategorized,
+                                                                                                                                images,
+                                                                                                                                photoCategories
+                                                                                                                            });
+                                                                                                                        } catch (err) {
+                                                                                                                            showToast.error('Gagal unggah foto: ' + (err as Error).message);
+                                                                                                                        } finally {
+                                                                                                                            setUploadingRooms(prev => ({ ...prev, [uploadKey]: false }));
+                                                                                                                        }
+                                                                                                                    }
+                                                                                                                };
+                                                                                                                input.click();
+                                                                                                            }}
+                                                                                                            className={`aspect-video bg-white border-2 border-dashed border-[#ff7a00] rounded-lg flex flex-col items-center justify-center p-2 cursor-pointer hover:bg-orange-50/50 transition-all text-[#584235] ${catPhotos.length === 0 ? 'col-span-2 sm:col-span-3 py-4' : ''}`}
+                                                                                                        >
+                                                                                                            {uploadingRooms[`temp_${rawLabel}`] ? (
+                                                                                                                <span className="text-[10px] font-bold animate-pulse text-gray-500">Uploading...</span>
+                                                                                                            ) : (
+                                                                                                                <>
+                                                                                                                    <ImagePlus className="w-5 h-5 text-[#ff7a00] shrink-0" />
+                                                                                                                    <span className="text-[9px] font-bold uppercase tracking-wider mt-0.5 text-center">
+                                                                                                                        {catPhotos.length === 0 ? `+ Unggah Foto ${label.replace(/(\*Wajib|\(Opsional\))/gi, '').trim()}` : '+ Tambah Foto'}
+                                                                                                                    </span>
+                                                                                                                </>
+                                                                                                            )}
+                                                                                                        </div>
+                                                                                                    </div>
+                                                                                                </div>
+                                                                                            );
+                                                                                        })}
+                                                                                    </div>
+                                                                                );
+                                                                            })()}
+
+                                                                            {/* Input Kategori Tambahan Kamar */}
+                                                                            <div className="flex gap-2 mt-2">
+                                                                                <input
+                                                                                    type="text"
+                                                                                    placeholder="Kategori Foto Kamar Baru (misal: Balkon Kamar)"
+                                                                                    value={newRoomPhotoCategoryName}
+                                                                                    onChange={e => setNewRoomPhotoCategoryName(e.target.value)}
+                                                                                    className="flex-1 h-[36px] px-3 border border-gray-300 rounded-lg text-xs outline-none focus:ring-1 focus:ring-orange-500 bg-white"
+                                                                                />
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        if (!newRoomPhotoCategoryName.trim()) return;
+                                                                                        const cat = newRoomPhotoCategoryName.trim();
+                                                                                        const updatedCategorized = getRoomCategorizedPhotos(temporaryRoom);
+                                                                                        if (!updatedCategorized[cat]) {
+                                                                                            updatedCategorized[cat] = [];
+                                                                                        }
+                                                                                        const { images, photoCategories } = exportCategorizedPhotos(updatedCategorized);
+                                                                                        setTemporaryRoom({
+                                                                                            ...temporaryRoom,
+                                                                                            categorized_photos: updatedCategorized,
+                                                                                            categorizedPhotos: updatedCategorized,
+                                                                                            images,
+                                                                                            photoCategories
+                                                                                        });
+                                                                                        setNewRoomPhotoCategoryName('');
+                                                                                    }}
+                                                                                    className="bg-[#eff4ff] hover:bg-[#dce9ff] text-[#ff7a00] font-bold text-xs uppercase px-4 rounded-lg border border-[#e0c0af] transition-colors"
+                                                                                >
+                                                                                    + Kategori Kamar
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                        {temporaryRoom.status === 'Terisi' && (
+                                                                            <>
+                                                                                <div className="border border-gray-150 rounded-xl p-4 flex flex-col gap-3.5 bg-gray-50/30">
+                                                                                    <span className="text-[10px] font-bold text-[#584235] uppercase tracking-widest border-b border-gray-100 pb-1">Informasi Penghuni</span>
+                                                                                    <div className="flex flex-col gap-3">
+                                                                                        <div className="flex flex-col gap-1">
+                                                                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Nama Penghuni</label>
+                                                                                            <input
+                                                                                                type="text"
+                                                                                                value={temporaryRoom.residentName || ''}
+                                                                                                onChange={e => setTemporaryRoom({ ...temporaryRoom, residentName: e.target.value })}
+                                                                                                className="w-full h-[40px] px-3 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-700 outline-none font-bold"
+                                                                                                placeholder="Nama Lengkap Penghuni"
+                                                                                            />
+                                                                                        </div>
+                                                                                        <div className="flex flex-col gap-1">
+                                                                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Nomor HP / WhatsApp</label>
+                                                                                            <input
+                                                                                                type="text"
+                                                                                                value={temporaryRoom.residentPhone || ''}
+                                                                                                onChange={e => setTemporaryRoom({ ...temporaryRoom, residentPhone: e.target.value })}
+                                                                                                className="w-full h-[40px] px-3 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-700 outline-none"
+                                                                                                placeholder="contoh: 08123456789"
+                                                                                            />
+                                                                                        </div>
+                                                                                        <div className="flex flex-col gap-1">
+                                                                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Jenis Langganan</label>
+                                                                                            {(() => {
+                                                                                                const { amount, unit } = parsePaymentPeriod(temporaryRoom.paymentPeriod || 'bulanan');
+                                                                                                return (
+                                                                                                    <div className="flex gap-2">
+                                                                                                        <input
+                                                                                                            type="number"
+                                                                                                            min="1"
+                                                                                                            value={amount}
+                                                                                                            onChange={e => {
+                                                                                                                const val = parseInt(e.target.value) || 1;
+                                                                                                                setTemporaryRoom({ ...temporaryRoom, paymentPeriod: `${val} ${unit}` });
+                                                                                                            }}
+                                                                                                            className="w-20 h-[40px] px-2.5 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-700 outline-none font-bold"
+                                                                                                        />
+                                                                                                        <select
+                                                                                                            value={unit}
+                                                                                                            onChange={e => setTemporaryRoom({ ...temporaryRoom, paymentPeriod: `${amount} ${e.target.value}` })}
+                                                                                                            className="flex-grow h-[40px] px-3 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-700 outline-none font-bold"
+                                                                                                        >
+                                                                                                            <option value="hari">Hari</option>
+                                                                                                            <option value="minggu">Minggu</option>
+                                                                                                            <option value="bulan">Bulan</option>
+                                                                                                            <option value="tahun">Tahun</option>
+                                                                                                        </select>
+                                                                                                    </div>
+                                                                                                );
+                                                                                            })()}
+                                                                                        </div>
+                                                                                        <div className="grid grid-cols-2 gap-2">
+                                                                                            <div className="flex flex-col gap-1">
+                                                                                                <label className="text-[9px] font-bold text-gray-500 uppercase tracking-wider font-semibold">Tanggal Pembayaran Terakhir</label>
+                                                                                                <input
+                                                                                                    type="date"
+                                                                                                    value={temporaryRoom.startDate || ''}
+                                                                                                    onChange={e => setTemporaryRoom({ ...temporaryRoom, startDate: e.target.value })}
+                                                                                                    className="w-full h-[40px] px-2 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-700 outline-none font-bold"
+                                                                                                />
+                                                                                            </div>
+                                                                                            <div className="flex flex-col gap-1">
+                                                                                                <label className="text-[9px] font-bold text-gray-500 uppercase tracking-wider font-semibold">Tagihan Berikutnya</label>
+                                                                                                <input
+                                                                                                    type="date"
+                                                                                                    value={temporaryRoom.endDate || ''}
+                                                                                                    onChange={e => setTemporaryRoom({ ...temporaryRoom, endDate: e.target.value })}
+                                                                                                    className="w-full h-[40px] px-2 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-700 outline-none font-bold"
+                                                                                                />
+                                                                                            </div>
+                                                                                        </div>
+
+                                                                                        <div className="flex flex-col gap-1">
+                                                                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Jumlah Penghuni Saat Ini</label>
+                                                                                            <div className="flex items-center gap-2">
+                                                                                                <input
+                                                                                                    type="number"
+                                                                                                    min="1"
+                                                                                                    value={temporaryRoom.currentOccupants ?? 1}
+                                                                                                    onChange={e => {
+                                                                                                        const val = e.target.value === '' ? '' : (parseInt(e.target.value) || 1);
+                                                                                                        setTemporaryRoom({ ...temporaryRoom, currentOccupants: val });
+                                                                                                    }}
+                                                                                                    className="w-full h-[40px] px-3 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-700 outline-none font-bold"
+                                                                                                    placeholder="Jumlah penghuni saat ini"
+                                                                                                />
+                                                                                                <span className="text-xs font-bold text-gray-500 uppercase">Orang</span>
+                                                                                            </div>
+                                                                                        </div>
+
+                                                                                        {/* Additional occupants sub-inputs if currentOccupants > 1 */}
+                                                                                        {Array.from({ length: Math.max(0, (temporaryRoom.currentOccupants || 1) - 1) }).map((_, idx) => {
+                                                                                            const occupant = (temporaryRoom.additionalOccupants || [])[idx] || { name: '', phone: '' };
+                                                                                            return (
+                                                                                                <div key={idx} className="col-span-2 pl-4 mt-2 border-l-2 border-[#ff7a00] flex flex-col gap-2 bg-[#fffaf5] p-3 rounded-lg w-full">
+                                                                                                    <span className="text-[10px] font-black text-[#ff7a00] uppercase tracking-wider">Anggota Penghuni {idx + 2}</span>
+                                                                                                    <div className="grid grid-cols-2 gap-2.5">
+                                                                                                        <div className="flex flex-col gap-1">
+                                                                                                            <label className="text-[9px] font-bold text-gray-500 uppercase tracking-wider">Nama Lengkap</label>
+                                                                                                            <input
+                                                                                                                type="text"
+                                                                                                                value={occupant.name || ''}
+                                                                                                                onChange={e => {
+                                                                                                                    const updatedList = [...(temporaryRoom.additionalOccupants || [])];
+                                                                                                                    while (updatedList.length <= idx) updatedList.push({ name: '', phone: '' });
+                                                                                                                    updatedList[idx] = { ...updatedList[idx], name: e.target.value };
+                                                                                                                    setTemporaryRoom({ ...temporaryRoom, additionalOccupants: updatedList });
+                                                                                                                }}
+                                                                                                                className="w-full h-[36px] px-2.5 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-755 outline-none font-bold"
+                                                                                                                placeholder="Nama Lengkap"
+                                                                                                            />
+                                                                                                        </div>
+                                                                                                        <div className="flex flex-col gap-1">
+                                                                                                            <label className="text-[9px] font-bold text-gray-500 uppercase tracking-wider">No. WhatsApp</label>
+                                                                                                            <input
+                                                                                                                type="text"
+                                                                                                                value={occupant.phone || ''}
+                                                                                                                onChange={e => {
+                                                                                                                    const updatedList = [...(temporaryRoom.additionalOccupants || [])];
+                                                                                                                    while (updatedList.length <= idx) updatedList.push({ name: '', phone: '' });
+                                                                                                                    updatedList[idx] = { ...updatedList[idx], phone: e.target.value };
+                                                                                                                    setTemporaryRoom({ ...temporaryRoom, additionalOccupants: updatedList });
+                                                                                                                }}
+                                                                                                                className="w-full h-[36px] px-2.5 border border-[#e0c0af] rounded-lg text-xs bg-white text-gray-755 outline-none"
+                                                                                                                placeholder="08xxxxxxxx"
+                                                                                                            />
+                                                                                                        </div>
+                                                                                                    </div>
+                                                                                                </div>
+                                                                                            );
+                                                                                        })}
+
+                                                                                    </div>
+                                                                                </div>
+                                                                            </>
+                                                                        )}
+
+                                                                        {/* Save Button for New Room */}
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={async () => {
+                                                                                if (!temporaryRoom.name.trim()) {
+                                                                                    showToast.warning('Silakan isi nomor kamar terlebih dahulu.');
+                                                                                    return;
+                                                                                }
+                                                                                const updatedForm = {
+                                                                                    ...kmListingForm,
+                                                                                    roomTypes: [...(kmListingForm.roomTypes || []), temporaryRoom]
+                                                                                };
+                                                                                setKmListingForm(updatedForm);
+                                                                                setTemporaryRoom(null);
+                                                                                showToast.success('Kamar baru berhasil disimpan ke daftar!');
+                                                                                await handleSaveDraftDirectly(updatedForm, true);
+                                                                            }}
+                                                                            className="w-full h-[40px] bg-[#ff7a00] hover:bg-orange-600 text-white font-bold text-xs uppercase tracking-wider rounded-lg flex items-center justify-center transition-colors shadow-sm"
+                                                                        >
+                                                                            Simpan Kamar Baru
+                                                                        </button>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })()}
+                                            </div>
+                                        );
+                                    })()}
+
+                                    {/* STEP 3: REVIEW */}
+                                    {kmStep === 3 && (() => {
+                                        const currentEvalData = parseEvaluationData(isEditingKostManager?.notes, isEditingKostManager?.status);
+
+                                        return (
+                                            <div className="space-y-6">
+                                                {/* Step 3 Revision Top Banner */}
+                                                {currentEvalData.hasRevision && currentEvalData.hasPartner && (
+                                                    <div className="relative overflow-hidden rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-500/[0.08] via-orange-500/[0.03] to-amber-500/[0.08] p-3.5 shadow-[0_0_20px_rgba(245,158,11,0.15)] flex items-center justify-between gap-3 animate-fadeIn">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-xs shrink-0 animate-bounce">
+                                                                <AlertTriangle size={16} />
+                                                            </div>
+                                                            <div>
+                                                                <p className="text-xs font-black text-amber-950 uppercase tracking-wider">
+                                                                    Data Mitra / Tanda Tangan Perlu Direvisi
+                                                                </p>
+                                                                <p className="text-[10px] font-bold text-amber-700">
+                                                                    Periksa kesepakatan kerjasama atau perbarui tanda tangan digital pemilik di bawah.
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                        <span className="px-2 py-0.5 rounded-full bg-amber-200/90 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wider animate-pulse">
+                                                            ✨ Evaluasi Mitra
+                                                        </span>
+                                                    </div>
+                                                )}
+
+                                                {/* Data Pemilik / Mitra */}
+                                                <section className="bg-white border border-[#e0c0af] rounded-2xl p-5 flex flex-col gap-4 shadow-sm">
+                                                    <h3 className="font-bold text-sm text-[#0b1c30] border-b border-gray-100 pb-2">Data Pemilik / Mitra</h3>
+
+                                                    <div className="flex flex-col gap-3">
+                                                        <div className="flex items-center gap-3">
+                                                            <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#ff7a00] shrink-0">
+                                                                <User className="w-4 h-4 shrink-0" />
+                                                            </div>
+                                                            <div className="flex flex-col">
+                                                                <span className="text-xs font-bold text-gray-800">
+                                                                    {mitraProfile?.full_name || mitraProfile?.name || isEditingKostManager?.user?.name || isEditingKostManager?.user?.full_name || isEditingKostManager?.transaction?.metadata?.ownerName || isEditingKostManager?.transaction?.metadata?.userName || 'Pemilik / Mitra Kost'}
+                                                                </span>
+                                                                <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Pemilik / Mitra</span>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="flex items-center gap-3 text-xs text-gray-600">
+                                                            <Phone className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                                                            <span className="font-semibold">
+                                                                {mitraProfile?.phone || isEditingKostManager?.user?.phone || isEditingKostManager?.owner_phone || isEditingKostManager?.transaction?.metadata?.ownerPhone || isEditingKostManager?.transaction?.metadata?.phone || '-'}
+                                                            </span>
+                                                        </div>
+
+                                                        <div className="flex items-center gap-3 text-xs text-gray-600">
+                                                            <Mail className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                                                            <span className="font-semibold">
+                                                                {mitraProfile?.email || isEditingKostManager?.user?.email || isEditingKostManager?.transaction?.metadata?.ownerEmail || isEditingKostManager?.transaction?.metadata?.userEmail || '-'}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                </section>
+
+                                                {/* Data Properti & Lokasi Administratif */}
+                                                <section className="bg-white border border-[#e0c0af] rounded-2xl p-5 flex flex-col gap-4 shadow-sm">
+                                                    <div className="flex justify-between items-center border-b border-gray-100 pb-2">
+                                                        <h3 className="font-bold text-sm text-[#0b1c30]">Data Properti &amp; Lokasi Administratif</h3>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setKmStep(1)}
+                                                            className="text-xs text-[#ff7a00] font-bold hover:underline flex items-center gap-1 cursor-pointer"
+                                                        >
+                                                            <Edit className="w-3.5 h-3.5" /> Edit Wilayah
+                                                        </button>
+                                                    </div>
+
+                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                                        <div className="bg-orange-50/40 border border-orange-100 rounded-xl p-3 flex flex-col gap-1">
+                                                            <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">Provinsi</span>
+                                                            <span className="text-xs font-black text-gray-800 flex items-center gap-1.5">
+                                                                <Building2 className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" />
+                                                                {kmListingForm.province || 'Sulawesi Selatan'}
+                                                            </span>
+                                                        </div>
+                                                        <div className="bg-orange-50/40 border border-orange-100 rounded-xl p-3 flex flex-col gap-1">
+                                                            <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">Kota / Kabupaten</span>
+                                                            <span className="text-xs font-black text-gray-800 flex items-center gap-1.5">
+                                                                <MapPin className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" />
+                                                                {kmListingForm.city || 'Makassar'}
+                                                            </span>
+                                                        </div>
+                                                        <div className="bg-orange-50/40 border border-orange-100 rounded-xl p-3 flex flex-col gap-1">
+                                                            <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">Kecamatan / Area</span>
+                                                            <span className="text-xs font-black text-gray-800 flex items-center gap-1.5">
+                                                                <Navigation className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" />
+                                                                {kmListingForm.area || '-'}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-3.5 flex flex-col gap-1.5">
+                                                        <div className="flex items-center justify-between">
+                                                            <span className="text-[9px] font-black text-gray-400 uppercase tracking-wider flex items-center gap-1">
+                                                                <MapPin className="w-3 h-3 text-[#ff7a00]" /> Alamat Lengkap &amp; Titik GPS
+                                                            </span>
+                                                            {kmListingForm.location && (
+                                                                <span className="text-[10px] font-mono font-bold text-gray-500 bg-white px-2 py-0.5 rounded border border-gray-200">
+                                                                    GPS: {typeof kmListingForm.location.lat === 'number' ? kmListingForm.location.lat.toFixed(6) : kmListingForm.location.lat}, {typeof kmListingForm.location.lng === 'number' ? kmListingForm.location.lng.toFixed(6) : kmListingForm.location.lng}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <p className="text-xs font-semibold text-gray-800 leading-relaxed">
+                                                            {kmListingForm.address || 'Alamat lokasi lengkap kost belum diatur'}
+                                                        </p>
+                                                    </div>
+                                                </section>
+
+                                                {/* Simulasi Tampilan Mobile App (Preview Listing) */}
+                                                {(() => {
+                                                    const lowestPrice = kmListingForm.roomTypes?.length > 0
+                                                        ? Math.min(...kmListingForm.roomTypes.map((rt: any) => Number(rt.price)).filter((p: number) => p > 0))
+                                                        : 0;
+                                                    return (
+                                                        <section className="bg-white border border-[#e0c0af] rounded-2xl p-5 flex flex-col gap-4 shadow-sm">
+                                                            <div className="flex flex-col gap-1">
+                                                                <h3 className="font-bold text-sm text-[#0b1c30]">Simulasi Tampilan Aplikasi (Preview Mobile)</h3>
+                                                                <p className="text-[10px] text-gray-500 leading-normal">
+                                                                    Berikut adalah simulasi bagaimana properti kost ini akan tampil di layar handphone calon penyewa setelah disetujui dan aktif.
+                                                                </p>
+                                                            </div>
+
+                                                            {/* Physical-like Phone Frame Container */}
+                                                            <div className="mx-auto w-full max-w-[340px] bg-slate-900 rounded-[36px] p-2.5 shadow-xl border-4 border-slate-800 relative overflow-hidden">
+                                                                {/* Top Speaker Earphone Grill */}
+                                                                <div className="absolute top-2 left-1/2 -translate-x-1/2 w-20 h-1 bg-slate-800 rounded-full z-20"></div>
+
+                                                                {/* Screen Container */}
+                                                                <div
+                                                                    className="bg-white rounded-[26px] overflow-hidden flex flex-col relative select-none text-[#0b1c30] text-xs font-sans"
+                                                                    style={{ aspectRatio: '9/19' }}
+                                                                >
+
+                                                                    {/* Simulated iOS/Android Status Bar */}
+                                                                    <div className="bg-white px-5 pt-2.5 pb-1 flex items-center justify-between text-[10px] font-bold text-gray-800 shrink-0">
+                                                                        <span>09:41</span>
+                                                                        {/* Modern Pill Notch */}
+                                                                        <div className="w-16 h-4 bg-black rounded-full shrink-0"></div>
+                                                                        <div className="flex items-center gap-1">
+                                                                            <Signal className="w-3 h-3 text-gray-800 shrink-0" />
+                                                                            <Wifi className="w-3 h-3 text-gray-800 shrink-0" />
+                                                                            <BatteryCharging className="w-3.5 h-3.5 text-gray-800 shrink-0" />
+                                                                        </div>
+                                                                    </div>
+
+                                                                    {/* Simulated App Bar */}
+                                                                    <div className="bg-white px-3 py-2 flex items-center justify-between border-b border-gray-100 shrink-0">
+                                                                        <button type="button" className="w-7 h-7 rounded-full bg-gray-50 flex items-center justify-center text-gray-600 hover:bg-gray-100">
+                                                                            <ArrowLeft className="w-4 h-4 shrink-0 font-black" />
+                                                                        </button>
+                                                                        <span className="font-extrabold text-[10px] uppercase tracking-wider text-gray-500">Detail Kost</span>
+                                                                        <div className="flex gap-1.5">
+                                                                            <button type="button" className="w-7 h-7 rounded-full bg-gray-50 flex items-center justify-center text-gray-600">
+                                                                                <Share2 className="w-4 h-4 shrink-0" />
+                                                                            </button>
+                                                                            <button type="button" className="w-7 h-7 rounded-full bg-gray-50 flex items-center justify-center text-red-500">
+                                                                                <Heart className="w-4 h-4 shrink-0" />
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    {/* Scrollable Screen Content */}
+                                                                    <div className="flex-grow overflow-y-auto hide-scrollbar flex flex-col">
+                                                                        {/* Hero Photo Carousel */}
+                                                                        {kmListingForm.image_urls && kmListingForm.image_urls.length > 0 ? (
+                                                                            <div className="relative aspect-[16/10] w-full shrink-0 bg-gray-100">
+                                                                                <img
+                                                                                    src={getImageUrlString(kmListingForm.image_urls[activePhotoIdx])}
+                                                                                    alt="Property Preview"
+                                                                                    className="w-full h-full object-cover"
+                                                                                />
+                                                                                <div className="absolute bottom-2.5 right-2.5 bg-black/60 backdrop-blur-sm px-2 py-0.5 rounded-full text-white text-[8px] font-bold tracking-wider">
+                                                                                    {activePhotoIdx + 1}/{kmListingForm.image_urls.length} FOTO
+                                                                                </div>
+                                                                            </div>
+                                                                        ) : (
+                                                                            <div className="aspect-[16/10] w-full shrink-0 bg-gray-50 border-b border-dashed border-gray-200 flex flex-col items-center justify-center text-gray-400 gap-1">
+                                                                                <Camera className="w-6 h-6 text-gray-400 shrink-0" />
+                                                                                <span className="text-[8px] font-bold uppercase tracking-wider">Belum ada foto</span>
+                                                                            </div>
+                                                                        )}
+
+                                                                        {/* Mini Thumbnail strip */}
+                                                                        {kmListingForm.image_urls && kmListingForm.image_urls.length > 1 && (
+                                                                            <div className="px-3 pt-2 pb-1.5 flex gap-1.5 overflow-x-auto shrink-0 bg-white hide-scrollbar border-b border-gray-50">
+                                                                                {kmListingForm.image_urls.map((img: any, idx: number) => (
+                                                                                    <button
+                                                                                        key={idx}
+                                                                                        type="button"
+                                                                                        onClick={() => setActivePhotoIdx(idx)}
+                                                                                        className={`w-9 h-9 rounded-md overflow-hidden border shrink-0 transition-all ${activePhotoIdx === idx ? 'border-[#ff7a00] ring-1 ring-[#ff7a00]' : 'border-transparent opacity-65'}`}
+                                                                                    >
+                                                                                        <img src={getImageUrlString(img)} className="w-full h-full object-cover" />
+                                                                                    </button>
+                                                                                ))}
+                                                                            </div>
+                                                                        )}
+
+                                                                        {/* Content Body */}
+                                                                        <div className="p-3.5 flex flex-col gap-3 bg-white">
+                                                                            {/* Type & Verified Badge Row */}
+                                                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                                                <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest text-white ${kmListingForm.type === 'Putra'
+                                                                                    ? 'bg-blue-500'
+                                                                                    : kmListingForm.type === 'Putri'
+                                                                                        ? 'bg-pink-500'
+                                                                                        : 'bg-purple-500'
+                                                                                    }`}>
+                                                                                    {kmListingForm.type || 'Campur'}
+                                                                                </span>
+                                                                                <span className="bg-orange-500 text-white px-2 py-0.5 rounded-full text-[8px] font-black flex items-center gap-1 border border-orange-400 uppercase tracking-widest shadow-sm">
+                                                                                    Terverifikasi
+                                                                                </span>
+                                                                                {kmListingForm.campuses && (
+                                                                                    <span className="px-2 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wider bg-gray-50 border border-gray-150 text-gray-500">
+                                                                                        Dekat {typeof kmListingForm.campuses === 'object' && kmListingForm.campuses !== null ? (kmListingForm.campuses.name || kmListingForm.campuses.title || '') : kmListingForm.campuses}
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+
+                                                                            {/* Title */}
+                                                                            <h2 className="text-[17px] font-black text-gray-900 uppercase tracking-tighter leading-none mt-1 capitalize">{kmListingForm.title || 'Nama Kost Madani'}</h2>
+
+                                                                            {/* Price Display */}
+                                                                            <div className="flex flex-col gap-0.5 mt-0.5">
+                                                                                <span className="text-[8px] font-bold text-gray-400 uppercase tracking-wider">Harga Mulai Dari</span>
+                                                                                <div className="flex items-baseline gap-1">
+                                                                                    <span className="text-[16px] font-extrabold text-[#ff7a00]">Rp {formatThousand(lowestPrice || 0)}</span>
+                                                                                    <span className="text-[9px] text-gray-500 font-medium">/ bulan</span>
+                                                                                </div>
+                                                                            </div>
+
+                                                                            {/* Address / Location Pin & Regional Badges */}
+                                                                            <div className="flex flex-col gap-1.5 pb-3 border-b border-gray-100 mt-1">
+                                                                                <div className="flex items-start text-gray-500 font-medium text-[10px]">
+                                                                                    <MapPin className="w-3.5 h-3.5 text-[#ff7a00] shrink-0 mr-1 mt-0.5" />
+                                                                                    <span className="leading-normal">{kmListingForm.address || 'Alamat lokasi lengkap kost...'}</span>
+                                                                                </div>
+                                                                                <div className="flex flex-wrap items-center gap-1 pl-4">
+                                                                                    {kmListingForm.area && (
+                                                                                        <span className="bg-orange-50 text-orange-900 px-2 py-0.5 rounded text-[8px] font-bold border border-orange-200/80">
+                                                                                            Kec. {kmListingForm.area}
+                                                                                        </span>
+                                                                                    )}
+                                                                                    {kmListingForm.city && (
+                                                                                        <span className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded text-[8px] font-bold border border-gray-200">
+                                                                                            {kmListingForm.city}
+                                                                                        </span>
+                                                                                    )}
+                                                                                    <span className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded text-[8px] font-bold border border-gray-200">
+                                                                                        {kmListingForm.province || 'Sulawesi Selatan'}
+                                                                                    </span>
+                                                                                </div>
+                                                                            </div>
+
+                                                                            {/* Fasilitas Properti Utama */}
+                                                                            <div className="flex flex-col gap-1.5 py-1">
+                                                                                <span className="text-[8px] font-bold text-gray-400 uppercase tracking-widest">Fasilitas Properti</span>
+                                                                                <div className="flex flex-wrap gap-1.5">
+                                                                                    {kmListingForm.facilities && kmListingForm.facilities.length > 0 ? (
+                                                                                        kmListingForm.facilities.map((fac: string) => (
+                                                                                            <span key={fac} className="bg-gray-50 text-gray-600 px-3 py-1.5 rounded-xl text-[9px] font-bold border border-gray-100 flex items-center gap-1">
+                                                                                                <span className="w-1 h-1 rounded-full bg-orange-500"></span>
+                                                                                                {fac}
+                                                                                            </span>
+                                                                                        ))
+                                                                                    ) : (
+                                                                                        <span className="text-gray-400 italic text-[9px]">Tidak ada fasilitas khusus</span>
+                                                                                    )}
+                                                                                </div>
+                                                                            </div>
+
+                                                                            {/* Short Description */}
+                                                                            <div className="flex flex-col gap-1 pt-1.5 border-t border-gray-100">
+                                                                                <span className="text-[8px] font-bold text-gray-400 uppercase tracking-widest">Deskripsi Kost</span>
+                                                                                <p className="text-gray-600 leading-relaxed whitespace-pre-line text-[10px] font-medium">
+                                                                                    {kmListingForm.description || 'Kost nyaman dan aman, berlokasi strategis dekat dengan area kampus/kantor. Fasilitas lengkap dan siap dihuni...'}
+                                                                                </p>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    {/* Floating Booking Action Bar */}
+                                                                    <div className="bg-white border-t border-gray-100 p-2.5 flex items-center justify-between gap-2.5 shrink-0">
+                                                                        <button type="button" className="w-[38px] h-[38px] rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 hover:bg-emerald-100 transition-colors">
+                                                                            <MessageCircle className="w-4 h-4 shrink-0" />
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            className="flex-grow h-[38px] bg-[#ff7a00] hover:bg-orange-600 text-white rounded-xl font-extrabold uppercase text-[10px] tracking-wider flex items-center justify-center transition-all shadow-md shadow-orange-100"
+                                                                        >
+                                                                            Ajukan Sewa
+                                                                        </button>
+                                                                    </div>
+
+                                                                </div>
+                                                            </div>
+                                                        </section>
+                                                    );
+                                                })()}
+
+                                                {/* Data Kamar */}
+                                                <section className="bg-white border border-[#e0c0af] rounded-2xl p-5 flex flex-col gap-4 shadow-sm">
+                                                    <h3 className="font-bold text-sm text-[#0b1c30] border-b border-gray-100 pb-2">Data Kamar</h3>
+
+                                                    {/* Summary Stats Cards */}
+                                                    <div className="grid grid-cols-3 gap-3 text-center">
+                                                        <div className="bg-gray-50 border border-gray-150 rounded-xl p-2 flex flex-col">
+                                                            <span className="text-[9px] font-bold text-gray-500 uppercase tracking-wider">Total</span>
+                                                            <span className="text-sm font-extrabold text-[#0b1c30] mt-0.5">
+                                                                {kmListingForm.roomTypes?.length || 0}
+                                                            </span>
+                                                        </div>
+                                                        <div className="bg-gray-50 border border-gray-150 rounded-xl p-2 flex flex-col">
+                                                            <span className="text-[9px] font-bold text-gray-500 uppercase tracking-wider">Terisi</span>
+                                                            <span className="text-sm font-extrabold text-[#0b1c30] mt-0.5">
+                                                                {kmListingForm.roomTypes?.filter((r: any) => r.status === 'Terisi').length || 0}
+                                                            </span>
+                                                        </div>
+                                                        <div className="bg-gray-50 border border-gray-150 rounded-xl p-2 flex flex-col">
+                                                            <span className="text-[9px] font-bold text-gray-500 uppercase tracking-wider">Kosong</span>
+                                                            <span className="text-sm font-extrabold text-[#0b1c30] mt-0.5">
+                                                                {kmListingForm.roomTypes?.filter((r: any) => r.status !== 'Terisi').length || 0}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex flex-col gap-2 mt-2">
+                                                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Daftar Kamar</span>
+                                                        <div className="space-y-2">
+                                                            {kmListingForm.roomTypes?.map((rt: any, idx: number) => {
+                                                                const isExpanded = expandedRoomIdx === idx;
+                                                                const isTerisi = rt.status === 'Terisi';
+                                                                return (
+                                                                    <div key={idx} className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm">
+                                                                        {/* Accordion Trigger */}
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setExpandedRoomIdx(isExpanded ? null : idx)}
+                                                                            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-gray-50/50 transition-colors"
+                                                                        >
+                                                                            <div className="flex items-center gap-2.5">
+                                                                                <span className="text-xs font-bold text-gray-800">{rt.name || `Kamar ${idx + 1}`}</span>
+                                                                                <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider border ${isTerisi ? 'bg-orange-50 text-[#ff7a00] border-orange-200' : 'bg-gray-50 text-gray-600 border-gray-200'}`}>
+                                                                                    {isTerisi ? 'Terisi' : 'Kosong'}
+                                                                                </span>
+                                                                            </div>
+                                                                            <ChevronDown className="w-4 h-4 text-gray-400 transition-transform duration-200 shrink-0" style={{ transform: isExpanded ? 'rotate(180deg)' : 'none' }} />
+                                                                        </button>
+
+                                                                        {/* Accordion Content */}
+                                                                        {isExpanded && (
+                                                                            <div className="px-4 pb-4 pt-3 border-t border-gray-100 bg-gray-50/30 flex flex-col gap-3.5 text-xs text-gray-700">
+
+                                                                                {/* Section 1: Detail & Status */}
+                                                                                <div className="grid grid-cols-3 gap-2.5 pb-2.5 border-b border-gray-100/60">
+                                                                                    <div className="flex flex-col gap-0.5">
+                                                                                        <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">Tipe Kamar</span>
+                                                                                        <span className="font-bold text-gray-800">{rt.type || 'Standard'}</span>
+                                                                                    </div>
+                                                                                    <div className="flex flex-col gap-0.5">
+                                                                                        <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">Lantai</span>
+                                                                                        <span className="font-bold text-gray-800">{rt.floor || 'Lantai 1'}</span>
+                                                                                    </div>
+                                                                                    <div className="flex flex-col gap-0.5">
+                                                                                        <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">Kapasitas</span>
+                                                                                        <span className="font-bold text-gray-800">{rt.maxOccupants || 1} Orang</span>
+                                                                                    </div>
+                                                                                </div>
+
+                                                                                {/* Section 2: Info Penghuni jika Terisi */}
+                                                                                {isTerisi && (
+                                                                                    <div className="flex flex-col gap-2 pb-2.5 border-b border-gray-100/60 bg-[#fffbfa] p-2.5 rounded-xl border border-orange-100/80 shadow-2xs">
+                                                                                        <div className="flex items-center justify-between gap-2">
+                                                                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                                                                <User className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" />
+                                                                                                <div className="flex flex-col min-w-0">
+                                                                                                    <span className="text-[8px] font-bold text-[#ff7a00] uppercase tracking-wider leading-none">Penghuni</span>
+                                                                                                    <span className="font-extrabold text-gray-800 text-xs truncate">{rt.residentName || '-'}</span>
+                                                                                                </div>
+                                                                                            </div>
+                                                                                            <div className="shrink-0 flex items-center gap-1 bg-orange-100/70 border border-orange-200/60 px-2 py-0.5 rounded-full">
+                                                                                                <span className="text-[8px] font-bold text-orange-600 uppercase tracking-wider">Sewa:</span>
+                                                                                                <span className="text-[9px] font-extrabold text-[#ff7a00] uppercase">{rt.paymentPeriod || 'Bulanan'}</span>
+                                                                                            </div>
+                                                                                        </div>
+
+                                                                                        <div className="flex items-center gap-1.5 pt-1.5 border-t border-orange-100/60">
+                                                                                            <Phone className="w-3.5 h-3.5 text-[#ff7a00] shrink-0" />
+                                                                                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                                                                                                <span className="text-[8px] font-bold text-[#ff7a00] uppercase tracking-wider shrink-0">Nomor WA:</span>
+                                                                                                <span className="font-bold text-gray-800 text-xs tracking-tight truncate select-all">{rt.residentPhone || '-'}</span>
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                )}
+
+                                                                                {/* Section 3: Skema Harga */}
+                                                                                <div className="flex flex-col gap-1 pb-2.5 border-b border-gray-100/60">
+                                                                                    <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">Skema Harga</span>
+                                                                                    <div className="flex flex-wrap gap-1.5">
+                                                                                        {rt.pricing && rt.pricing.length > 0 ? (
+                                                                                            rt.pricing.map((p: any, pIdx: number) => (
+                                                                                                <span key={pIdx} className="bg-white border border-gray-200 px-2.5 py-1 rounded-md text-[10px] font-bold text-gray-700">
+                                                                                                    <span className="text-gray-400 capitalize">{p.period}:</span> Rp {formatThousand(p.price || 0)}
+                                                                                                </span>
+                                                                                            ))
+                                                                                        ) : (
+                                                                                            <span className="bg-white border border-gray-200 px-2.5 py-1 rounded-md text-[10px] font-bold text-[#ff7a00]">
+                                                                                                Rp {formatThousand(rt.price || 0)} <span className="text-gray-400 text-[9px] font-normal">/ Bulanan</span>
+                                                                                            </span>
+                                                                                        )}
+                                                                                        {rt.extraOccupantFee && rt.extraOccupantFee > 0 ? (
+                                                                                            <span className="bg-orange-50 border border-orange-100 px-2.5 py-1 rounded-md text-[10px] font-bold text-[#ff7a00]">
+                                                                                                <span className="text-orange-400">Ekstra Orang:</span> +Rp {formatThousand(rt.extraOccupantFee)}
+                                                                                            </span>
+                                                                                        ) : null}
+                                                                                    </div>
+                                                                                </div>
+
+                                                                                {/* Section 4: Biaya Bulanan Lainnya */}
+                                                                                {rt.otherFeeAmount && rt.otherFeeAmount > 0 ? (
+                                                                                    <div className="flex flex-col gap-1 pb-2.5 border-b border-gray-100/60">
+                                                                                        <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">Biaya Bulanan Lainnya</span>
+                                                                                        <div className="flex items-center gap-2">
+                                                                                            <span className="bg-white border border-gray-200 px-2.5 py-1 rounded-md text-[10px] font-bold text-gray-700">
+                                                                                                Rp {formatThousand(rt.otherFeeAmount)} <span className="text-gray-400 text-[9px] font-normal">/ Bulan</span>
+                                                                                            </span>
+                                                                                            <div className="flex flex-wrap gap-1">
+                                                                                                {rt.otherFeeCoveredItems?.map((item: string) => (
+                                                                                                    <span key={item} className="bg-gray-150 text-gray-600 px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider">{item}</span>
+                                                                                                ))}
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                ) : null}
+
+                                                                                {/* Section 5: Fasilitas */}
+                                                                                <div className="flex flex-col gap-1.5 pb-2.5 border-b border-gray-100/60">
+                                                                                    <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">Fasilitas Kamar</span>
+                                                                                    <div className="flex flex-wrap gap-1">
+                                                                                        {rt.roomFacilities && rt.roomFacilities.length > 0 ? (
+                                                                                            rt.roomFacilities.map((fac: string) => (
+                                                                                                <span key={fac} className="bg-white border border-gray-200 px-2 py-0.5 rounded text-[9px] font-bold text-gray-700 uppercase tracking-wide">
+                                                                                                    {fac}
+                                                                                                </span>
+                                                                                            ))
+                                                                                        ) : (
+                                                                                            <span className="text-gray-450 italic text-[10px]">Tidak ada fasilitas khusus</span>
+                                                                                        )}
+                                                                                    </div>
+
+                                                                                    {/* Fasilitas Kamar Mandi */}
+                                                                                    {rt.bathroomFacilities && rt.bathroomFacilities.length > 0 && (
+                                                                                        <div className="mt-1 pl-2.5 border-l-2 border-orange-400 flex flex-col gap-1">
+                                                                                            <span className="text-[8px] font-bold text-gray-400 uppercase tracking-wider">Kelengkapan KM Dalam:</span>
+                                                                                            <div className="flex flex-wrap gap-1">
+                                                                                                {rt.bathroomFacilities.map((bf: string) => (
+                                                                                                    <span key={bf} className="bg-orange-50 text-[#ff7a00] px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wide border border-orange-100">{bf}</span>
+                                                                                                ))}
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    )}
+
+                                                                                    {/* Fasilitas Dapur */}
+                                                                                    {rt.kitchenFacilities && rt.kitchenFacilities.length > 0 && (
+                                                                                        <div className="mt-1 pl-2.5 border-l-2 border-orange-400 flex flex-col gap-1">
+                                                                                            <span className="text-[8px] font-bold text-gray-400 uppercase tracking-wider">Kelengkapan Dapur Dalam:</span>
+                                                                                            <div className="flex flex-wrap gap-1">
+                                                                                                {rt.kitchenFacilities.map((kf: string) => (
+                                                                                                    <span key={kf} className="bg-orange-50 text-[#ff7a00] px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wide border border-orange-100">{kf}</span>
+                                                                                                ))}
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    )}
+                                                                                </div>
+
+                                                                                {/* Section 6: Dokumentasi Foto */}
+                                                                                {rt.images && rt.images.filter(Boolean).length > 0 && (
+                                                                                    <div className="flex flex-col gap-1.5">
+                                                                                        <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">Foto Kondisi Kamar</span>
+                                                                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                                                                            {rt.images.map((img: string, imgIdx: number) => {
+                                                                                                if (!img) return null;
+                                                                                                const label = rt.photoCategories?.[imgIdx] || 'Foto Kamar';
+                                                                                                return (
+                                                                                                    <div key={imgIdx} className="aspect-video rounded-lg overflow-hidden border border-gray-200 relative group">
+                                                                                                        <img src={img} className="w-full h-full object-cover" />
+                                                                                                        <div className="absolute bottom-0 left-0 right-0 bg-black/60 py-0.5 px-2 text-[7px] text-white text-center uppercase font-bold tracking-wider">{label}</div>
+                                                                                                    </div>
+                                                                                                );
+                                                                                            })}
+                                                                                        </div>
+                                                                                    </div>
+                                                                                )}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                </section>
+
+                                                {/* Syarat & Ketentuan */}
+                                                <section className={`rounded-2xl p-5 flex flex-col gap-4 shadow-sm relative transition-all ${currentEvalData.hasRevision && currentEvalData.partner
+                                                    ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
+                                                    : 'bg-white border border-[#e0c0af]'
+                                                    }`}>
+                                                    {currentEvalData.hasRevision && currentEvalData.partner && (
+                                                        <div className="absolute -top-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
+                                                            <Sparkles size={12} />
+                                                            <span>⚠️ Perlu Revisi: Kerjasama Mitra</span>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex justify-between items-center border-b border-gray-100 pb-2">
+                                                        <h3 className="font-bold text-sm text-[#0b1c30]">Syarat &amp; Ketentuan Kerjasama Mitra</h3>
+                                                    </div>
+
+                                                    <div className="bg-gray-50 border border-gray-200 rounded-xl p-3.5 max-h-[140px] overflow-y-auto text-[10px] text-gray-650 leading-relaxed font-semibold">
+                                                        <p className="font-black text-gray-800 mb-1 text-[11px]">Syarat &amp; Ketentuan Penggunaan KostManager</p>
+                                                        <p className="mb-2">Dengan mendaftarkan properti Anda di KostManager, Anda menyetujui persyaratan berikut:</p>
+                                                        <p className="mb-1">1. <b>Mekanisme Listing:</b> Properti yang didaftarkan akan diverifikasi oleh tim internal sebelum status dinyatakan aktif secara penuh.</p>
+                                                        <p className="mb-1">2. <b>Akurasi Data:</b> Mitra bertanggung jawab sepenuhnya atas kebenaran seluruh informasi properti, fasilitas, dan kamar yang didata oleh agen survey.</p>
+                                                        <p className="mb-1">3. <b>Persetujuan Layanan:</b> Mitra sepakat untuk tunduk pada regulasi manajemen penagihan sewa dan pengelolaan penghuni sesuai sistem KostManager.</p>
+                                                    </div>
+
+                                                    <label className="flex items-start gap-2.5 cursor-pointer mt-1">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={agreedToTerms}
+                                                            onChange={e => setAgreedToTerms(e.target.checked)}
+                                                            className="rounded border-[#e0c0af] text-[#ff7a00] focus:ring-[#ff7a00] w-4.5 h-4.5 mt-0.5 shrink-0"
+                                                        />
+                                                        <span className="text-[10px] text-gray-600 font-bold leading-relaxed">
+                                                            Saya menyetujui syarat dan ketentuan yang berlaku di atas serta menyatakan bahwa data yang diisi adalah benar.
+                                                        </span>
+                                                    </label>
+                                                </section>
+
+                                                {/* Tanda Tangan Digital Pemilik */}
+                                                <section className={`rounded-2xl p-5 flex flex-col gap-4 shadow-sm relative transition-all ${currentEvalData.hasRevision && currentEvalData.partner
+                                                    ? 'border-2 border-amber-400 ring-4 ring-amber-400/30 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-amber-500/[0.04] via-white to-orange-500/[0.02] animate-pulse'
+                                                    : 'bg-white border border-[#e0c0af]'
+                                                    }`}>
+                                                    {currentEvalData.hasRevision && currentEvalData.partner && (
+                                                        <div className="absolute -top-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/30 animate-bounce">
+                                                            <Sparkles size={12} />
+                                                            <span>⚠️ Perlu Revisi: Tanda Tangan Digital</span>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex justify-between items-center border-b border-gray-100 pb-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <h3 className="font-bold text-sm text-[#0b1c30]">Tanda Tangan Digital Pemilik</h3>
+                                                            {signatureData && (
+                                                                <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider flex items-center gap-1">
+                                                                    <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Tersimpan
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="flex items-center gap-2">
+                                                            {signatureData ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setSignatureData(null);
+                                                                        if (canvasRef.current) {
+                                                                            const ctx = canvasRef.current.getContext('2d');
+                                                                            ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+                                                                        }
+                                                                    }}
+                                                                    className="text-xs text-[#ff7a00] font-bold hover:underline"
+                                                                >
+                                                                    ✏️ Tanda Tangan Ulang
+                                                                </button>
+                                                            ) : (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={clearSignature}
+                                                                    className="text-xs text-red-500 font-bold hover:underline"
+                                                                >
+                                                                    Reset
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    {signatureData ? (
+                                                        <div className="flex flex-col items-center justify-center p-4 bg-emerald-50/40 rounded-xl border border-emerald-200/80 space-y-2">
+                                                            <img
+                                                                src={signatureData}
+                                                                alt="Tanda Tangan Digital Tersimpan"
+                                                                className="max-h-28 object-contain bg-white rounded-lg p-2 border border-gray-200 shadow-2xs"
+                                                            />
+                                                            <p className="text-[10px] text-emerald-800 font-bold text-center">
+                                                                ✓ Tanda tangan digital pemilik kos telah tersimpan sah dari survei sebelumnya. Tidak perlu tanda tangan ulang.
+                                                            </p>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="relative border-2 border-dashed border-[#e0c0af] rounded-xl bg-gray-50/50 aspect-[5/2] w-full overflow-hidden flex flex-col items-center justify-center">
+                                                            <canvas
+                                                                ref={canvasRef}
+                                                                width={500}
+                                                                height={200}
+                                                                className="absolute inset-0 w-full h-full cursor-crosshair touch-none"
+                                                                onMouseDown={startDrawing}
+                                                                onMouseMove={draw}
+                                                                onMouseUp={stopDrawing}
+                                                                onMouseLeave={stopDrawing}
+                                                                onTouchStart={startDrawing}
+                                                                onTouchMove={draw}
+                                                                onTouchEnd={stopDrawing}
+                                                            />
+                                                            <div className="pointer-events-none flex flex-col items-center gap-1.5 text-gray-400">
+                                                                <Edit3 className="w-6 h-6 shrink-0" />
+                                                                <span className="text-[9px] font-bold uppercase tracking-wider">Tanda tangan di area ini</span>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                    <p className="text-[10px] text-gray-500 text-center leading-relaxed font-semibold">
+                                                        Sebagai persetujuan akhir penambahan properti Kos pada layanan KostManager.
+                                                    </p>
+                                                </section>
+                                            </div>
+                                        )
+                                    })()}
+                                </div>
+
+                                {/* Fixed Bottom Navigation Buttons */}
+                                <div className="bg-white border-t border-[#e0c0af] py-3.5 px-6 shrink-0 flex items-center justify-between gap-3 shadow-[0_-10px_30px_rgba(0,0,0,0.03)]">
+                                    {kmStep === 1 && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={closeKostManagerListingWithSave}
+                                                className="flex-1 h-[48px] border border-[#ff7a00] text-[#ff7a00] rounded-full font-bold text-xs uppercase tracking-wider hover:bg-orange-50 transition-colors"
+                                            >
+                                                Keluar
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={async () => {
+                                                    if (!kmListingForm.totalRooms || kmListingForm.totalRooms < 1) {
+                                                        showToast.warning('Silakan masukkan total jumlah kamar terlebih dahulu.');
+                                                        return;
+                                                    }
+                                                    setKmStep(2);
+                                                    await handleSaveDraftDirectly(kmListingForm, true);
+                                                }}
+                                                className="flex-[2] h-[48px] bg-[#ff7a00] hover:bg-orange-600 text-white rounded-full font-bold text-xs uppercase tracking-wider shadow-md hover:shadow-lg active:scale-95 transition-all"
+                                            >
+                                                Lanjut ke Step 2
+                                            </button>
+                                        </>
+                                    )}
+
+                                    {kmStep === 2 && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={async () => {
+                                                    setKmStep(1);
+                                                    await handleSaveDraftDirectly(kmListingForm, true);
+                                                }}
+                                                className="flex-1 h-[48px] border border-gray-300 text-gray-600 rounded-full font-bold text-xs uppercase tracking-wider hover:bg-gray-50 transition-colors"
+                                            >
+                                                Kembali ke Step 1
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={(kmListingForm.roomTypes?.length || 0) !== (kmListingForm.totalRooms || 0)}
+                                                onClick={async () => {
+                                                    setKmStep(3);
+                                                    await handleSaveDraftDirectly(kmListingForm, true);
+                                                }}
+                                                className={`flex-[2] h-[48px] rounded-full font-bold text-xs uppercase tracking-wider transition-all shadow-md active:scale-95 ${(kmListingForm.roomTypes?.length || 0) === (kmListingForm.totalRooms || 0) ? 'bg-[#ff7a00] hover:bg-orange-600 text-white hover:shadow-lg' : 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none'}`}
+                                            >
+                                                {(kmListingForm.roomTypes?.length || 0) !== (kmListingForm.totalRooms || 0) ? 'Kamar Belum Lengkap' : 'Lanjut ke Step 3'}
+                                            </button>
+                                        </>
+                                    )}
+
+                                    {kmStep === 3 && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => setKmStep(2)}
+                                                className="flex-1 h-[48px] border border-[#ff7a00] text-[#ff7a00] rounded-full font-bold text-xs uppercase tracking-wider hover:bg-orange-50/50 transition-colors active:scale-95"
+                                            >
+                                                Kembali ke Step 2
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={handleSaveKostManagerListing}
+                                                disabled={isSubmitting || !agreedToTerms || !signatureData}
+                                                className={`flex-[2] h-[48px] rounded-full font-bold text-xs uppercase tracking-wider shadow-md active:scale-95 transition-all flex items-center justify-center gap-1.5 ${(agreedToTerms && signatureData) ? (isEditingKostManager?.status === 'SUBMITTED' ? 'bg-emerald-600 hover:bg-emerald-700 text-white hover:shadow-lg' : 'bg-[#ff7a00] hover:bg-orange-600 text-white hover:shadow-lg') : 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none'}`}
+                                            >
+                                                <UploadCloud className="w-4 h-4 shrink-0" />
+                                                <span>{isSubmitting ? 'Mengirim...' : ((isEditingKostManager?.status === 'REVISION_REQUIRED' || isEditingKostManager?.notes?.includes('[REVISI')) ? 'Kirim Ulang Hasil Revisi ke Admin' : isEditingKostManager?.status === 'SUBMITTED' ? 'Perbarui & Kirim Ulang ke Admin' : 'Selesaikan & Submit')}</span>
+                                            </button>
+                                        </>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+            </div>
+
+            {/* Hidden Inputs for Camera and Gallery */}
+            <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => {
+                    if (uploadSourceFieldId) {
+                        handleSurveyPhotoUpload(uploadSourceFieldId, e.target.files);
+                        setUploadSourceFieldId(null);
+                    }
+                }}
+            />
+            <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                    if (uploadSourceFieldId) {
+                        handleSurveyPhotoUpload(uploadSourceFieldId, e.target.files);
+                        setUploadSourceFieldId(null);
+                    }
+                }}
+            />
+
+            {/* ── MODAL RESCHEDULE SURVEY (AGENT) ────────────────────────── */}
+            {isReschedulingSurvey && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+                    <div className="absolute inset-0 bg-gray-900/80 backdrop-blur-sm" onClick={() => setIsReschedulingSurvey(null)}></div>
+                    <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl relative z-10 flex flex-col overflow-hidden animate-in zoom-in-95">
+                        <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+                            <div>
+                                <h2 className="text-lg font-black uppercase text-gray-900">Jadwal Ulang Survey</h2>
+                                <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mt-1">Kost: {isReschedulingSurvey.kost_name}</p>
+                            </div>
+                            <button onClick={() => setIsReschedulingSurvey(null)} className="w-8 h-8 flex items-center justify-center border rounded-full hover:bg-white transition-colors">&times;</button>
+                        </div>
+                        <form onSubmit={(e) => { e.preventDefault(); handleRequestReschedule(); }} className="p-6 space-y-4">
+                            <div>
+                                <label className="text-[10px] font-black text-gray-700 uppercase tracking-widest block mb-2">Tanggal Baru</label>
+                                <input
+                                    type="date"
+                                    required
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-xs font-bold text-gray-800 focus:bg-white focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none transition-all"
+                                    value={newSurveyDate}
+                                    onChange={e => setNewSurveyDate(e.target.value)}
+                                />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-gray-700 uppercase tracking-widest block mb-2">Waktu Baru</label>
+                                <input
+                                    type="time"
+                                    required
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-xs font-bold text-gray-800 focus:bg-white focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none transition-all"
+                                    value={newSurveyTime}
+                                    onChange={e => setNewSurveyTime(e.target.value)}
+                                />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-gray-700 uppercase tracking-widest block mb-2">Alasan Penjadwalan Ulang</label>
+                                <textarea
+                                    required
+                                    rows={3}
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-xs font-bold text-gray-800 focus:bg-white focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none transition-all resize-none"
+                                    placeholder="Tulis alasan reschedule agar pemesan dapat memahaminya..."
+                                    value={rescheduleReason}
+                                    onChange={e => setRescheduleReason(e.target.value)}
+                                />
+                            </div>
+
+                            <div className="flex gap-3 pt-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsReschedulingSurvey(null)}
+                                    className="flex-1 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl text-xs font-black uppercase tracking-widest transition-all"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isSubmitting}
+                                    className="flex-1 py-3.5 bg-orange-600 hover:bg-orange-700 disabled:bg-orange-300 text-white rounded-xl text-xs font-black uppercase tracking-widest shadow-lg active:scale-95 transition-all"
+                                >
+                                    {isSubmitting ? 'Mengirim...' : 'Simpan Jadwal'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Native Source Selection Action Sheet */}
+            {uploadSourceFieldId && (
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-end justify-center" onClick={() => setUploadSourceFieldId(null)}>
+                    <div className="bg-white w-full max-w-md rounded-t-[2.5rem] p-6 space-y-5 animate-in slide-in-from-bottom duration-200 shadow-2xl" onClick={e => e.stopPropagation()}>
+                        <div className="w-12 h-1.5 bg-gray-300 rounded-full mx-auto mb-2"></div>
+                        <h3 className="text-sm font-bold text-gray-800 text-center uppercase tracking-widest">Pilih Sumber Foto</h3>
+                        <div className="grid grid-cols-2 gap-4 pt-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    cameraInputRef.current?.click();
+                                }}
+                                className="flex flex-col items-center justify-center p-5 bg-orange-50 hover:bg-orange-100 border border-orange-100 rounded-3xl transition-all active:scale-95 shadow-sm"
+                            >
+                                <span className="text-3xl mb-2">📸</span>
+                                <span className="text-xs font-black text-orange-600 tracking-wider">KAMERA HP</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    galleryInputRef.current?.click();
+                                }}
+                                className="flex flex-col items-center justify-center p-5 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-3xl transition-all active:scale-95 shadow-sm"
+                            >
+                                <span className="text-3xl mb-2">🖼️</span>
+                                <span className="text-xs font-black text-gray-700 tracking-wider">GALERI / FILE</span>
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setUploadSourceFieldId(null)}
+                            className="w-full py-4 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-2xl text-xs font-black uppercase tracking-widest transition-all"
+                        >
+                            Batal
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Editor Sensor Foto Interaktif */}
+            {sensorModalData && sensorModalData.isOpen && (
+                <PhotoSensorModal
+                    isOpen={sensorModalData.isOpen}
+                    imageUrl={sensorModalData.imageUrl}
+                    category={sensorModalData.category}
+                    onClose={() => setSensorModalData(null)}
+                    onApply={handleApplySensorModal}
+                    uploadFn={(file, path) => uploadFileAndGetURL(file, path)}
+                />
+            )}
+        </div>
+    );
+
+    return render;
+};
+
+export default AgentDashboard;

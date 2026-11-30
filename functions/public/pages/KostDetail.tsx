@@ -11,21 +11,21 @@ import { incrementPropertyView, createBookingRequest, submitPropertyReport, uplo
 import { notifyAdminPropertyReport } from '../emailService';
 import { getOrCreateChatSession, SYSTEM_ADMIN_ID } from '../chatService';
 import { supabase } from '../supabase';
-import { 
-  Bed, Home, Camera, Sparkles, CheckCircle2, ChevronDown, Layers, Flag, 
-  ShieldAlert, AlertTriangle, AlertCircle, X, Check, Upload, Image as ImageIcon, Send, 
-  Phone, User as UserIcon, MessageSquare, Clock, Wifi, CookingPot, Car, 
-  Bike, Bath, ShieldCheck, KeyRound, Shirt, Sun, Building2, Armchair, 
-  Wind, Tv, Droplets, Utensils, Refrigerator, Lock, MapPin, Navigation, 
-  GraduationCap, RotateCcw, Star, Flame, UtensilsCrossed, ShowerHead, Fan, 
+import {
+  Bed, Home, Camera, Sparkles, CheckCircle2, ChevronDown, Layers, Flag,
+  ShieldAlert, AlertTriangle, AlertCircle, X, Check, Upload, Image as ImageIcon, Send,
+  Phone, User as UserIcon, MessageSquare, Clock, Wifi, CookingPot, Car,
+  Bike, Bath, ShieldCheck, KeyRound, Shirt, Sun, Building2, Armchair,
+  Wind, Tv, Droplets, Utensils, Refrigerator, Lock, MapPin, Navigation,
+  GraduationCap, RotateCcw, Star, Flame, UtensilsCrossed, ShowerHead, Fan,
   Dumbbell, CupSoda, ThermometerSun, Waves, Trash2, Zap, Share2, Heart, Search
 } from 'lucide-react';
 import { createKostSlug } from '../utils/slugUtils';
-import { 
-  toggleFavoriteProperty, 
-  getUserFavoriteIds, 
-  isPropertyFavoritedLocally, 
-  FAVORITES_UPDATED_EVENT 
+import {
+  toggleFavoriteProperty,
+  getUserFavoriteIds,
+  isPropertyFavoritedLocally,
+  FAVORITES_UPDATED_EVENT
 } from '../favoriteService';
 import { showToast, showConfirm } from '../utils/uiFeedback';
 import { getApproximateCoordinates, maskStreetAddress } from '../utils/locationPrivacy';
@@ -77,7 +77,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
 
   const toggleFacilityDropdown = (pIdx: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    setExpandedFacilityTypeIdxs(prev => 
+    setExpandedFacilityTypeIdxs(prev =>
       prev.includes(pIdx) ? prev.filter(i => i !== pIdx) : [...prev, pIdx]
     );
   };
@@ -558,12 +558,12 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
     const cleanCategory = cleanPhotoCategoryLabel(category || label);
     const finalCaption = caption && caption.trim() ? caption.trim() : cleanLabel;
 
-    return { 
-      url, 
-      label: cleanLabel, 
-      category: cleanCategory, 
-      caption: finalCaption, 
-      isRoom: false 
+    return {
+      url,
+      label: cleanLabel,
+      category: cleanCategory,
+      caption: finalCaption,
+      isRoom: false
     };
   }).filter(p => !!p.url);
 
@@ -620,11 +620,11 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
       });
     }
 
-    const countVal = (rt.availableRoomCount !== undefined && rt.availableRoomCount !== null) 
-      ? Number(rt.availableRoomCount) 
+    const countVal = (rt.availableRoomCount !== undefined && rt.availableRoomCount !== null)
+      ? Number(rt.availableRoomCount)
       : (rt.availableRooms !== undefined && rt.availableRooms !== null ? Number(rt.availableRooms) : null);
-    const isAvail = countVal !== null 
-      ? countVal > 0 
+    const isAvail = countVal !== null
+      ? countVal > 0
       : (rt.isAvailable !== false && rt.status?.toLowerCase() !== 'terisi' && rt.status?.toLowerCase() !== 'penuh');
     const rName = rt.name ? (String(rt.name).trim().toLowerCase().startsWith('kamar') ? rt.name : `Kamar ${rt.name}`) : `Kamar ${rtIdx + 1}`;
     const rawImages = rt.images || rt.image_urls || [];
@@ -761,17 +761,17 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
     if (!kost.isManaged) {
       // For regular kost: each item in kost.roomTypes is its own parent type
       return kost.roomTypes.map((rt: any, idx: number) => {
-        const countVal = (rt.availableRoomCount !== undefined && rt.availableRoomCount !== null) 
-          ? Number(rt.availableRoomCount) 
+        const countVal = (rt.availableRoomCount !== undefined && rt.availableRoomCount !== null)
+          ? Number(rt.availableRoomCount)
           : (rt.availableRooms !== undefined && rt.availableRooms !== null ? Number(rt.availableRooms) : null);
-        const isAvail = countVal !== null 
-          ? countVal > 0 
+        const isAvail = countVal !== null
+          ? countVal > 0
           : (rt.isAvailable !== false && rt.status?.toLowerCase() !== 'terisi' && rt.status?.toLowerCase() !== 'penuh');
         const rName = rt.name || `Tipe ${idx + 1}`;
         const matchedNorm = normalizedRooms.find(r => r.variantIdx === idx);
 
-        const rawAvailCount = countVal !== null 
-          ? countVal 
+        const rawAvailCount = countVal !== null
+          ? countVal
           : Number(rt.availableRooms ?? rt.availableCount ?? (isAvail ? 1 : 0));
         const finalAvailCount = isAvail ? (rawAvailCount > 0 ? rawAvailCount : 1) : 0;
         const totalCount = Number(rt.totalRooms ?? rt.roomCount ?? rt.totalCount ?? rt.quantity ?? (finalAvailCount > 0 ? finalAvailCount : 1));
@@ -1010,14 +1010,14 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
           managed_by: isKm ? 'kostmanager' : 'mitra',
           imageUrls: kost.image_urls,
           periodLabel: periodLabels[selectedPeriod] || selectedPeriod,
-          roomType: isKm 
+          roomType: isKm
             ? (currentParentGroup?.typeName || selectedRoom.type || selectedRoom.name || '-')
             : (data.variantName || selectedRoom.name || '-'),
 
-          roomNumber: kost.isManaged 
+          roomNumber: kost.isManaged
             ? (selectedChildRoom?.roomNumber || selectedRoom.displayName || selectedRoom.name || null)
             : null,
-          roomId: kost.isManaged 
+          roomId: kost.isManaged
             ? (selectedChildRoom?.id || selectedRoom.id || null)
             : null,
           startDate: data.startDate || new Date().toISOString().split('T')[0],
@@ -1077,19 +1077,19 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
     try {
       setIsSubmittingChat(true);
       // Jika properti dikelola KostManager, arahkan chat ke KostManager Admin (SYSTEM_ADMIN_ID)
-      const isKostManagerManaged = 
+      const isKostManagerManaged =
         kost.isManaged === true ||
-        (kost as any).is_managed === true || 
-        (kost as any).isKostManager === true || 
-        (kost as any).managed_by === 'kostmanager' || 
-        (kost as any).metadata?.managed_by === 'kostmanager' || 
-        (kost as any).metadata?.is_managed_kost === true || 
+        (kost as any).is_managed === true ||
+        (kost as any).isKostManager === true ||
+        (kost as any).managed_by === 'kostmanager' ||
+        (kost as any).metadata?.managed_by === 'kostmanager' ||
+        (kost as any).metadata?.is_managed_kost === true ||
         (kost as any).metadata?.isKostManager === true;
       const targetOwnerId = isKostManagerManaged ? SYSTEM_ADMIN_ID : (kost.ownerUid || SYSTEM_ADMIN_ID);
-      
+
       const session = await getOrCreateChatSession(
-        user.uid, 
-        targetOwnerId, 
+        user.uid,
+        targetOwnerId,
         kost.id,
         user.displayName || user.name || user.email?.split('@')[0] || 'Calon Penghuni',
         user.photoURL || user.avatar_url || ''
@@ -1112,10 +1112,10 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
     // 1. Kumpulkan semua entitas kandidat dari kost.campuses dan kost.publicFacilities
     const rawCampuses = Array.isArray(kost.campuses) ? kost.campuses : [];
     const rawPublicFacilities = Array.isArray(kost.publicFacilities) ? kost.publicFacilities : [];
-    
+
     // Gabungkan seluruh item kandidat
     const allCandidates: any[] = [];
-    
+
     const pushItem = (item: any) => {
       if (!item) return;
       if (typeof item === 'string') {
@@ -1268,7 +1268,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
   const mapPreviewRef = React.useRef<HTMLDivElement>(null);
 
   const triggerLocationLoginPrompt = () => {
-    showToast.info('Silakan login gratis untuk melihat titik GPS akurat, rute interaktif, dan alamat lengkap.');
+    showToast.info('Silakan login untuk melihat titik lokasi akurat dan rute interaktif menuju lokasi.');
     if (onLoginRedirect) {
       onLoginRedirect();
     } else {
@@ -1443,7 +1443,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
       'wastafel cuci piring', 'wastafel', 'peralatan masak', 'meja makan bersama', 'meja makan',
       'kitchen set', 'tabung gas', 'peralatan makan', 'rice cooker', 'microwave'
     ];
-    
+
     const hasKitchenParent = allFacilities.some(f => kitchenKeywords.includes(f.toLowerCase().trim()));
     const kitchenSubs: string[] = [];
 
@@ -1694,7 +1694,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                 <strong>MODE PRATINJAU:</strong> Listing ini saat ini <strong>{kost.status === 'suspended' ? 'DITANGGUHKAN' : 'DALAM TAHAP PENINJAUAN ADMIN'}</strong> dan belum dapat dilihat oleh publik.
               </span>
             </div>
-            <button 
+            <button
               onClick={onBack}
               className="px-3 py-1 bg-white/20 hover:bg-white/30 rounded-lg font-black uppercase text-[10px] tracking-wider shrink-0 transition-colors cursor-pointer"
             >
@@ -1774,11 +1774,11 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                 {currentPhotoItem?.caption && (
                   currentPhotoItem.caption.trim().toLowerCase() !== (currentPhotoItem.label || currentPhotoItem.category || '').trim().toLowerCase()
                 ) && (
-                  <div className="absolute bottom-6 left-6 max-w-[55%] hidden sm:flex items-center gap-1.5 bg-black/60 backdrop-blur-md text-white/95 px-3.5 py-2 rounded-2xl text-[11px] font-medium border border-white/15 shadow-md">
-                    <MessageSquare size={13} className="text-orange-400 shrink-0" />
-                    <span className="truncate" title={currentPhotoItem.caption}>{currentPhotoItem.caption}</span>
-                  </div>
-                )}
+                    <div className="absolute bottom-6 left-6 max-w-[55%] hidden sm:flex items-center gap-1.5 bg-black/60 backdrop-blur-md text-white/95 px-3.5 py-2 rounded-2xl text-[11px] font-medium border border-white/15 shadow-md">
+                      <MessageSquare size={13} className="text-orange-400 shrink-0" />
+                      <span className="truncate" title={currentPhotoItem.caption}>{currentPhotoItem.caption}</span>
+                    </div>
+                  )}
               </div>
 
               {/* Thumbnails Strip (Preview Foto Carousel - 1 Baris Horizontal Rapi) */}
@@ -1830,8 +1830,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                         setCurrentPhoto(0);
                       }}
                       className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${activePhotoFilter === 'all'
-                          ? 'bg-slate-900 text-white shadow-md ring-2 ring-slate-900 ring-offset-1'
-                          : 'bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 hover:bg-slate-100'
+                        ? 'bg-slate-900 text-white shadow-md ring-2 ring-slate-900 ring-offset-1'
+                        : 'bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 hover:bg-slate-100'
                         }`}
                     >
                       <Home size={13} />
@@ -1855,8 +1855,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                             }
                           }}
                           className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${isSelected
-                              ? 'bg-orange-500 text-white shadow-md shadow-orange-500/20 ring-2 ring-orange-500 ring-offset-1'
-                              : 'bg-white text-slate-700 border border-slate-200 hover:border-orange-300 hover:bg-orange-50/30'
+                            ? 'bg-orange-500 text-white shadow-md shadow-orange-500/20 ring-2 ring-orange-500 ring-offset-1'
+                            : 'bg-white text-slate-700 border border-slate-200 hover:border-orange-300 hover:bg-orange-50/30'
                             }`}
                         >
                           <Bed size={13} className={isSelected ? 'text-white' : 'text-orange-500'} />
@@ -1912,11 +1912,10 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {/* Left Badges */}
                 <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-                  <span className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider ${
-                    kost.type?.toLowerCase() === 'putra' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
+                  <span className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider ${kost.type?.toLowerCase() === 'putra' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
                     kost.type?.toLowerCase() === 'putri' ? 'bg-pink-50 text-pink-700 border border-pink-200' :
-                    'bg-purple-50 text-purple-700 border border-purple-200'
-                  }`}>
+                      'bg-purple-50 text-purple-700 border border-purple-200'
+                    }`}>
                     <UserIcon size={12} className="shrink-0" />
                     <span>Kost {kost.type}</span>
                   </span>
@@ -1947,18 +1946,16 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                   <button
                     type="button"
                     onClick={handleToggleSave}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer border ${
-                      isSaved
-                        ? 'bg-rose-50 border-rose-200 text-rose-600'
-                        : 'bg-white hover:bg-rose-50 border-gray-200 hover:border-rose-300 text-gray-700 hover:text-rose-600'
-                    }`}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer border ${isSaved
+                      ? 'bg-rose-50 border-rose-200 text-rose-600'
+                      : 'bg-white hover:bg-rose-50 border-gray-200 hover:border-rose-300 text-gray-700 hover:text-rose-600'
+                      }`}
                     title={isSaved ? "Hapus dari simpanan" : "Simpan kost ke favorit"}
                   >
                     <Heart
                       size={13}
-                      className={`shrink-0 transition-colors ${
-                        isSaved ? 'fill-rose-500 text-rose-500' : 'text-gray-500'
-                      }`}
+                      className={`shrink-0 transition-colors ${isSaved ? 'fill-rose-500 text-rose-500' : 'text-gray-500'
+                        }`}
                     />
                     <span>{isSaved ? 'Tersimpan' : 'Simpan'}</span>
                   </button>
@@ -2019,8 +2016,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                   {structuredPublicFacilities.groups.length > 0 && (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                       {structuredPublicFacilities.groups.map(group => (
-                        <div 
-                          key={group.id} 
+                        <div
+                          key={group.id}
                           className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-100/90 shadow-2xs hover:border-orange-200 transition-all group flex flex-col justify-start gap-3"
                         >
                           <div className="flex items-center gap-3">
@@ -2039,8 +2036,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                           {group.subItems.length > 0 ? (
                             <div className="flex flex-wrap gap-1.5 pt-2.5 border-t border-gray-100/80">
                               {group.subItems.map(sub => (
-                                <span 
-                                  key={sub} 
+                                <span
+                                  key={sub}
                                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-orange-50/70 text-orange-950 text-xs font-bold border border-orange-100/80 hover:bg-orange-100 transition-colors shadow-2xs"
                                 >
                                   {getFacilityItemIcon(sub, "w-3.5 h-3.5 text-orange-500 shrink-0")}
@@ -2070,8 +2067,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                       )}
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                         {structuredPublicFacilities.standalones.map(fac => (
-                          <div 
-                            key={fac.name} 
+                          <div
+                            key={fac.name}
                             className="flex items-center gap-2.5 p-3 sm:p-3.5 rounded-2xl bg-white border border-gray-100 shadow-2xs hover:border-orange-200 transition-all group"
                           >
                             <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0 border border-orange-100/60 group-hover:scale-105 group-hover:bg-orange-500 group-hover:text-white transition-all">
@@ -2110,33 +2107,29 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                 setSelectedVariantIdx(firstChild.variantIdx);
                               }
                             }}
-                            className={`px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-colors duration-150 ease-out active:scale-[0.98] select-none border ${
-                              isSelected
-                                ? 'bg-orange-500 text-white border-orange-600 shadow-sm shadow-orange-500/25'
-                                : 'bg-white/80 hover:bg-white text-slate-700 border-slate-200/60 hover:border-slate-300'
-                            }`}
+                            className={`px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-colors duration-150 ease-out active:scale-[0.98] select-none border ${isSelected
+                              ? 'bg-orange-500 text-white border-orange-600 shadow-sm shadow-orange-500/25'
+                              : 'bg-white/80 hover:bg-white text-slate-700 border-slate-200/60 hover:border-slate-300'
+                              }`}
                           >
                             <Layers size={14} className={`shrink-0 transition-colors ${isSelected ? "text-white" : "text-orange-500"}`} />
                             <span className="tracking-tight">{grp.typeName}</span>
                             {grp.size && (
-                              <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md transition-colors ${
-                                isSelected ? 'bg-orange-600/90 text-orange-50' : 'bg-slate-100 text-slate-600'
-                              }`}>
+                              <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md transition-colors ${isSelected ? 'bg-orange-600/90 text-orange-50' : 'bg-slate-100 text-slate-600'
+                                }`}>
                                 {grp.size}
                               </span>
                             )}
-                            <span className={`text-[9px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1.5 transition-colors border ${
-                              isSelected
-                                ? 'bg-orange-600/90 text-white border-transparent'
-                                : grp.isAvailable
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : 'bg-rose-50 text-rose-700 border-rose-200'
-                            }`}>
-                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 transition-colors ${
-                                isSelected 
-                                  ? 'bg-white' 
-                                  : (grp.isAvailable ? 'bg-emerald-500' : 'bg-rose-500')
-                              }`}></span>
+                            <span className={`text-[9px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1.5 transition-colors border ${isSelected
+                              ? 'bg-orange-600/90 text-white border-transparent'
+                              : grp.isAvailable
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                              }`}>
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 transition-colors ${isSelected
+                                ? 'bg-white'
+                                : (grp.isAvailable ? 'bg-emerald-500' : 'bg-rose-500')
+                                }`}></span>
                               <span>{grp.isAvailable ? `${grp.availableCount} Tersedia` : 'Penuh'}</span>
                             </span>
                           </button>
@@ -2152,7 +2145,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                     const facData = getGroupStructuredFacilities(activeGroup);
 
                     return (
-                      <div 
+                      <div
                         key={selectedParentTypeIdx}
                         className="bg-white p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm shadow-gray-100/50 space-y-6 animate-in fade-in duration-200"
                       >
@@ -2165,9 +2158,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                             <div>
                               <div className="flex items-center gap-2">
                                 <h4 className="font-black text-base text-gray-900 tracking-tight">{activeGroup.typeName}</h4>
-                                <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
-                                  activeGroup.isAvailable ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                                }`}>
+                                <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${activeGroup.isAvailable ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                                  }`}>
                                   <span className={`w-1.5 h-1.5 rounded-full ${activeGroup.isAvailable ? 'bg-green-600' : 'bg-red-600'}`}></span>
                                   {activeGroup.isAvailable ? `${activeGroup.availableCount} Kamar Tersedia` : 'Penuh'}
                                 </span>
@@ -2211,8 +2203,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                 </div>
                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                                   {facData.bedroomItems.map((item, idx) => (
-                                    <div 
-                                      key={idx} 
+                                    <div
+                                      key={idx}
                                       className="flex items-center gap-2.5 p-3 rounded-2xl bg-gray-50/70 border border-gray-100 hover:border-orange-200 hover:bg-orange-50/30 transition-all group"
                                     >
                                       <div className="w-8 h-8 rounded-xl bg-white text-orange-600 flex items-center justify-center shrink-0 border border-gray-100 shadow-2xs group-hover:scale-105 group-hover:bg-orange-500 group-hover:text-white transition-all">
@@ -2240,8 +2232,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                 </div>
                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                                   {facData.bathroomItems.map((item, idx) => (
-                                    <div 
-                                      key={idx} 
+                                    <div
+                                      key={idx}
                                       className="flex items-center gap-2.5 p-3 rounded-2xl bg-gray-50/70 border border-gray-100 hover:border-blue-200 hover:bg-blue-50/30 transition-all group"
                                     >
                                       <div className="w-8 h-8 rounded-xl bg-white text-blue-600 flex items-center justify-center shrink-0 border border-gray-100 shadow-2xs group-hover:scale-105 group-hover:bg-blue-500 group-hover:text-white transition-all">
@@ -2269,8 +2261,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                 </div>
                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                                   {facData.kitchenItems.map((item, idx) => (
-                                    <div 
-                                      key={idx} 
+                                    <div
+                                      key={idx}
                                       className="flex items-center gap-2.5 p-3 rounded-2xl bg-gray-50/70 border border-gray-100 hover:border-amber-200 hover:bg-amber-50/30 transition-all group"
                                     >
                                       <div className="w-8 h-8 rounded-xl bg-white text-amber-600 flex items-center justify-center shrink-0 border border-gray-100 shadow-2xs group-hover:scale-105 group-hover:bg-amber-500 group-hover:text-white transition-all">
@@ -2311,9 +2303,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                 <div className="space-y-6">
                   {hasValidLocation && (
                     <div ref={mapPreviewRef} className="scroll-mt-24">
-                      <div className={`relative bg-white rounded-3xl overflow-hidden shadow-sm border border-gray-100 group transition-all duration-500 ease-in-out ${
-                        activeRoute ? 'h-96 sm:h-[420px] md:h-[460px]' : 'h-60 sm:h-72'
-                      }`}>
+                      <div className={`relative bg-white rounded-3xl overflow-hidden shadow-sm border border-gray-100 group transition-all duration-500 ease-in-out ${activeRoute ? 'h-96 sm:h-[420px] md:h-[460px]' : 'h-60 sm:h-72'
+                        }`}>
                         {/* Floating Pill: Reset ke Titik Kost (Hanya saat rute aktif) */}
                         {canSeeExactLocation && activeRoute && (
                           <button
@@ -2358,10 +2349,10 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                 </div>
                                 <div className="min-w-0">
                                   <p className="text-xs font-black text-gray-900 leading-tight">
-                                    Perkiraan Area Sekitar (±300m)
+                                    Pratinjau Terkunci!
                                   </p>
                                   <p className="text-[11px] font-medium text-gray-500 leading-snug mt-0.5">
-                                    Login gratis untuk melihat titik GPS tepat, alamat lengkap &amp; rute ke kampus.
+                                    Login untuk melihat titik alamat &amp; rute menuju lokasi dibawah.
                                   </p>
                                 </div>
                               </div>
@@ -2370,7 +2361,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                 onClick={triggerLocationLoginPrompt}
                                 className="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-[11px] font-black uppercase tracking-wider shadow-sm transition-all active:scale-95 shrink-0 cursor-pointer"
                               >
-                                Masuk untuk Lokasi Akurat
+                                Masuk untuk Lihat Lokasi
                               </button>
                             </div>
                           </>
@@ -2404,7 +2395,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                 {campusList.length} Lokasi
                               </span>
                             </div>
-                            
+
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                               {campusList.map((campus, idx) => {
                                 const kmMatch = campus.distance?.match(/[\d.]+/);
@@ -2416,20 +2407,18 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                 const isRouteActive = activeRoute?.name === campus.name && activeRoute?.lat === campus.lat && activeRoute?.lng === campus.lng;
 
                                 return (
-                                  <div 
-                                    key={idx} 
-                                    className={`bg-white border rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-2 transition-all group shadow-2xs ${
-                                      isRouteActive 
-                                        ? 'border-orange-500 bg-orange-50/40 ring-1 ring-orange-400' 
-                                        : 'border-gray-150 hover:border-orange-200 hover:bg-orange-50/20'
-                                    }`}
+                                  <div
+                                    key={idx}
+                                    className={`bg-white border rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-2 transition-all group shadow-2xs ${isRouteActive
+                                      ? 'border-orange-500 bg-orange-50/40 ring-1 ring-orange-400'
+                                      : 'border-gray-150 hover:border-orange-200 hover:bg-orange-50/20'
+                                      }`}
                                   >
                                     {/* Baris 1: Icon + Nama Lengkap Kampus + Tombol Rute */}
                                     <div className="flex items-start justify-between gap-2">
                                       <div className="flex items-start gap-2 flex-1 min-w-0">
-                                        <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform ${
-                                          isRouteActive ? 'bg-orange-500 text-white' : 'bg-orange-50 text-orange-600'
-                                        }`}>
+                                        <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform ${isRouteActive ? 'bg-orange-500 text-white' : 'bg-orange-50 text-orange-600'
+                                          }`}>
                                           <GraduationCap size={13} />
                                         </div>
                                         <h5 className="font-bold text-gray-900 text-xs leading-snug break-words">
@@ -2450,11 +2439,10 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                             motoDuration: motoText,
                                             carDuration: carText
                                           })}
-                                          className={`flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-lg transition-all active:scale-95 shrink-0 cursor-pointer shadow-2xs ${
-                                            isRouteActive 
-                                              ? 'bg-orange-500 text-white border border-orange-500 shadow-xs' 
-                                              : 'text-orange-600 hover:text-white bg-orange-50 hover:bg-orange-500 border border-orange-100/80 hover:border-orange-500'
-                                          }`}
+                                          className={`flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-lg transition-all active:scale-95 shrink-0 cursor-pointer shadow-2xs ${isRouteActive
+                                            ? 'bg-orange-500 text-white border border-orange-500 shadow-xs'
+                                            : 'text-orange-600 hover:text-white bg-orange-50 hover:bg-orange-500 border border-orange-100/80 hover:border-orange-500'
+                                            }`}
                                           title={isRouteActive ? 'Klik untuk sembunyikan rute' : 'Tampilkan rute pada peta mini di atas'}
                                         >
                                           <Navigation size={10} className={`shrink-0 ${isRouteActive ? 'rotate-45' : ''}`} />
@@ -2506,20 +2494,18 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                 const isRouteActive = activeRoute?.name === fac.name && activeRoute?.lat === fac.lat && activeRoute?.lng === fac.lng;
 
                                 return (
-                                  <div 
-                                    key={idx} 
-                                    className={`bg-white border rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-2 transition-all group shadow-2xs ${
-                                      isRouteActive 
-                                        ? 'border-blue-500 bg-blue-50/40 ring-1 ring-blue-400' 
-                                        : 'border-gray-150 hover:border-blue-200 hover:bg-blue-50/20'
-                                    }`}
+                                  <div
+                                    key={idx}
+                                    className={`bg-white border rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-2 transition-all group shadow-2xs ${isRouteActive
+                                      ? 'border-blue-500 bg-blue-50/40 ring-1 ring-blue-400'
+                                      : 'border-gray-150 hover:border-blue-200 hover:bg-blue-50/20'
+                                      }`}
                                   >
                                     {/* Baris 1: Icon + Nama Lengkap Fasilitas + Tombol Rute */}
                                     <div className="flex items-start justify-between gap-2">
                                       <div className="flex items-start gap-2 flex-1 min-w-0">
-                                        <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform ${
-                                          isRouteActive ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
-                                        }`}>
+                                        <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform ${isRouteActive ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
+                                          }`}>
                                           <Building2 size={13} />
                                         </div>
                                         <h5 className="font-bold text-gray-900 text-xs leading-snug break-words">
@@ -2540,11 +2526,10 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                             motoDuration: motoText,
                                             carDuration: carText
                                           })}
-                                          className={`flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-lg transition-all active:scale-95 shrink-0 cursor-pointer shadow-2xs ${
-                                            isRouteActive 
-                                              ? 'bg-blue-600 text-white border border-blue-600 shadow-sm' 
-                                              : 'text-blue-600 hover:text-white bg-blue-50 hover:bg-blue-600 border border-blue-100/80 hover:border-blue-600'
-                                          }`}
+                                          className={`flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-lg transition-all active:scale-95 shrink-0 cursor-pointer shadow-2xs ${isRouteActive
+                                            ? 'bg-blue-600 text-white border border-blue-600 shadow-sm'
+                                            : 'text-blue-600 hover:text-white bg-blue-50 hover:bg-blue-600 border border-blue-100/80 hover:border-blue-600'
+                                            }`}
                                           title={isRouteActive ? 'Klik untuk sembunyikan rute' : 'Tampilkan rute pada peta mini di atas'}
                                         >
                                           <Navigation size={10} className={`shrink-0 ${isRouteActive ? 'rotate-45' : ''}`} />
@@ -2629,9 +2614,9 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                           <div key={item.stars} className="flex items-center gap-3 text-xs font-bold text-gray-600">
                             <span className="w-6 text-right shrink-0">{item.stars} ⭐</span>
                             <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
-                              <div 
-                                className="h-full bg-orange-500 rounded-full transition-all duration-500" 
-                                style={{ width: `${item.pct}%` }} 
+                              <div
+                                className="h-full bg-orange-500 rounded-full transition-all duration-500"
+                                style={{ width: `${item.pct}%` }}
                               />
                             </div>
                             <span className="w-8 text-left text-[10px] text-gray-400 shrink-0 font-semibold">{item.count}</span>
@@ -2773,8 +2758,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                               }
                             }}
                             className={`p-4 rounded-2xl border-2 cursor-pointer transition-all relative ${isSelectedParent
-                                ? 'border-orange-500 bg-orange-50/30 shadow-sm ring-1 ring-orange-500/30'
-                                : 'border-gray-150 hover:border-orange-200 bg-white'
+                              ? 'border-orange-500 bg-orange-50/30 shadow-sm ring-1 ring-orange-500/30'
+                              : 'border-gray-150 hover:border-orange-200 bg-white'
                               }`}
                           >
                             <div className="flex justify-between items-start mb-1">
@@ -2783,9 +2768,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                 {group.typeName}
                               </span>
                               {/* Availability Badge */}
-                              <div className={`text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
-                                group.isAvailable ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                              }`}>
+                              <div className={`text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${group.isAvailable ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                                }`}>
                                 <div className={`w-1.5 h-1.5 rounded-full ${group.isAvailable ? 'bg-green-600' : 'bg-red-600'}`}></div>
                                 <span>{group.isAvailable ? `${group.availableCount} Kamar Tersedia` : 'Penuh'}</span>
                               </div>
@@ -2809,7 +2793,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                             </div>
 
                             {/* DROPDOWN TRIGGER BUTTON (Maximize / Minimize) */}
-                            <div 
+                            <div
                               onClick={(e) => toggleFacilityDropdown(pIdx, e)}
                               className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs font-black transition-colors group/btn cursor-pointer"
                             >
@@ -2825,7 +2809,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
 
                             {/* EXPANDED DROPDOWN CONTENT (Full Facility Breakdown) */}
                             {isExpanded && (
-                              <div 
+                              <div
                                 className="mt-3 p-3.5 bg-gray-50/90 rounded-xl border border-gray-200/80 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200 cursor-default"
                                 onClick={(e) => e.stopPropagation()}
                               >
@@ -2910,9 +2894,9 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
 
                             {/* INTERACTIVE CHIP / PILL GRID: Nomor Kamar Tersedia */}
                             {kost.isManaged && isSelectedParent && (
-                              <div 
+                              <div
                                 id="pilih-nomor-kamar-section"
-                                className="mt-3 pt-3 border-t border-orange-200/70 flex flex-col gap-2 animate-in fade-in duration-200 rounded-xl transition-all" 
+                                className="mt-3 pt-3 border-t border-orange-200/70 flex flex-col gap-2 animate-in fade-in duration-200 rounded-xl transition-all"
                                 onClick={e => e.stopPropagation()}
                               >
                                 <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider">
@@ -2951,8 +2935,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                                               setHasSelectedSpecificRoom(true);
                                             }}
                                             className={`p-2.5 rounded-xl border text-left transition-all relative flex flex-col justify-between cursor-pointer group/chip ${isSelected
-                                                ? 'bg-orange-500 border-orange-600 text-white shadow-sm ring-2 ring-orange-500/20'
-                                                : 'bg-white hover:bg-orange-50/60 border-slate-200 hover:border-orange-300 text-slate-800'
+                                              ? 'bg-orange-500 border-orange-600 text-white shadow-sm ring-2 ring-orange-500/20'
+                                              : 'bg-white hover:bg-orange-50/60 border-slate-200 hover:border-orange-300 text-slate-800'
                                               }`}
                                           >
                                             <div className="flex items-center justify-between gap-1 mb-1">
@@ -2992,25 +2976,25 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                       {[...selectedRoom.pricing]
                         .sort((a, b) => (periodWeights[a.period] || 999) - (periodWeights[b.period] || 999))
                         .map((scheme) => {
-                        const discount = calculateDiscount(scheme);
-                        return (
-                          <button
-                            key={scheme.period}
-                            onClick={() => setSelectedPeriod(scheme.period)}
-                            className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all relative ${selectedPeriod === scheme.period
-                              ? 'bg-gray-900 text-white border-gray-900'
-                              : 'bg-white text-gray-500 border-gray-200 hover:border-orange-500'
-                              }`}
-                          >
-                            {periodLabels[scheme.period] || scheme.period}
-                            {discount > 0 && (
-                              <span className="absolute -top-2 -right-2 bg-green-500 text-white text-[8px] px-1.5 rounded-full z-10">
-                                -{discount}%
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
+                          const discount = calculateDiscount(scheme);
+                          return (
+                            <button
+                              key={scheme.period}
+                              onClick={() => setSelectedPeriod(scheme.period)}
+                              className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all relative ${selectedPeriod === scheme.period
+                                ? 'bg-gray-900 text-white border-gray-900'
+                                : 'bg-white text-gray-500 border-gray-200 hover:border-orange-500'
+                                }`}
+                            >
+                              {periodLabels[scheme.period] || scheme.period}
+                              {discount > 0 && (
+                                <span className="absolute -top-2 -right-2 bg-green-500 text-white text-[8px] px-1.5 rounded-full z-10">
+                                  -{discount}%
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
                     </div>
                   </div>
                 )}
@@ -3039,13 +3023,13 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                         ? 'Pratinjau (Belum Tayang)'
                         : isManaged
                           ? (!hasAvailableInGroup
-                              ? 'Kamar Penuh'
-                              : (!hasSelectedSpecificRoom || !selectedChildRoom || !selectedChildRoom.isAvailable)
-                                ? 'Silahkan Pilih Kamar Tersedia'
-                                : `Ajukan Sewa ${selectedChildRoom.displayName}`)
+                            ? 'Kamar Penuh'
+                            : (!hasSelectedSpecificRoom || !selectedChildRoom || !selectedChildRoom.isAvailable)
+                              ? 'Silahkan Pilih Kamar Tersedia'
+                              : `Ajukan Sewa ${selectedChildRoom.displayName}`)
                           : (!isAvailable
-                              ? 'Kamar Penuh'
-                              : `Ajukan Sewa (${periodLabels[selectedPeriod] || selectedPeriod})`);
+                            ? 'Kamar Penuh'
+                            : `Ajukan Sewa (${periodLabels[selectedPeriod] || selectedPeriod})`);
 
                       const handleMainActionClick = () => {
                         if (isUnpublished) {
@@ -3072,13 +3056,12 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                         <button
                           onClick={handleMainActionClick}
                           disabled={!isAvailable && !isUnpublished}
-                          className={`w-full py-4 rounded-2xl font-black text-sm uppercase tracking-widest shadow-xl transition-all active:scale-95 ${
-                            isUnpublished
-                              ? 'bg-amber-500 text-white shadow-amber-100 hover:bg-amber-600 cursor-pointer'
-                              : !isAvailable
-                                ? 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none'
-                                : 'bg-orange-500 text-white shadow-orange-100 hover:bg-orange-600 cursor-pointer'
-                          }`}
+                          className={`w-full py-4 rounded-2xl font-black text-sm uppercase tracking-widest shadow-xl transition-all active:scale-95 ${isUnpublished
+                            ? 'bg-amber-500 text-white shadow-amber-100 hover:bg-amber-600 cursor-pointer'
+                            : !isAvailable
+                              ? 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none'
+                              : 'bg-orange-500 text-white shadow-orange-100 hover:bg-orange-600 cursor-pointer'
+                            }`}
                         >
                           {buttonText}
                         </button>
@@ -3110,14 +3093,14 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
       {/* MODAL PENOLAKAN GENDER MISMATCH (SIMPEL & ELEGAN) */}
       {isGenderMismatchModalOpen && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
-          <div 
-            className="fixed inset-0 bg-gray-950/50 backdrop-blur-xs transition-opacity" 
-            onClick={() => setIsGenderMismatchModalOpen(false)} 
+          <div
+            className="fixed inset-0 bg-gray-950/50 backdrop-blur-xs transition-opacity"
+            onClick={() => setIsGenderMismatchModalOpen(false)}
           />
 
           <div className="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 sm:p-7 text-center z-10 animate-in zoom-in-95 duration-200">
             {/* Close Button */}
-            <button 
+            <button
               onClick={() => setIsGenderMismatchModalOpen(false)}
               className="absolute top-4 right-4 p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
               title="Tutup"
@@ -3134,7 +3117,7 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
             <h3 className="text-lg font-black text-gray-900 mb-2">
               Kost {genderMismatchInfo.kostGenderLabel}
             </h3>
-            
+
             <p className="text-sm text-gray-600 leading-relaxed mb-6">
               Mohon maaf, kost ini khusus untuk penyewa{' '}
               <strong className="text-rose-600 font-extrabold">
@@ -3220,9 +3203,9 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
 
       {showChatWindow && activeChatSession && (() => {
         const isManagedProp = Boolean(
-          (kost as any).isManaged || 
-          (kost as any).is_managed || 
-          (kost as any).kostManager?.status === 'ACTIVE' || 
+          (kost as any).isManaged ||
+          (kost as any).is_managed ||
+          (kost as any).kostManager?.status === 'ACTIVE' ||
           (kost as any).kostManager?.isActive
         );
         const activePhoto = (() => {
@@ -3325,11 +3308,10 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
                           <div
                             key={cat.id}
                             onClick={() => setReportCategory(cat.id)}
-                            className={`p-3 rounded-2xl border transition-all cursor-pointer flex items-center gap-3 ${
-                              isSelected
-                                ? 'bg-rose-50/50 border-rose-400 ring-2 ring-rose-200'
-                                : 'bg-gray-50/60 hover:bg-gray-50 border-gray-200/80 text-gray-700'
-                            }`}
+                            className={`p-3 rounded-2xl border transition-all cursor-pointer flex items-center gap-3 ${isSelected
+                              ? 'bg-rose-50/50 border-rose-400 ring-2 ring-rose-200'
+                              : 'bg-gray-50/60 hover:bg-gray-50 border-gray-200/80 text-gray-700'
+                              }`}
                           >
                             <span className="text-lg">{cat.icon}</span>
                             <span className={`text-xs font-bold ${isSelected ? 'text-rose-900' : 'text-gray-700'}`}>
@@ -3468,8 +3450,8 @@ const KostDetail: React.FC<KostDetailProps> = ({ kost, onBack, onStartChat, user
         <div className="fixed bottom-6 right-6 z-50 bg-slate-900/95 backdrop-blur-md text-white px-4 py-3 rounded-2xl shadow-2xl border border-white/15 flex items-center gap-2.5 text-xs font-bold animate-in fade-in slide-in-from-bottom-3 duration-200">
           <Sparkles className="w-4 h-4 text-orange-400 shrink-0" />
           <span>{toastMessage}</span>
-          <button 
-            type="button" 
+          <button
+            type="button"
             onClick={() => setToastMessage(null)}
             className="ml-2 text-white/50 hover:text-white transition-colors cursor-pointer"
           >
